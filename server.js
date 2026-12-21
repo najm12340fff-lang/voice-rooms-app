@@ -1,6 +1,6 @@
 const express=require('express');const http=require('http');const {Server}=require('socket.io');
 const app=express();const server=http.createServer(app);const io=new Server(server);
-app.use(express.static('public'));
+app.use(express.static(.'));
 const rooms=['ملتقى الأحبة','عمار شهد نتالي','ملتقى الأحبة عمار شهد نتالي'].map((name,i)=>({id:'room'+(i+1),name,seats:Array(9).fill(null),users:{}}));
 io.on('connection',s=>{
  s.emit('rooms',rooms.map(r=>({id:r.id,name:r.name,count:Object.keys(r.users).length})));
