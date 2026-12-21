@@ -8,11 +8,14 @@ app.get('/icon-512.png',(q,r)=>r.type('png').send(ICON));
 app.get('/manifest.json',(q,r)=>r.type('application/manifest+json').json({name:'ملتقى الأحبة',short_name:'ملتقى الأحبة',lang:'ar',dir:'rtl',start_url:'/',scope:'/',display:'standalone',background_color:'#341c63',theme_color:'#341c63',icons:[{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]}));
 app.get('/sw.js',(q,r)=>r.type('application/javascript').send("self.addEventListener('install',e=>{e.waitUntil(caches.open('v2').then(c=>c.add('/')));self.skipWaiting();});self.addEventListener('activate',e=>e.waitUntil(clients.claim()));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});"));
 app.get('/',(q,r)=>r.sendFile(path.join(__dirname,'index.html')));
+app.get('/payment-return',(q,r)=>r.sendFile(path.join(__dirname,'index.html')));
+app.get('/.well-known/apple-developer-merchantid-domain-association',(q,r)=>{const v=(process.env.APPLE_PAY_DOMAIN_ASSOCIATION||'').trim();if(!v)return r.status(404).send('not found');r.type('text/plain').send(v);});
 const DBF=process.env.DATA_FILE||path.join(__dirname,'data.json');
-let db={users:[],sessions:{},rooms:[],reports:[],dms:[],seq:1000,roomSeq:0};
+let db={users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0};
 try{if(fs.existsSync(DBF))db=Object.assign(db,JSON.parse(fs.readFileSync(DBF,'utf8')));}catch(e){console.error('db load',e.message);}
 db.sessions={};
-db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;});
+db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;if(typeof u.coins!=='number')u.coins=0;});
+if(!Array.isArray(db.orders))db.orders=[];if(!Array.isArray(db.gifts))db.gifts=[];
 // --- Supabase persistence (optional) ---
 // If SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set, the whole db object is
 // stored in public.app_state (id=1, data jsonb) so accounts survive redeploys.
@@ -58,7 +61,7 @@ async function supaLoad(){
   const remote=rows&&rows[0]&&rows[0].data;
   const hasRemote=!!(remote&&typeof remote==='object'&&Array.isArray(remote.users));
   if(hasRemote&&(remote.users.length||!db.users.length)){
-   db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],seq:1000,roomSeq:0},remote);
+   db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0},remote);
    console.log('Loaded data from Supabase ('+db.users.length+' users)');
   }else if(db.users.length){
    console.log('Migrating local data to Supabase ('+db.users.length+' users)');
@@ -69,7 +72,8 @@ async function supaLoad(){
  }catch(e){console.error('supabase load failed:',e.message);}
  db.sessions={}; // sessions never survive a restart
  if(!Array.isArray(db.users))db.users=[];
- db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;});
+ db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;if(typeof u.coins!=='number')u.coins=0;});
+ if(!Array.isArray(db.orders))db.orders=[];if(!Array.isArray(db.gifts))db.gifts=[];
 }
 let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{fs.writeFileSync(DBF,JSON.stringify(db));}catch(e){console.error('db save',e.message);}supaSave();},200);}
 const clean=(v,n)=>String(v==null?'':v).trim().slice(0,n);
@@ -77,7 +81,7 @@ const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypt
 const verify=(p,h)=>{if(!h||!h.includes(':'))return false;const[s,x]=h.split(':');try{return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,32));}catch(e){return false;}};
 const COLORS=['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'];
 const vipLevel=u=>u?(u.isAdmin?10:Math.max(0,Math.min(10,Math.floor(u.vip||0)))):0;
-const pub=(u,full)=>({id:u.id,username:u.username,name:u.name,color:u.color,bio:u.bio||'',points:u.points||0,isAdmin:!!u.isAdmin,vip:vipLevel(u),followers:db.users.filter(x=>(x.following||[]).includes(u.id)).length,following:(u.following||[]).length,created:u.created,cover:full?(u.cover||''):undefined});
+const pub=(u,full)=>({id:u.id,username:u.username,name:u.name,color:u.color,bio:u.bio||'',points:u.points||0,coins:u.coins||0,isAdmin:!!u.isAdmin,vip:vipLevel(u),followers:db.users.filter(x=>(x.following||[]).includes(u.id)).length,following:(u.following||[]).length,created:u.created,cover:full?(u.cover||''):undefined});
 const byId=id=>db.users.find(u=>u.id===id);
 function notify(userId,text,type){const u=byId(userId);if(!u)return;u.notifs=u.notifs||[];u.notifs.unshift({id:Date.now()+Math.random(),text:clean(text,200),type:type||'info',at:Date.now(),read:false});u.notifs=u.notifs.slice(0,50);save();for(const s of io.sockets.sockets.values())if(s.data.userId===userId)s.emit('notif',u.notifs[0]);}
 function auth(q,r,next){const t=(q.headers.authorization||'').replace('Bearer ','');const id=db.sessions[t];const u=id&&byId(id);if(!u)return r.status(401).json({error:'سجل دخولك أول'});q.user=u;q.token=t;next();}
@@ -85,7 +89,7 @@ app.post('/api/register',(q,r)=>{const username=clean(q.body.username,30).toLowe
  if(!/^[a-z0-9_.-]{3,30}$/.test(username))return r.status(400).json({error:'اسم المستخدم إنجليزي 3 أحرف على الأقل'});
  if(!name||pass.length<6)return r.status(400).json({error:'اكتب الاسم وكلمة سر 6 أحرف على الأقل'});
  if(db.users.some(u=>u.username===username))return r.status(400).json({error:'اسم المستخدم مستخدم'});
- const u={id:++db.seq,username,name,pass:hash(pass),color:COLORS[db.seq%COLORS.length],bio:'',points:0,following:[],blocked:[],notifs:[],isAdmin:db.users.length===0,vip:db.users.length===0?10:0,created:Date.now()};
+ const u={id:++db.seq,username,name,pass:hash(pass),color:COLORS[db.seq%COLORS.length],bio:'',points:0,coins:0,following:[],blocked:[],notifs:[],isAdmin:db.users.length===0,vip:db.users.length===0?10:0,created:Date.now()};
  db.users.push(u);const token=crypto.randomBytes(24).toString('hex');db.sessions[token]=u.id;save();
  r.json({token,user:pub(u,true),following:u.following,blocked:u.blocked});});
 app.post('/api/login',(q,r)=>{const u=db.users.find(x=>x.username===clean(q.body.username,30).toLowerCase());
@@ -112,8 +116,137 @@ app.post('/api/block',auth,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.statu
 app.post('/api/report',auth,(q,r)=>{db.reports.unshift({id:Date.now(),from:q.user.id,fromName:q.user.name,about:+q.body.id||null,reason:clean(q.body.reason,200),at:Date.now(),done:false});db.reports=db.reports.slice(0,200);save();r.json({ok:true});});
 app.post('/api/notifs/read',auth,(q,r)=>{(q.user.notifs||[]).forEach(n=>n.read=true);save();r.json({ok:true});});
 app.get('/api/myrooms',auth,(q,r)=>r.json(db.rooms.filter(x=>x.ownerId===q.user.id).map(x=>({id:x.id,name:x.name,private:!!x.passHash}))));
+
+// --- Moyasar payments (store) ---
+// Publishable key is sent to the browser form; secret key stays server-only.
+const MOY_PK=(process.env.MOYASAR_PUBLISHABLE_KEY||'').trim();
+const MOY_SK=(process.env.MOYASAR_SECRET_KEY||'').trim();
+const MOY_BASE=(process.env.MOYASAR_API_BASE||'https://api.moyasar.com').trim().replace(/\/+$/,'');
+const MOY_ON=!!(MOY_PK&&MOY_SK);
+const PACKAGES=[
+ {id:'coins100',title:'100 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1000,currency:'SAR',coins:100,vip:0,icon:'🪙'},
+ {id:'coins550',title:'550 كوينز',desc:'كوينز للهدايا + 50 هدية',amount:5000,currency:'SAR',coins:550,vip:0,icon:'💰'},
+ {id:'vip5',title:'VIP 5 + 300 كوينز',desc:'شارة VIP5 ودخولية مميزة',amount:3000,currency:'SAR',coins:300,vip:5,icon:'👑'},
+ {id:'vip8',title:'VIP 8 + 1000 كوينز',desc:'شارة VIP8 ودخولية مميزة',amount:10000,currency:'SAR',coins:1000,vip:8,icon:'👑'}
+];
+const pkgById=id=>PACKAGES.find(p=>p.id===id);
+const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,coins:o.coins,vip:o.vip,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null});
+app.get('/api/store',auth,(q,r)=>r.json({enabled:MOY_ON,publishableKey:MOY_ON?MOY_PK:null,packages:PACKAGES,coins:q.user.coins||0,vip:vipLevel(q.user),orders:db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(orderPub)}));
+app.post('/api/store/order',auth,(q,r)=>{
+ if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
+ const p=pkgById(clean(q.body.packageId,40));
+ if(!p)return r.status(400).json({error:'باقة غير موجودة'});
+ const o={id:'ord_'+crypto.randomBytes(10).toString('hex'),userId:q.user.id,packageId:p.id,title:p.title,amount:p.amount,currency:p.currency,coins:p.coins,vip:p.vip,status:'pending',paymentId:null,created:Date.now(),paidAt:null};
+ db.orders.unshift(o);db.orders=db.orders.slice(0,2000);save();
+ const origin=(q.headers['x-forwarded-proto']?String(q.headers['x-forwarded-proto']).split(',')[0]:q.protocol)+'://'+q.get('host');
+ r.json({order:orderPub(o),form:{amount:p.amount,currency:p.currency,description:'ملتقى الأحبة - '+p.title+' - '+o.id,publishableKey:MOY_PK,callbackUrl:origin+'/payment-return',metadata:{order_id:o.id,user_id:String(q.user.id),package_id:p.id}}});
+});
+app.post('/api/store/attach',auth,(q,r)=>{
+ const o=db.orders.find(x=>x.id===clean(q.body.orderId,60)&&x.userId===q.user.id);
+ const pid=clean(q.body.paymentId,80);
+ if(!o||!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'طلب غير موجود'});
+ if(o.status!=='paid'){o.paymentId=pid;save();}
+ r.json({ok:true,order:orderPub(o)});
+});
+async function moyFetchPayment(pid){
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
+ try{
+  const res=await fetch(MOY_BASE+'/v1/payments/'+encodeURIComponent(pid),{headers:{Authorization:'Basic '+Buffer.from(MOY_SK+':').toString('base64')},signal:ctl.signal});
+  const j=await res.json().catch(()=>null);
+  if(!res.ok||!j)throw new Error('moyasar http '+res.status);
+  return j;
+ }finally{clearTimeout(t);}
+}
+app.post('/api/store/verify',auth,async(q,r)=>{
+ if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
+ const pid=clean(q.body.paymentId||q.body.id,80);
+ if(!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'رقم عملية غير صحيح'});
+ const already=db.orders.find(o=>o.paymentId===pid&&o.status==='paid');
+ if(already){
+   if(already.userId!==q.user.id)return r.status(403).json({error:'هذه العملية مسجلة لحساب آخر'});
+   return r.json({ok:true,already:true,order:orderPub(already),user:pub(q.user,true)});
+ }
+ let pay;
+ try{pay=await moyFetchPayment(pid);}catch(e){console.error('moyasar verify failed:',e.message);return r.status(502).json({error:'تعذر التحقق من الدفع، حاول مرة ثانية'});}
+ const md=pay.metadata||{};
+ const o=db.orders.find(x=>x.id===String(md.order_id||''));
+ if(!o)return r.status(400).json({error:'طلب الشراء غير موجود'});
+ if(o.userId!==q.user.id||String(md.user_id||'')!==String(q.user.id))return r.status(403).json({error:'هذه العملية ليست لحسابك'});
+ if(o.status==='paid')return r.json({ok:true,already:true,order:orderPub(o),user:pub(q.user,true)});
+ o.paymentId=pid;
+ if(pay.status!=='paid'){o.status=(pay.status==='failed')?'failed':'pending';save();return r.status(402).json({error:'الدفع لم يكتمل',order:orderPub(o)});}
+ if(pay.amount!==o.amount||pay.currency!==o.currency){o.status='pending';save();return r.status(400).json({error:'مبلغ الدفع لا يطابق الباقة',order:orderPub(o)});}
+ const p=pkgById(o.packageId);
+ if(!p||p.amount!==o.amount)return r.status(400).json({error:'باقة غير صالحة'});
+ q.user.coins=(q.user.coins||0)+o.coins;
+ if(o.vip>0&&!q.user.isAdmin)q.user.vip=Math.max(vipLevel(q.user),Math.min(10,o.vip));
+ o.status='paid';o.paidAt=Date.now();save();
+ for(const sk of io.sockets.sockets.values())if(sk.data.userId===q.user.id&&o.vip>0){sk.data.vip=vipLevel(q.user);sk.emit('vipUpdated',{vip:vipLevel(q.user)});}
+ notify(q.user.id,'تم الشراء بنجاح: '+o.title+' ✅','payment');
+ r.json({ok:true,order:orderPub(o),user:pub(q.user,true)});
+});
+app.get('/api/store/orders',auth,(q,r)=>r.json(db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(orderPub)));
+
+// --- Gifts & member support (coins, server-side balances) ---
+const GIFTS=[
+ {id:'rose',icon:'🌹',title:'وردة',cost:0},
+ {id:'heart',icon:'❤️',title:'قلب',cost:0},
+ {id:'clap',icon:'👏',title:'تصفيق',cost:0},
+ {id:'cake',icon:'🎂',title:'كيكة',cost:20},
+ {id:'fire',icon:'🔥',title:'نار',cost:10},
+ {id:'diamond',icon:'💎',title:'ألماسة',cost:50},
+ {id:'crown',icon:'👑',title:'تاج',cost:100},
+ {id:'rocket',icon:'🚀',title:'صاروخ',cost:200},
+ {id:'trophy',icon:'🏆',title:'كأس ذهبي',cost:500}
+];
+const giftById=id=>GIFTS.find(g=>g.id===id);
+function transferCoins(from,to,amount,rec){
+ // synchronous check+move: no negative balances, no client-trusted amounts
+ if(amount>0){
+  if((from.coins||0)<amount)return false;
+  from.coins-=amount;to.coins=(to.coins||0)+amount;
+ }
+ db.gifts.unshift(rec);db.gifts=db.gifts.slice(0,3000);save();
+ return true;
+}
+function emitGiftEvent(rec,roomId){
+ const payload={fromName:rec.fromName,toName:rec.toName,icon:rec.icon,title:rec.title,cost:rec.cost,type:rec.type,at:rec.at};
+ if(roomId&&rooms.some(r=>r.id===roomId))io.to(roomId).emit(rec.type==='support'?'support':'gift',payload);
+ for(const sk of io.sockets.sockets.values())if(sk.data.userId===rec.toId)sk.emit('giftReceived',payload);
+}
+app.get('/api/gifts',auth,(q,r)=>r.json({
+ gifts:GIFTS,coins:q.user.coins||0,
+ sent:db.gifts.filter(g=>g.fromId===q.user.id&&g.type==='gift').slice(0,50),
+ received:db.gifts.filter(g=>g.toId===q.user.id&&g.type==='gift').slice(0,50),
+ supportSent:db.gifts.filter(g=>g.fromId===q.user.id&&g.type==='support').slice(0,50),
+ supportReceived:db.gifts.filter(g=>g.toId===q.user.id&&g.type==='support').slice(0,50)
+}));
+app.post('/api/gifts/send',auth,(q,r)=>{
+ const to=byId(+q.body.toId),g=giftById(clean(q.body.giftId,30));
+ if(!to||to.id===q.user.id)return r.status(400).json({error:'اختر عضو ثاني'});
+ if(!g)return r.status(400).json({error:'هدية غير موجودة'});
+ if((q.user.coins||0)<g.cost)return r.status(402).json({error:'رصيدك ما يكفي، اشحن كوينز من المتجر'});
+ const rec={id:Date.now()+Math.random(),type:'gift',fromId:q.user.id,fromName:q.user.name,toId:to.id,toName:to.name,giftId:g.id,icon:g.icon,title:g.title,cost:g.cost,at:Date.now()};
+ if(!transferCoins(q.user,to,g.cost,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
+ notify(to.id,q.user.name+' أرسل لك هدية '+g.icon+' '+g.title+(g.cost?' ('+g.cost+' كوينز)':''),'gift');
+ emitGiftEvent(rec,clean(q.body.roomId,40));
+ r.json({ok:true,coins:q.user.coins||0,gift:rec});
+});
+app.post('/api/support/send',auth,(q,r)=>{
+ const to=byId(+q.body.toId),amount=Math.floor(+q.body.amount||0);
+ if(!to||to.id===q.user.id)return r.status(400).json({error:'اختر عضو ثاني'});
+ if(!(amount>=1&&amount<=100000))return r.status(400).json({error:'اكتب مبلغ دعم صحيح'});
+ if((q.user.coins||0)<amount)return r.status(402).json({error:'رصيدك ما يكفي، اشحن كوينز من المتجر'});
+ const rec={id:Date.now()+Math.random(),type:'support',fromId:q.user.id,fromName:q.user.name,toId:to.id,toName:to.name,giftId:'support',icon:'💎',title:'دعم',cost:amount,at:Date.now()};
+ if(!transferCoins(q.user,to,amount,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
+ notify(to.id,q.user.name+' دعمك بـ '+amount+' كوينز 💎','support');
+ emitGiftEvent(rec,clean(q.body.roomId,40));
+ r.json({ok:true,coins:q.user.coins||0,support:rec});
+});
+
+
 const admin=(q,r,n)=>{if(!q.user.isAdmin)return r.status(403).json({error:'للمشرف فقط'});n();};
-app.get('/api/admin',auth,admin,(q,r)=>r.json({stats:{users:db.users.length,rooms:rooms.length,reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length},users:db.users.map(pub),reports:db.reports.slice(0,50),rooms:roomList()}));
+app.get('/api/admin',auth,admin,(q,r)=>r.json({stats:{users:db.users.length,rooms:rooms.length,reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length},users:db.users.map(pub),reports:db.reports.slice(0,50),rooms:roomList(),orders:db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف',username:(byId(o.userId)||{}).username||''}))}));
 app.post('/api/admin/delete-user',auth,admin,(q,r)=>{db.users=db.users.filter(u=>u.id!==+q.body.id);save();r.json({ok:true});});
 app.post('/api/admin/set-vip',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'مستخدم غير موجود'});
  const v=t.isAdmin?10:Math.max(0,Math.min(10,Math.floor(+q.body.vip||0)));t.vip=v;save();
@@ -176,7 +309,7 @@ io.on('connection',s=>{
  const rate=()=>{const now=Date.now();if(now-s.data.lastChat<400)return false;s.data.lastChat=now;return true;};
  s.on('chat',text=>{const r=findRoom(s),t=clean(text,300);if(r&&t&&rate())io.to(r.id).emit('chat',{name:s.data.name,userId:s.data.userId,color:s.data.color,vip:s.data.vip||0,text:t});});
  s.on('image',d=>{const r=findRoom(s);if(r&&typeof d==='string'&&d.startsWith('data:image/')&&d.length<900000)io.to(r.id).emit('image',{name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,data:d});});
- s.on('gift',g=>{const r=findRoom(s),x=clean(g,8);if(r&&x)io.to(r.id).emit('gift',{name:s.data.name,vip:s.data.vip||0,gift:x});});
+ s.on('gift',g=>{const r=findRoom(s),x=clean(g,8);if(r&&['🌹','❤️','👏'].includes(x))io.to(r.id).emit('gift',{name:s.data.name,vip:s.data.vip||0,gift:x,free:true});});
  s.on('react',e=>{const r=findRoom(s),x=clean(e,8);if(r&&x)io.to(r.id).emit('react',{name:s.data.name,emoji:x});});
  s.on('voice',d=>{const r=findRoom(s);if(r&&typeof d==='string'&&d.startsWith('data:audio/')&&d.length<1500000)io.to(r.id).emit('voice',{name:s.data.name,vip:s.data.vip||0,data:d});});
  s.on('dm',({toUserId,to,text,image}={})=>{const t=clean(text,300);const img=(typeof image==='string'&&image.startsWith('data:image/')&&image.length<900000)?image:null;
