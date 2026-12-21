@@ -1,0 +1,28 @@
+<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>رومات صوتية</title><script src="/socket.io/socket.io.js"></script>
+<style>body{font-family:system-ui;background:#fff8e1;margin:0;text-align:center}header{background:#ffc400;padding:18px;font-size:26px;font-weight:800}.room{background:#fff;margin:14px;padding:22px;border-radius:18px;font-size:22px;box-shadow:0 2px 10px #0002;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px;max-width:520px;margin:auto}.seat{background:#fff;border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 10px #0002;cursor:pointer}.mic{font-size:34px}button{background:#ffc400;border:0;padding:13px 24px;border-radius:30px;font-size:18px;margin:6px}#chat{max-width:520px;margin:auto;text-align:right;padding:10px}input{padding:12px;width:65%;border-radius:20px;border:1px solid #ccc}</style>
+<header>🎙️ رومات صوتية</header><div id="home"></div><div id="room" hidden>
+<h2 id="title"></h2><div class="grid" id="seats"></div>
+<button id="mute">كتم / فتح المايك</button><button onclick="location.reload()">خروج</button>
+<div id="chat"></div><input id="msg" placeholder="اكتب رسالة"><button id="send">إرسال</button></div>
+<script>
+const socket=io();let myName=prompt('اسمك؟')||'ضيف',stream,peers={},muted=false,mySeat=null;
+socket.on('rooms',rs=>{home.innerHTML=rs.map(r=>`<div class="room" onclick="join('${r.id}','${r.name}')">${r.name}<br><small>${r.count} موجود</small></div>`).join('')});
+async function join(id,name){title.textContent=name;home.hidden=true;room.hidden=false;
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('فعّل إذن المايك')}
+ socket.emit('join',{roomId:id,name:myName});}
+socket.on('sync',async d=>{seats.innerHTML=d.seats.map((n,i)=>`<div class="seat" onclick="take(${i})"><div class="mic">🎙️</div>${n||'مايك فاضي'}</div>`).join('');
+ for(const u of d.users){if(u.id!==socket.id&&u.seat!==null&&mySeat!==null&&!peers[u.id])call(u.id)}});
+function take(i){mySeat=i;socket.emit('seat',i)}
+mute.onclick=()=>{muted=!muted;if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);mute.textContent=muted?'المايك مكتوم':'كتم / فتح المايك'};
+send.onclick=()=>{socket.emit('chat',msg.value);msg.value=''};
+socket.on('chat',m=>chat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`);
+function pc(id){const p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});peers[id]=p;
+ if(stream)stream.getTracks().forEach(t=>p.addTrack(t,stream));
+ p.ontrack=e=>{const a=new Audio();a.srcObject=e.streams[0];a.play()};
+ p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate}})};return p}
+async function call(id){const p=pc(id);const o=await p.createOffer();await p.setLocalDescription(o);socket.emit('signal',{to:id,data:{sdp:o}})}
+socket.on('signal',async({from,data})=>{let p=peers[from]||pc(from);
+ if(data.sdp){await p.setRemoteDescription(data.sdp);if(data.sdp.type==='offer'){const a=await p.createAnswer();await p.setLocalDescription(a);socket.emit('signal',{to:from,data:{sdp:a}})}}
+ if(data.ice)try{await p.addIceCandidate(data.ice)}catch(e){}});
+</script></html>
