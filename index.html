@@ -1,28 +1,464 @@
-<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>رومات صوتية</title><script src="/socket.io/socket.io.js"></script>
-<style>body{font-family:system-ui;background:#fff8e1;margin:0;text-align:center}header{background:#ffc400;padding:18px;font-size:26px;font-weight:800}.room{background:#fff;margin:14px;padding:22px;border-radius:18px;font-size:22px;box-shadow:0 2px 10px #0002;cursor:pointer}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;padding:20px;max-width:520px;margin:auto}.seat{background:#fff;border-radius:50%;aspect-ratio:1;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:0 2px 10px #0002;cursor:pointer}.mic{font-size:34px}button{background:#ffc400;border:0;padding:13px 24px;border-radius:30px;font-size:18px;margin:6px}#chat{max-width:520px;margin:auto;text-align:right;padding:10px}input{padding:12px;width:65%;border-radius:20px;border:1px solid #ccc}</style>
-<header>🎙️ رومات صوتية</header><div id="home"></div><div id="room" hidden>
-<h2 id="title"></h2><div class="grid" id="seats"></div>
-<button id="mute">كتم / فتح المايك</button><button onclick="location.reload()">خروج</button>
-<div id="users"></div><div id="chat"></div><div id="dm" hidden style="background:#fff;border-radius:16px;padding:10px;margin:10px auto;max-width:520px"><b id="dmTitle"></b><div id="dmChat"></div><input id="dmMsg" placeholder="رسالة خاصة"><button id="dmSend">إرسال خاص</button></div><div id="emoji"></div><input id="msg" placeholder="اكتب رسالة"><button id="send">إرسال</button></div>
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>رومات صوتية</title>
+<script src="/socket.io/socket.io.js"></script>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;margin:0;background:#fff;color:#222}
+button{font-family:inherit;cursor:pointer;border:0;background:none}
+input{font-family:inherit}
+[hidden]{display:none!important}
+/* ===== Home (white) ===== */
+#home{max-width:560px;margin:auto;padding:14px 14px 96px}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:6px 2px 12px}
+.topbar .me{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px}
+.avatar{width:46px;height:46px;border-radius:50%;background:linear-gradient(135deg,#ff5f8f,#ffc400);color:#fff;display:flex;align-items:center;justify-content:center;font-size:21px;font-weight:800;flex:none}
+.cup{font-size:26px}
+.tabs{display:flex;gap:26px;justify-content:center;font-size:19px;font-weight:700;color:#999;border-bottom:1px solid #eee}
+.tabs button{padding:10px 4px;font-size:19px;font-weight:700;color:#999}
+.tabs button.on{color:#222;border-bottom:3px solid #ffc400}
+.search{width:100%;margin:14px 0;padding:13px 16px;border:0;border-radius:26px;background:#f4f4f6;font-size:16px;outline:none}
+.cards{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.card{border-radius:18px;overflow:hidden;box-shadow:0 3px 12px #0002;cursor:pointer;background:#fff;text-align:right;padding:0}
+.card .cover{height:110px;display:flex;align-items:center;justify-content:center;font-size:52px;color:#fff;font-weight:800}
+.card .info{padding:10px 12px}
+.card .rname{font-weight:800;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .rcount{color:#888;font-size:13px;margin-top:3px}
+.empty{grid-column:1/-1;text-align:center;color:#999;padding:34px 0}
+.bottomnav{position:fixed;bottom:0;right:0;left:0;background:#fff;border-top:1px solid #eee;display:flex;justify-content:space-around;align-items:center;padding:10px 0 calc(10px + env(safe-area-inset-bottom));z-index:20}
+.bottomnav button{font-size:14px;color:#666;display:flex;flex-direction:column;align-items:center;gap:2px}
+.bottomnav .ic{font-size:24px}
+.plus{width:58px;height:58px;border-radius:50%;background:#ffc400;color:#222;font-size:34px;font-weight:800;line-height:1;box-shadow:0 4px 14px #ffc40088;margin-top:-26px}
+/* ===== Account ===== */
+#account{max-width:560px;margin:auto;padding:22px 18px 110px;text-align:center}
+#account .avatar{width:104px;height:104px;font-size:48px;margin:18px auto 12px}
+#account h2{margin:4px 0 22px}
+#account input{width:100%;padding:14px;border:1px solid #ddd;border-radius:16px;font-size:17px;text-align:center;outline:none}
+.bigbtn{width:100%;margin-top:14px;padding:15px;border-radius:26px;background:#ffc400;font-size:18px;font-weight:800;color:#222}
+.backbtn{align-self:flex-start;font-size:17px;font-weight:700;color:#555}
+/* ===== Room (dark purple) ===== */
+#room{min-height:100dvh;background:linear-gradient(180deg,#4b2a85 0%,#341c63 45%,#1d103f 100%);color:#fff;max-width:560px;margin:auto;padding:14px 16px 108px;position:relative;overflow:hidden}
+.roomhead{display:flex;align-items:center;gap:12px}
+.roomhead .avatar{width:58px;height:58px;font-size:26px;border:3px solid #ffc400}
+.roomhead .ttl{flex:1;min-width:0}
+.roomhead .ttl b{font-size:23px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.roomhead .ttl small{color:#cfc3f2;font-size:13px}
+.countpill{background:#ffffff26;border-radius:20px;padding:7px 13px;font-size:15px;font-weight:700}
+.closebtn{width:46px;height:46px;border-radius:50%;background:#ffffff26;color:#fff;font-size:21px;flex:none}
+.audrow{display:flex;align-items:center;gap:8px;margin:16px 0 4px;min-height:44px}
+.audrow .lbl{font-weight:700}
+.aud{display:flex;gap:6px;flex-wrap:wrap}
+.aud button{width:40px;height:40px;border-radius:50%;background:linear-gradient(135deg,#ffb300,#ff7a45);color:#fff;font-weight:800;font-size:17px}
+.listener{margin-inline-start:auto;background:#ffc400;color:#222;font-weight:800;border-radius:22px;padding:8px 16px;font-size:15px}
+.hostwrap{text-align:center;margin-top:12px}
+.seatbtn{border-radius:50%;background:#ffffff1f;border:2px dashed #ffffff66;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;margin:auto;position:relative}
+.seatbtn .micic{font-size:30px;line-height:1}
+.seatbtn.taken{border:2px solid #ffc400;background:linear-gradient(135deg,#ff5f8f,#b04df0);font-weight:800}
+.seatbtn.me{box-shadow:0 0 0 3px #ffc400}
+.host{width:118px;height:118px}
+.host .micic{font-size:46px}
+.host .crown{position:absolute;top:-20px;font-size:30px}
+.seatname{font-size:14px;color:#e6defc;margin-top:7px;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px 8px;margin-top:22px}
+.grid .seatbtn{width:74px;height:74px}
+.hint{text-align:center;color:#cfc3f2;margin:20px 0 8px;font-size:15px}
+#chat{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.bubble{background:#ffffff1f;border-radius:16px;padding:9px 14px;max-width:88%;align-self:flex-start;font-size:16px;word-break:break-word}
+.bubble b{color:#ffd54f}
+.bubble.sys{background:none;color:#7fe3c3;align-self:center;text-align:center}
+.bubble audio{height:36px;max-width:210px;vertical-align:middle}
+.roombottom{position:fixed;bottom:0;right:0;left:0;max-width:560px;margin:auto;display:flex;align-items:center;gap:9px;padding:12px 14px calc(12px + env(safe-area-inset-bottom));background:linear-gradient(180deg,transparent,#1d103f 35%);z-index:20}
+.roombottom .round{width:52px;height:52px;border-radius:50%;background:#ffffff26;color:#fff;font-size:23px;flex:none}
+.roombottom input{flex:1;min-width:0;padding:15px 18px;border:0;border-radius:28px;background:#ffffff2b;color:#fff;font-size:16px;outline:none}
+.roombottom input::placeholder{color:#cfc3f2}
+.micbtn{width:62px;height:62px;border-radius:50%;background:#ffc400;font-size:29px;flex:none;box-shadow:0 4px 18px #ffc40077}
+.micbtn.muted{background:#ff5252}
+.poprow{position:fixed;bottom:92px;right:0;left:0;max-width:560px;margin:auto;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;padding:0 12px;z-index:21}
+.poprow button{background:#2c1a55;border:1px solid #ffffff33;border-radius:16px;font-size:27px;padding:8px 12px}
+/* ===== DM + modal ===== */
+.sheet{position:fixed;inset:auto 0 0 0;max-width:560px;margin:auto;background:#fff;color:#222;border-radius:24px 24px 0 0;padding:18px;z-index:40;box-shadow:0 -6px 30px #0006;max-height:75dvh;display:flex;flex-direction:column}
+.sheet h3{margin:2px 0 12px}
+#dmChat{overflow-y:auto;display:flex;flex-direction:column;gap:8px;margin-bottom:12px}
+#dmChat .bubble{background:#f1eaff;color:#222}
+#dmChat .bubble.mine{background:#fff3c4;align-self:flex-end}
+.sheet .row{display:flex;gap:8px}
+.sheet input{flex:1;padding:13px 16px;border:1px solid #ddd;border-radius:24px;font-size:16px;outline:none}
+.sheet .send{background:#ffc400;border-radius:24px;padding:0 22px;font-weight:800;font-size:16px}
+.x{position:absolute;top:14px;inset-inline-end:16px;font-size:20px;color:#888}
+.fly{position:fixed;bottom:110px;font-size:52px;z-index:50;pointer-events:none;animation:fly 2.4s ease-out forwards}
+@keyframes fly{0%{transform:translateY(0) scale(.6);opacity:0}15%{opacity:1}100%{transform:translateY(-62dvh) scale(1.25) rotate(14deg);opacity:0}}
+</style>
+</head>
+<body>
+
+<!-- ===== HOME ===== -->
+<div id="home">
+  <div class="topbar">
+    <div class="me"><div class="avatar" id="homeAvatar">ن</div><span id="homeName"></span></div>
+    <div class="cup">🏆</div>
+  </div>
+  <div class="tabs">
+    <button id="tabHot" class="on">المشهورة</button>
+    <button id="tabMine">روماتي</button>
+  </div>
+  <input class="search" id="search" placeholder="🔍 ابحث عن روم">
+  <div class="cards" id="cards"></div>
+</div>
+
+<!-- ===== ACCOUNT ===== -->
+<div id="account" hidden>
+  <button class="backbtn" id="accBack">‹ رجوع</button>
+  <div class="avatar" id="accAvatar">ن</div>
+  <h2 id="accName"></h2>
+  <input id="nameInput" maxlength="30" placeholder="اسمك">
+  <button class="bigbtn" id="saveName">حفظ الاسم</button>
+</div>
+
+<nav class="bottomnav" id="bottomNav">
+  <button id="navHome"><span class="ic">🏠</span>الرئيسية</button>
+  <button class="plus" id="navPlus" title="إنشاء روم">+</button>
+  <button id="navAccount"><span class="ic">👤</span>حسابي</button>
+</nav>
+
+<!-- ===== CREATE ROOM ===== -->
+<div class="sheet" id="createSheet" hidden>
+  <button class="x" data-close="createSheet">✕</button>
+  <h3>إنشاء روم جديد</h3>
+  <div class="row">
+    <input id="roomNameInput" maxlength="40" placeholder="اسم الروم">
+    <button class="send" id="createBtn">إنشاء</button>
+  </div>
+</div>
+
+<!-- ===== ROOM ===== -->
+<div id="room" hidden>
+  <div class="roomhead">
+    <div class="avatar" id="roomAvatar">م</div>
+    <div class="ttl"><b id="roomTitle"></b><small id="roomSub">سوالف ودّ ومحبة، الكل مرحّب فيه</small></div>
+    <span class="countpill" id="roomCount">👥 0</span>
+    <button class="closebtn" id="leaveBtn">✕</button>
+  </div>
+
+  <div class="audrow">
+    <span class="lbl">🎧 الجمهور <span id="audCount">0</span></span>
+    <div class="aud" id="audience"></div>
+    <span class="listener" id="listenerBadge">🎧 مستمع</span>
+  </div>
+
+  <div class="hostwrap" id="hostSeat"></div>
+  <div class="grid" id="seats"></div>
+  <div class="hint" id="seatHint">اضغط أي مايك فاضي عشان تطلع وتتكلم</div>
+  <div id="chat"></div>
+</div>
+
+<div class="poprow" id="emojiRow" hidden></div>
+<div class="poprow" id="giftRow" hidden></div>
+
+<div class="roombottom" id="roomBottom" hidden>
+  <button class="micbtn" id="micBtn" title="المايك">🎙️</button>
+  <input id="msg" placeholder="اكتب رسالة..." maxlength="300">
+  <button class="round" id="emojiBtn" title="إيموجي">😊</button>
+  <button class="round" id="giftBtn" title="هدية">🎁</button>
+  <button class="round" id="voiceBtn" title="رسالة صوتية">〰️</button>
+</div>
+
+<!-- ===== DM ===== -->
+<div class="sheet" id="dm" hidden>
+  <button class="x" data-close="dm">✕</button>
+  <h3 id="dmTitle">خاص</h3>
+  <div id="dmChat"></div>
+  <div class="row">
+    <input id="dmMsg" placeholder="رسالة خاصة" maxlength="300">
+    <button class="send" id="dmSend">إرسال</button>
+  </div>
+</div>
+
 <script>
-const socket=io();let myName=prompt('اسمك؟')||'ضيف',stream,peers={},muted=false,mySeat=null;
-socket.on('rooms',rs=>{home.innerHTML=rs.map(r=>`<div class="room" onclick="join('${r.id}','${r.name}')">${r.name}<br><small>${r.count} موجود</small></div>`).join('')});
-async function join(id,name){title.textContent=name;home.hidden=true;room.hidden=false;
- try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('فعّل إذن المايك')}
- socket.emit('join',{roomId:id,name:myName});}
-socket.on('sync',async d=>{seats.innerHTML=d.seats.map((n,i)=>`<div class="seat" onclick="take(${i})"><div class="mic">🎙️</div>${n||'مايك فاضي'}</div>`).join('');
- users.innerHTML='<b>الموجودين (اضغط الاسم للخاص):</b> '+d.users.map(u=>`<button onclick="openDm('${u.id}','${u.name}')">${u.name}</button>`).join('');for(const u of d.users){if(u.id!==socket.id&&u.seat!==null&&mySeat!==null&&!peers[u.id])call(u.id)}});
-function take(i){mySeat=i;socket.emit('seat',i)}
-mute.onclick=()=>{muted=!muted;if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);mute.textContent=muted?'المايك مكتوم':'كتم / فتح المايك'};
-send.onclick=()=>{socket.emit('chat',msg.value);msg.value=''};
-let dmTo=null;function openDm(id,name){if(id===socket.id)return;dmTo=id;dm.hidden=false;dmTitle.textContent='خاص مع '+name}dmSend.onclick=()=>{if(!dmTo)return;socket.emit('dm',{to:dmTo,text:dmMsg.value});dmChat.innerHTML+=`<p><b>أنا:</b> ${dmMsg.value}</p>`;dmMsg.value=''};socket.on('dm',m=>{dmTo=m.from;dm.hidden=false;dmTitle.textContent='خاص مع '+m.name;dmChat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`});emoji.innerHTML=['😀','😂','❤️','🔥','👏','😍','🥳','👍'].map(e=>`<button onclick="msg.value+='${e}'">${e}</button>`).join('');socket.on('chat',m=>chat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`);
-function pc(id){const p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});peers[id]=p;
- if(stream)stream.getTracks().forEach(t=>p.addTrack(t,stream));
- p.ontrack=e=>{const a=new Audio();a.srcObject=e.streams[0];a.play()};
- p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate}})};return p}
-async function call(id){const p=pc(id);const o=await p.createOffer();await p.setLocalDescription(o);socket.emit('signal',{to:id,data:{sdp:o}})}
-socket.on('signal',async({from,data})=>{let p=peers[from]||pc(from);
- if(data.sdp){await p.setRemoteDescription(data.sdp);if(data.sdp.type==='offer'){const a=await p.createAnswer();await p.setLocalDescription(a);socket.emit('signal',{to:from,data:{sdp:a}})}}
- if(data.ice)try{await p.addIceCandidate(data.ice)}catch(e){}});
-</script></html>
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const initial = n => (String(n || '؟').trim()[0] || '؟');
+const socket = io();
+
+let myName = localStorage.getItem('vr-name') || '';
+if (!myName) { myName = (prompt('اسمك؟') || 'ضيف').trim() || 'ضيف'; localStorage.setItem('vr-name', myName); }
+let myRooms = JSON.parse(localStorage.getItem('vr-myrooms') || '[]');
+let allRooms = [], tab = 'hot';
+let stream = null, peers = {}, audios = {}, muted = false, mySeat = null, curRoom = null, dmTo = null;
+
+function paintMe() {
+  $('homeName').textContent = myName;
+  $('homeAvatar').textContent = initial(myName);
+  $('accName').textContent = myName;
+  $('accAvatar').textContent = initial(myName);
+  $('nameInput').value = myName;
+}
+paintMe();
+
+/* ---------- Home ---------- */
+const GRADS = ['linear-gradient(135deg,#7b2ff7,#f107a3)','linear-gradient(135deg,#ff9966,#ff5e62)',
+  'linear-gradient(135deg,#11998e,#38ef7d)','linear-gradient(135deg,#fc4a1a,#f7b733)',
+  'linear-gradient(135deg,#2193b0,#6dd5ed)','linear-gradient(135deg,#8e2de2,#4a00e0)'];
+function renderRooms() {
+  const q = $('search').value.trim();
+  let list = allRooms.filter(r => !q || r.name.includes(q));
+  if (tab === 'mine') list = list.filter(r => myRooms.includes(r.id) || r.owner === myName);
+  $('cards').innerHTML = list.length ? list.map((r, i) =>
+    `<button class="card" onclick="joinRoom('${r.id}')">
+       <div class="cover" style="background:${GRADS[i % GRADS.length]}">${esc(initial(r.name))}</div>
+       <div class="info"><div class="rname">${esc(r.name)}</div>
+       <div class="rcount">👥 ${r.count} موجود${r.owner ? ' · ' + esc(r.owner) : ''}</div></div>
+     </button>`).join('')
+    : '<div class="empty">' + (tab === 'mine' ? 'ما عندك رومات بعد، اضغط + وسوّ رومك' : 'لا توجد رومات') + '</div>';
+}
+socket.on('rooms', rs => { allRooms = rs; renderRooms(); });
+$('search').oninput = renderRooms;
+$('tabHot').onclick = () => { tab = 'hot'; $('tabHot').classList.add('on'); $('tabMine').classList.remove('on'); renderRooms(); };
+$('tabMine').onclick = () => { tab = 'mine'; $('tabMine').classList.add('on'); $('tabHot').classList.remove('on'); renderRooms(); };
+
+/* ---------- Nav / account / create ---------- */
+function show(view) {
+  $('home').hidden = view !== 'home';
+  $('account').hidden = view !== 'account';
+  $('bottomNav').hidden = view === 'room';
+  $('room').hidden = view !== 'room';
+  $('roomBottom').hidden = view !== 'room';
+  if (view !== 'room') { $('emojiRow').hidden = true; $('giftRow').hidden = true; }
+}
+$('navHome').onclick = () => show('home');
+$('navAccount').onclick = () => { paintMe(); show('account'); };
+$('accBack').onclick = () => show('home');
+$('saveName').onclick = () => {
+  const n = $('nameInput').value.trim();
+  if (!n) return;
+  myName = n; localStorage.setItem('vr-name', n); paintMe();
+  socket.emit('rename', n);
+  show('home');
+};
+$('navPlus').onclick = () => { $('createSheet').hidden = false; $('roomNameInput').focus(); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => $(b.dataset.close).hidden = true);
+function createRoom() {
+  const name = $('roomNameInput').value.trim();
+  if (!name) { alert('اكتب اسم الروم'); return; }
+  socket.emit('createRoom', { name, owner: myName }, res => {
+    if (!res || !res.ok) { alert((res && res.error) || 'صار خطأ'); return; }
+    myRooms.push(res.room.id);
+    localStorage.setItem('vr-myrooms', JSON.stringify(myRooms));
+    $('createSheet').hidden = true;
+    $('roomNameInput').value = '';
+    joinRoom(res.room.id);
+  });
+}
+$('createBtn').onclick = createRoom;
+$('roomNameInput').onkeydown = e => { if (e.key === 'Enter') createRoom(); };
+
+/* ---------- Room ---------- */
+async function joinRoom(id) {
+  const r = allRooms.find(x => x.id === id);
+  curRoom = id; mySeat = null; muted = false;
+  $('roomTitle').textContent = r ? r.name : '';
+  $('roomAvatar').textContent = initial(r ? r.name : 'م');
+  $('chat').innerHTML = '<div class="bubble sys">أهلاً بك — اضغط مايك فاضي عشان تتكلم، أو اكتب من تحت.</div>';
+  show('room');
+  if (!stream) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ audio: true }); }
+    catch (e) { alert('فعّل إذن المايك عشان تتكلم'); }
+  }
+  socket.emit('join', { roomId: id, name: myName });
+  paintMic();
+}
+$('leaveBtn').onclick = () => {
+  socket.emit('leave');
+  curRoom = null; mySeat = null;
+  Object.values(peers).forEach(p => p.close()); peers = {};
+  Object.values(audios).forEach(a => { a.srcObject = null; a.remove(); }); audios = {};
+  show('home');
+};
+
+function seatHtml(i, name, id) {
+  const taken = !!name, me = id === socket.id;
+  const cls = 'seatbtn' + (i === 0 ? ' host' : '') + (taken ? ' taken' : '') + (me ? ' me' : '');
+  const inner = (i === 0 ? '<span class="crown">👑</span>' : '') +
+    (taken ? '<span style="font-size:' + (i === 0 ? 42 : 28) + 'px">' + esc(initial(name)) + '</span>'
+           : '<span class="micic">🎙️</span>');
+  const label = taken ? esc(name) : (i === 0 ? 'مايك المضيف' : 'مايك فاضي');
+  return `<div><button class="${cls}" onclick="tapSeat(${i})">${inner}</button><div class="seatname">${label}</div></div>`;
+}
+window.tapSeat = i => {
+  if (mySeat === i) { mySeat = null; socket.emit('seat', null); }
+  else { mySeat = i; socket.emit('seat', i); }
+  paintMic();
+};
+function paintMic() {
+  $('micBtn').classList.toggle('muted', muted);
+  $('micBtn').textContent = muted ? '🔇' : '🎙️';
+  $('listenerBadge').hidden = mySeat !== null;
+  $('seatHint').textContent = mySeat === null
+    ? 'اضغط أي مايك فاضي عشان تطلع وتتكلم'
+    : (muted ? 'المايك مكتوم — اضغط الزر الأصفر لفتحه' : 'أنت على المايك، تكلّم 🎙️');
+}
+$('micBtn').onclick = () => {
+  if (mySeat === null) {
+    const free = lastSeats.findIndex(n => !n);
+    if (free === -1) { alert('المايكات مليانة'); return; }
+    tapSeat(free);
+  } else {
+    muted = !muted;
+    if (stream) stream.getAudioTracks().forEach(t => t.enabled = !muted);
+    paintMic();
+  }
+};
+
+let lastSeats = Array(9).fill(null);
+socket.on('sync', d => {
+  if (d.roomId !== curRoom) return;
+  lastSeats = d.seats;
+  const me = d.users.find(u => u.id === socket.id);
+  mySeat = me ? me.seat : null;
+  $('roomTitle').textContent = d.roomName;
+  $('roomCount').textContent = '👥 ' + d.users.length;
+  $('hostSeat').innerHTML = seatHtml(0, d.seats[0], d.seatIds[0]);
+  $('seats').innerHTML = d.seats.slice(1).map((n, i) => seatHtml(i + 1, n, d.seatIds[i + 1])).join('');
+  const aud = d.users.filter(u => u.seat === null);
+  $('audCount').textContent = aud.length;
+  $('audience').innerHTML = aud.map(u =>
+    `<button title="${esc(u.name)}" onclick="openDm('${u.id}','${esc(u.name).replace(/'/g, '')}')">${esc(initial(u.name))}</button>`).join('');
+  paintMic();
+  for (const u of d.users) {
+    if (u.id !== socket.id && u.seat !== null && mySeat !== null && !peers[u.id]) call(u.id);
+  }
+});
+
+/* ---------- Chat / emoji / gifts / voice ---------- */
+function addBubble(html, cls) {
+  const div = document.createElement('div');
+  div.className = 'bubble' + (cls ? ' ' + cls : '');
+  div.innerHTML = html;
+  $('chat').appendChild(div);
+  window.scrollTo(0, document.body.scrollHeight);
+}
+function sendChat() {
+  const t = $('msg').value.trim();
+  if (!t) return;
+  socket.emit('chat', t);
+  $('msg').value = '';
+}
+$('msg').onkeydown = e => { if (e.key === 'Enter') sendChat(); };
+socket.on('chat', m => addBubble('<b>' + esc(m.name) + ':</b> ' + esc(m.text)));
+
+const EMOJIS = ['😀','😂','❤️','🔥','👏','😍','🥳','👍','🌹','😎'];
+$('emojiRow').innerHTML = EMOJIS.map(e => `<button onclick="addEmoji('${e}')">${e}</button>`).join('');
+window.addEmoji = e => { $('msg').value += e; $('msg').focus(); };
+$('emojiBtn').onclick = () => { $('emojiRow').hidden = !$('emojiRow').hidden; $('giftRow').hidden = true; };
+
+const GIFTS = ['🌹','❤️','🔥','👑','🚀','💎','🎂','🏆'];
+$('giftRow').innerHTML = GIFTS.map(g => `<button onclick="sendGift('${g}')">${g}</button>`).join('');
+window.sendGift = g => { socket.emit('gift', g); $('giftRow').hidden = true; };
+$('giftBtn').onclick = () => { $('giftRow').hidden = !$('giftRow').hidden; $('emojiRow').hidden = true; };
+socket.on('gift', m => {
+  addBubble('<b>' + esc(m.name) + '</b> أرسل هدية ' + esc(m.gift));
+  for (let i = 0; i < 6; i++) {
+    const s = document.createElement('span');
+    s.className = 'fly';
+    s.textContent = m.gift;
+    s.style.left = (8 + Math.random() * 84) + 'vw';
+    s.style.animationDelay = (i * 0.18) + 's';
+    document.body.appendChild(s);
+    setTimeout(() => s.remove(), 3800);
+  }
+});
+
+let recorder = null, recChunks = [];
+$('voiceBtn').onclick = async () => {
+  if (recorder && recorder.state === 'recording') { recorder.stop(); return; }
+  try {
+    const s = stream || await navigator.mediaDevices.getUserMedia({ audio: true });
+    recorder = new MediaRecorder(s);
+    recChunks = [];
+    recorder.ondataavailable = e => recChunks.push(e.data);
+    recorder.onstop = () => {
+      $('voiceBtn').textContent = '〰️';
+      const blob = new Blob(recChunks, { type: recorder.mimeType || 'audio/webm' });
+      if (blob.size > 900000) { alert('الرسالة طويلة، قصّرها'); return; }
+      const rd = new FileReader();
+      rd.onload = () => socket.emit('voice', rd.result);
+      rd.readAsDataURL(blob);
+    };
+    recorder.start();
+    $('voiceBtn').textContent = '⏹️';
+    setTimeout(() => { if (recorder && recorder.state === 'recording') recorder.stop(); }, 30000);
+  } catch (e) { alert('فعّل إذن المايك'); }
+};
+socket.on('voice', m => {
+  if (typeof m.data === 'string' && m.data.startsWith('data:audio/')) {
+    addBubble('<b>' + esc(m.name) + ':</b> <audio controls src="' + m.data + '"></audio>');
+  }
+});
+
+/* ---------- DM ---------- */
+window.openDm = (id, name) => {
+  if (id === socket.id) return;
+  dmTo = id;
+  $('dmTitle').textContent = 'خاص مع ' + name;
+  $('dm').hidden = false;
+  $('dmMsg').focus();
+};
+function sendDm() {
+  const t = $('dmMsg').value.trim();
+  if (!dmTo || !t) return;
+  socket.emit('dm', { to: dmTo, text: t });
+  const div = document.createElement('div');
+  div.className = 'bubble mine';
+  div.innerHTML = '<b>أنا:</b> ' + esc(t);
+  $('dmChat').appendChild(div);
+  $('dmMsg').value = '';
+}
+$('dmSend').onclick = sendDm;
+$('dmMsg').onkeydown = e => { if (e.key === 'Enter') sendDm(); };
+socket.on('dm', m => {
+  dmTo = m.from;
+  $('dmTitle').textContent = 'خاص مع ' + m.name;
+  $('dm').hidden = false;
+  const div = document.createElement('div');
+  div.className = 'bubble';
+  div.innerHTML = '<b>' + esc(m.name) + ':</b> ' + esc(m.text);
+  $('dmChat').appendChild(div);
+});
+
+/* ---------- WebRTC ---------- */
+function pc(id) {
+  const p = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  peers[id] = p;
+  if (stream) stream.getTracks().forEach(t => p.addTrack(t, stream));
+  p.ontrack = e => {
+    let a = audios[id];
+    if (!a) { a = new Audio(); a.autoplay = true; audios[id] = a; document.body.appendChild(a); }
+    a.srcObject = e.streams[0];
+    a.play().catch(() => {});
+  };
+  p.onicecandidate = e => { if (e.candidate) socket.emit('signal', { to: id, data: { ice: e.candidate } }); };
+  return p;
+}
+async function call(id) {
+  const p = pc(id);
+  const o = await p.createOffer();
+  await p.setLocalDescription(o);
+  socket.emit('signal', { to: id, data: { sdp: o } });
+}
+socket.on('signal', async ({ from, data }) => {
+  let p = peers[from] || pc(from);
+  if (data.sdp) {
+    await p.setRemoteDescription(data.sdp);
+    if (data.sdp.type === 'offer') {
+      const a = await p.createAnswer();
+      await p.setLocalDescription(a);
+      socket.emit('signal', { to: from, data: { sdp: a } });
+    }
+  }
+  if (data.ice) { try { await p.addIceCandidate(data.ice); } catch (e) {} }
+});
+</script>
+</body>
+</html>
