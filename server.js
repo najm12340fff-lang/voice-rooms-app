@@ -13,7 +13,65 @@ let db={users:[],sessions:{},rooms:[],reports:[],dms:[],seq:1000,roomSeq:0};
 try{if(fs.existsSync(DBF))db=Object.assign(db,JSON.parse(fs.readFileSync(DBF,'utf8')));}catch(e){console.error('db load',e.message);}
 db.sessions={};
 db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;});
-let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{fs.writeFileSync(DBF,JSON.stringify(db));}catch(e){console.error('db save',e.message);}},200);}
+// --- Supabase persistence (optional) ---
+// If SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set, the whole db object is
+// stored in public.app_state (id=1, data jsonb) so accounts survive redeploys.
+// Without them, the app keeps using the local data.json file exactly as before.
+// The service_role key stays on the server only; it is never sent to clients.
+const SUPA_URL=(process.env.SUPABASE_URL||'').trim().replace(/\/+$/,'');
+const SUPA_KEY=(process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
+const SUPA_ON=!!(SUPA_URL&&SUPA_KEY);
+function supaHeaders(extra){return Object.assign({apikey:SUPA_KEY,Authorization:'Bearer '+SUPA_KEY,'Content-Type':'application/json'},extra||{});}
+async function supaFetch(url,opts){
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),10000);
+ try{return await fetch(url,Object.assign({},opts,{signal:ctl.signal}));}finally{clearTimeout(t);}
+}
+let supaDirty=false,supaRunning=false;
+function supaSave(){
+ if(!SUPA_ON)return;
+ supaDirty=true;
+ if(supaRunning)return;
+ supaRunning=true;
+ (async()=>{
+  let attempts=0;
+  while(supaDirty){
+   supaDirty=false;
+   try{
+    const res=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',headers:supaHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{id:1,data:db}])});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    attempts=0;
+   }catch(e){
+    console.error('supabase save failed:',e.message);
+    // Retry a few times (e.g. table not created yet); a later save() also retries.
+    if(++attempts<=12){supaDirty=true;await new Promise(r=>setTimeout(r,5000));}
+   }
+  }
+  supaRunning=false;
+ })();
+}
+async function supaLoad(){
+ if(!SUPA_ON)return;
+ try{
+  const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.1&select=data',{headers:supaHeaders()});
+  if(!res.ok)throw new Error('HTTP '+res.status);
+  const rows=await res.json();
+  const remote=rows&&rows[0]&&rows[0].data;
+  const hasRemote=!!(remote&&typeof remote==='object'&&Array.isArray(remote.users));
+  if(hasRemote&&(remote.users.length||!db.users.length)){
+   db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],seq:1000,roomSeq:0},remote);
+   console.log('Loaded data from Supabase ('+db.users.length+' users)');
+  }else if(db.users.length){
+   console.log('Migrating local data to Supabase ('+db.users.length+' users)');
+   supaSave();
+  }else{
+   supaSave(); // create the initial row
+  }
+ }catch(e){console.error('supabase load failed:',e.message);}
+ db.sessions={}; // sessions never survive a restart
+ if(!Array.isArray(db.users))db.users=[];
+ db.users.forEach(u=>{if(u.isAdmin)u.vip=10;else if(typeof u.vip!=='number')u.vip=0;});
+}
+let saveT=null;function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{fs.writeFileSync(DBF,JSON.stringify(db));}catch(e){console.error('db save',e.message);}supaSave();},200);}
 const clean=(v,n)=>String(v==null?'':v).trim().slice(0,n);
 const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypto.scryptSync(p,s,32).toString('hex');};
 const verify=(p,h)=>{if(!h||!h.includes(':'))return false;const[s,x]=h.split(':');try{return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,32));}catch(e){return false;}};
@@ -146,4 +204,8 @@ io.on('connection',s=>{
   io.to(r.id).emit('chat',{name:'🎮 اللعبة',text:s.data.name+(ok?' جاوب صح +10 نقاط':' جاوب غلط')});});
  s.on('disconnect',()=>{leaveRoom(s);broadcastActive();});
 });
-server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000)));
+// Load from Supabase (if configured) before accepting any requests.
+supaLoad().then(
+ ()=>server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000))),
+ e=>{console.error('startup load',e&&e.message);server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000)));}
+);
