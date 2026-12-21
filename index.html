@@ -67,6 +67,19 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 .dmMsg{margin:6px 0;padding:9px 12px;border-radius:14px;background:var(--bg);max-width:85%}.dmMsg.me{background:var(--acc);color:#221a00;margin-inline-start:auto}
 .dmMsg img{max-width:200px;border-radius:10px;display:block}
 .quizOpt{display:block;width:100%;text-align:right;padding:12px;margin:6px 0;border-radius:12px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-size:15px}
+.coverBox{height:130px;border-radius:14px;background:linear-gradient(135deg,#341c63,#db2777);background-size:cover;background-position:center;margin-bottom:12px;position:relative}
+.coverBox .avatar{position:absolute;bottom:-18px;inset-inline-start:14px;border:3px solid var(--card)}
+.bgPreset{width:62px;height:62px;border-radius:14px;border:2px solid rgba(255,255,255,.4)}
+.vip{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:900;color:#221a00;background:linear-gradient(90deg,#f5c518,#ffe98a);vertical-align:middle;white-space:nowrap}
+.vip1,.vip2{background:linear-gradient(90deg,#c0c8d8,#eef2f8)}.vip3,.vip4{background:linear-gradient(90deg,#38bdf8,#a5f3fc)}
+.vip5,.vip6{background:linear-gradient(90deg,#a78bfa,#f0abfc);color:#2a1454}.vip7,.vip8{background:linear-gradient(90deg,#fb923c,#fde68a)}
+.vip9,.vip10{background:linear-gradient(90deg,#b8860b,#ffd700,#fff3b0);box-shadow:0 0 8px rgba(245,197,24,.8)}
+.seat .nm .vip{display:block;margin:2px auto 0;width:fit-content}
+#entrance{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:50;pointer-events:none;text-align:center}
+.entranceBanner{background:linear-gradient(90deg,#7f1d1d,#dc2626,#ef4444,#dc2626,#7f1d1d);color:#fff;border:2px solid #fca5a5;font-weight:900;font-size:21px;padding:16px 54px;border-radius:40px;box-shadow:0 8px 40px rgba(220,38,38,.8);animation:entr 3.6s ease forwards;white-space:nowrap}
+@keyframes entr{0%{opacity:0;transform:scale(.6) translateY(30px)}15%{opacity:1;transform:scale(1.08)}25%{transform:scale(1)}80%{opacity:1}100%{opacity:0;transform:translateY(-24px)}}
+.bubble.gold{background:linear-gradient(90deg,rgba(185,28,28,.75),rgba(220,38,38,.5));border:1px solid #f87171;color:#fff;font-weight:800}
+.vipSel{padding:7px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-weight:700}
 @media(max-width:380px){.grid{grid-template-columns:1fr 1fr;gap:9px}.seat .av{width:56px;height:56px}}
 </style></head><body>
 <div id="authView">
@@ -109,6 +122,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
   <button id="micReqBtn" class="small">✋ اطلب المايك</button>
   <button id="quizBtn" class="small2">🎮 لعبة أسئلة</button>
   <button id="inviteBtn" class="small2">دعوة صديق</button>
+  <button id="roomBgBtn" class="small2" hidden>🖼️ خلفية الروم</button>
  </div>
  <div id="reqBox" style="padding:8px 16px"></div>
  <div class="mut" style="padding:10px 16px 0;color:#cfc6ea">المستمعون (اضغط الاسم للخاص)</div>
@@ -124,13 +138,21 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
   <button class="ic" id="voiceBtn">🎤</button>
  </div>
 </div>
+<div id="entrance"></div>
 <div id="panel" class="panel" hidden></div>
 <input type="file" id="imgFile" accept="image/*" hidden>
+<input type="file" id="coverFile" accept="image/*" hidden>
+<input type="file" id="bgFile" accept="image/*" hidden>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let token=localStorage.token||'',me=null,following=[],blocked=[],socket=null,allRooms=[],activeUsers=[],roomTab='pop';
 let curRoom=null,mySeat=null,muted=false,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
 if(localStorage.theme==='dark')document.body.classList.add('dark');
+function vipBadge(v){v=+v||0;return v>=1?'<span class="vip vip'+v+'">👑 VIP'+v+'</span> ':'';}
+let pendingEntrance=null;
+function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.className='entranceBanner';d.textContent=m.text;$('entrance').innerHTML='';$('entrance').appendChild(d);setTimeout(()=>d.remove(),3700);
+ const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
+ else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'صار خطأ');return j;}
@@ -149,10 +171,12 @@ function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;co
 function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true});
  socket.on('rooms',rs=>{allRooms=rs;renderRooms();});
  socket.on('active',us=>{activeUsers=us;renderActive();});
- socket.on('sync',onSync);socket.on('chat',m=>bubble('<b style="color:'+(m.color||'#f5c518')+'">'+esc(m.name)+':</b> '+esc(m.text)));
- socket.on('image',m=>bubble('<b>'+esc(m.name)+'</b><img src="'+m.data+'">'));
- socket.on('voice',m=>bubble('<b>'+esc(m.name)+'</b><br><audio controls src="'+m.data+'"></audio>'));
- socket.on('gift',m=>{fly(m.gift);bubble('🎁 <b>'+esc(m.name)+'</b> أرسل '+esc(m.gift));});
+ socket.on('sync',onSync);socket.on('chat',m=>bubble(vipBadge(m.vip)+'<b style="color:'+(m.color||'#f5c518')+'">'+esc(m.name)+':</b> '+esc(m.text)));
+ socket.on('entrance',m=>{if(curRoom===m.roomId)showEntrance(m);else pendingEntrance=m;});
+ socket.on('vipUpdated',m=>{if(me){me.vip=m.vip;renderMe();}toast(m.vip>0?('صار عندك 👑 VIP'+m.vip):'انشالت عنك شارة VIP');});
+ socket.on('image',m=>bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+'</b><img src="'+m.data+'">'));
+ socket.on('voice',m=>bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+'</b><br><audio controls src="'+m.data+'"></audio>'));
+ socket.on('gift',m=>{fly(m.gift);bubble('🎁 '+vipBadge(m.vip)+'<b>'+esc(m.name)+'</b> أرسل '+esc(m.gift));});
  socket.on('react',m=>fly(m.emoji));
  socket.on('dm',onDm);socket.on('dmBlocked',()=>toast('هذا الشخص حاظرك'));
  socket.on('notif',n=>{toast('🔔 '+n.text);loadNotifs();});
@@ -183,7 +207,7 @@ function renderRooms(){let rs=allRooms.filter(r=>r.name.includes($('roomSearch')
  if(roomTab==='mine')rs=rs.filter(r=>me&&r.ownerId===me.id);
  $('roomsGrid').innerHTML=rs.length?rs.map((r,i)=>'<div class="room"><div class="cover" style="background:'+COVERS[i%4]+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • المضيف '+esc(r.ownerName||'')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')
  :'<p class="mut">'+(roomTab==='mine'?'ما عندك رومات، اضغط + وسو رومك':'لا رومات')+'</p>';}
-function renderActive(){$('activeList').innerHTML=activeUsers.length?activeUsers.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0]||'؟')+'</div><div class="grow"><b>'+esc(u.name)+'</b><div class="mut">متصل الآن • ID '+u.id+'</div></div>'+(me&&u.id!==me.id?'<button class="small" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button>':'')+'</div>').join(''):'<p class="mut">لا أحد متصل</p>';}
+function renderActive(){$('activeList').innerHTML=activeUsers.length?activeUsers.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0]||'؟')+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b><div class="mut">متصل الآن • ID '+u.id+'</div></div>'+(me&&u.id!==me.id?'<button class="small" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button>':'')+'</div>').join(''):'<p class="mut">لا أحد متصل</p>';}
 $('plusBtn').onclick=()=>{if(!me)return toast('سجل دخولك لإنشاء روم');
  panel('<h3>إنشاء روم</h3><input id="nrName" class="field" placeholder="اسم الروم"><input id="nrPass" class="field" placeholder="كلمة سر (اختياري = روم خاص)"><button class="btn" onclick="createRoom()">إنشاء ودخول</button>');};
 window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,password:$('nrPass').value},r=>{if(!r.ok)return toast(r.error);closePanel();joinRoom(r.room.id);});};
@@ -191,7 +215,8 @@ window.joinRoom=id=>{const pw='';socket.emit('join',{roomId:id,name:me?me.name:g
  if(r&&!r.ok){if(r.needPass){const p=prompt('هذا روم خاص، اكتب كلمة السر');if(p)socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:p},r2=>{if(r2&&!r2.ok)toast(r2.error);else enterRoom(id);});}
   else toast(r.error);return;}enterRoom(id);});};
 function enterRoom(id){curRoom=id;mySeat=null;$('roomView').classList.add('on');$('chatBox').innerHTML='';
- const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');}
+ const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
+ if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
 function exitRoomUI(){curRoom=null;mySeat=null;stopMic();$('roomView').classList.remove('on');closePanel();}
 $('exitRoom').onclick=()=>{socket.emit('leave');exitRoomUI();};
 $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
@@ -199,14 +224,18 @@ $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
  await navigator.clipboard.writeText(url).catch(()=>{});toast('اننسخ رابط الروم 🔗');};
 /* sync / seats */
 let lastSync=null;
-function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;
- const seatBtn=(i,s)=>'<button class="seat '+(s?'taken':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(s?'style="background:'+s.color+'"':'')+'>'+(s?esc(s.name[0]):'🎙️')+'</div><div class="nm">'+(i===0?'👑 ':'')+(s?esc(s.name)+(s.muted?' 🔇':''):'مايك '+(i+1))+'</div></button>';
+const BG_PRESETS={purple:'linear-gradient(180deg,#2a1454,#170b33)',blue:'linear-gradient(180deg,#0c2d57,#041a33)',green:'linear-gradient(180deg,#064e3b,#022c22)',sunset:'linear-gradient(180deg,#7c2d12,#db2777)',black:'linear-gradient(180deg,#111,#000)',gold:'linear-gradient(180deg,#713f12,#271a02)'};
+function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image/')){rv.style.background='url('+bg+') center/cover no-repeat';}
+ else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
+function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
+ $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
+ const seatBtn=(i,s)=>'<button class="seat '+(s?'taken':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(s?'style="background:'+s.color+'"':'')+'>'+(s?esc(s.name[0]):'🎙️')+'</div><div class="nm">'+(i===0?'👑 ':'')+(s?esc(s.name)+(s.muted?' 🔇':'')+vipBadge(s.vip):'مايك '+(i+1))+'</div></button>';
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
- $('aud').innerHTML=d.users.filter(u=>!seated.has(u.id)).map(u=>'<button onclick="tapUser(\''+u.id+'\','+(u.userId||'null')+',\''+esc(u.name)+'\')"><div class="av" style="background:'+u.color+'">'+esc(u.name[0])+'</div>'+esc(u.name)+'</button>').join('')||'<span class="mut">لا مستمعين</span>';
+ $('aud').innerHTML=d.users.filter(u=>!seated.has(u.id)).map(u=>'<button onclick="tapUser(\''+u.id+'\','+(u.userId||'null')+',\''+esc(u.name)+'\')"><div class="av" style="background:'+u.color+'">'+esc(u.name[0])+'</div>'+esc(u.name)+'<br>'+vipBadge(u.vip)+'</button>').join('')||'<span class="mut">لا مستمعين</span>';
  const isHost=me&&d.hostId===me.id;
- $('reqBox').innerHTML=isHost&&d.requests.length?'<b>طلبات المايك:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';
+ $('reqBox').innerHTML=isHost&&d.requests.length?'<b>طلبات المايك:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';
  const mine=d.users.find(u=>u.id===socket.id);mySeat=mine?mine.seat:null;
  d.users.forEach(u=>{if(u.seat!==null&&u.id!==socket.id)ensurePeer(u.id);});
  Object.keys(peers).forEach(id=>{if(!d.users.some(u=>u.id===id&&u.seat!==null)){peers[id].close();delete peers[id];}});}
@@ -273,9 +302,16 @@ window.reportUser=async id=>{const reason=prompt('سبب الإبلاغ؟');if(r
 $('peopleSearch').oninput=()=>loadPeople();
 async function loadPeople(){if(!me){$('peopleList').innerHTML='<p class="mut">سجل دخولك عشان تشوف الناس وتتابعهم</p>';return;}
  try{const us=await api('/api/users?q='+encodeURIComponent($('peopleSearch').value.trim()));
- $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span><div class="mut">'+esc(u.bio||'')+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد، ادع أصدقاءك بالرابط</p>';}catch(e){}}
+ $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span><div class="mut">'+esc(u.bio||'')+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد، ادع أصدقاءك بالرابط</p>';}catch(e){}}
 $('inviteBtn').onclick=()=>{const others=activeUsers.filter(u=>!me||u.id!==me.id);
- panel('<h3>ادع صديق للروم</h3>'+(others.length?others.map(u=>'<div class="row" style="margin:8px 0"><span class="grow">'+esc(u.name)+'</span><button class="small" onclick="socket.emit(\'invite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة\');closePanel()">دعوة</button></div>').join(''):'<p class="mut">لا أحد متصل الآن، شارك رابط الروم</p>'));};
+ panel('<h3>ادع صديق للروم</h3>'+(others.length?others.map(u=>'<div class="row" style="margin:8px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+'</span><button class="small" onclick="socket.emit(\'invite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة\');closePanel()">دعوة</button></div>').join(''):'<p class="mut">لا أحد متصل الآن، شارك رابط الروم</p>'));};
+/* room background (host) */
+$('roomBgBtn').onclick=()=>panel('<h3>🖼️ خلفية الروم</h3><div class="emojiRow">'+
+ [['','الافتراضية','#341c63'],['purple','بنفسجي','#5b21b6'],['blue','أزرق','#0284c7'],['green','أخضر','#059669'],['sunset','غروب','#db2777'],['black','أسود','#111'],['gold','ذهبي','#b8860b']].map(x=>'<button class="bgPreset" style="background:'+x[2]+'" title="'+x[1]+'" onclick="setRoomBg(\''+x[0]+'\')"></button>').join('')+
+ '</div><button class="btn" onclick="document.getElementById(\'bgFile\').click()">📷 ارفع صورة من جهازك</button>');
+window.setRoomBg=v=>{socket.emit('setRoomBg',v);closePanel();toast('تغيرت خلفية الروم 🖼️');};
+function compressImg(file,maxW,cb){const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const sc=Math.min(1,maxW/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);cb(c.toDataURL('image/jpeg',.72));};img.src=URL.createObjectURL(file);}
+$('bgFile').onchange=()=>{const f=$('bgFile').files[0];if(!f)return;compressImg(f,1100,url=>{socket.emit('setRoomBg',url);closePanel();toast('تغيرت خلفية الروم 🖼️');});$('bgFile').value='';};
 /* quiz */
 $('quizBtn').onclick=()=>{if(!me)return toast('سجل دخولك عشان تلعب وتجمع نقاط');socket.emit('quizStart');};
 window.answerQuiz=i=>socket.emit('quizAnswer',i);
@@ -288,14 +324,16 @@ function renderNotifs(ns){const un=(ns||[]).filter(n=>!n.read).length;
 /* profile / admin */
 async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أنت ضيف</b><p class="mut">سجل دخولك عشان حسابك ونقاطك وروماتك</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  let myRooms=[];try{myRooms=await api('/api/myrooms');}catch(e){}
- $('meBox').innerHTML='<div class="card"><div class="row"><div class="avatar" style="background:'+me.color+'">'+esc(me.name[0])+'</div><div class="grow"><b>'+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة</div></div></div>'+
+ $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+esc(me.name[0])+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة</div></div></div>'+
  '<input id="pfName" class="field" value="'+esc(me.name)+'" placeholder="الاسم"><input id="pfBio" class="field" value="'+esc(me.bio||'')+'" placeholder="نبذة عنك">'+
  '<div class="emojiRow">'+['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'].map(c=>'<button style="background:'+c+';width:38px;height:38px;border-radius:50%" onclick="setColor(\''+c+'\')"></button>').join('')+'</div>'+
- '<button class="btn" onclick="saveProfile()">حفظ</button></div>'+
+ '<button class="btn" onclick="saveProfile()">حفظ</button><button class="btn2" onclick="document.getElementById(\'coverFile\').click()">🖼️ تغيير خلفية حسابي</button>'+(me.cover?'<button class="btn2" onclick="removeCover()">حذف الخلفية</button>':'')+'</div>'+
  '<div class="card"><b>روماتي</b>'+(myRooms.length?myRooms.map(r=>'<div class="row" style="margin:8px 0"><span class="grow">'+esc(r.name)+(r.private?' 🔒':'')+'</span><button class="small" onclick="joinRoom(\''+r.id+'\')">دخول</button></div>').join(''):'<p class="mut">لا رومات بعد</p>')+'</div>'+
  '<div class="card"><b>الأمان</b><input id="oldPw" type="password" class="field" placeholder="كلمة السر الحالية"><input id="newPw" type="password" class="field" placeholder="كلمة سر جديدة"><button class="btn2" onclick="changePw()">تغيير كلمة السر</button>'+
  '<button class="btn2" onclick="logout()">تسجيل خروج</button><button class="btnR" onclick="deleteAccount()">حذف الحساب</button></div>'+
  (me.isAdmin?'<div class="card"><b>لوحة الإدارة 👑</b><div id="adminBox"><button class="btn" onclick="loadAdmin()">فتح اللوحة</button></div></div>':'');}
+$('coverFile').onchange=()=>{const f=$('coverFile').files[0];if(!f)return;compressImg(f,1100,async url=>{try{const j=await api('/api/profile',{cover:url});me=j.user;toast('تغيرت خلفية حسابك 🖼️');renderMe();}catch(e){toast(e.message);}});$('coverFile').value='';};
+window.removeCover=async()=>{try{const j=await api('/api/profile',{cover:''});me=j.user;toast('انحذفت الخلفية');renderMe();}catch(e){toast(e.message);}};
 window.setColor=async c=>{const j=await api('/api/profile',{color:c});me=j.user;renderMe();};
 window.saveProfile=async()=>{try{const j=await api('/api/profile',{name:$('pfName').value,bio:$('pfBio').value});me=j.user;toast('انحفظ ✓');renderMe();}catch(e){toast(e.message);}};
 window.changePw=async()=>{try{await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
@@ -305,9 +343,10 @@ window.deleteAccount=async()=>{const pw=prompt('اكتب كلمة سرك لتأ�
 window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
  '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
- '<b>المستخدمون</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
+ '<b>المستخدمون (VIP من 0 إلى 10)</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.isAdmin?'<span class="vip vip10">👑 VIP10 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
  '<b>الرومات</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')</span>'+(r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('');
  }catch(e){toast(e.message);}};
+window.adminSetVip=async(id,v)=>{try{await api('/api/admin/set-vip',{id,vip:+v});toast('تم تعيين VIP '+v+' 👑');loadAdmin();}catch(e){toast(e.message);}};
 window.adminReport=async id=>{await api('/api/admin/report-done',{id});loadAdmin();};
 window.adminDelUser=async id=>{if(confirm('تحذف هذا المستخدم؟')){await api('/api/admin/delete-user',{id});loadAdmin();}};
 window.adminDelRoom=async id=>{if(confirm('تحذف هذا الروم؟')){await api('/api/admin/delete-room',{id});loadAdmin();}};
