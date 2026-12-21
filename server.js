@@ -9,6 +9,15 @@ app.get('/manifest.json',(q,r)=>r.type('application/manifest+json').json({name:'
 app.get('/sw.js',(q,r)=>r.type('application/javascript').send("self.addEventListener('install',e=>{e.waitUntil(caches.open('v2').then(c=>c.add('/')));self.skipWaiting();});self.addEventListener('activate',e=>e.waitUntil(clients.claim()));self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});"));
 app.get('/',(q,r)=>r.sendFile(path.join(__dirname,'index.html')));
 app.get('/payment-return',(q,r)=>r.sendFile(path.join(__dirname,'index.html')));
+// ICE servers for WebRTC voice. STUN always; TURN only if configured in env
+// (TURN_URLS comma-separated, TURN_USERNAME, TURN_CREDENTIAL) — never hardcode keys.
+app.get('/api/ice',(q,r)=>{
+ const iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
+ const urls=(process.env.TURN_URLS||'').split(',').map(x=>x.trim()).filter(x=>/^turns?:/.test(x));
+ if(urls.length){const turn={urls};const un=(process.env.TURN_USERNAME||'').trim(),cr=(process.env.TURN_CREDENTIAL||'').trim();
+  if(un)turn.username=un;if(cr)turn.credential=cr;iceServers.push(turn);}
+ r.set('Cache-Control','no-store');r.json({iceServers,turn:!!urls.length});
+});
 app.get('/.well-known/apple-developer-merchantid-domain-association',(q,r)=>{const v=(process.env.APPLE_PAY_DOMAIN_ASSOCIATION||'').trim();if(!v)return r.status(404).send('not found');r.type('text/plain').send(v);});
 const DBF=process.env.DATA_FILE||path.join(__dirname,'data.json');
 let db={users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0};
@@ -283,8 +292,8 @@ io.on('connection',s=>{
   db.rooms.push(meta);save();rooms.push({...meta,fixed:false,bg:'',seats:Array(9).fill(null),users:{},muted:{},requests:[],quiz:null});
   broadcastRooms();ack&&ack({ok:true,room:{id,name}});});
  s.on('join',(p,ack)=>{const r=rooms.find(x=>x.id===(p&&p.roomId));if(!r)return ack&&ack({ok:false,error:'الروم غير موجود'});
-  if(r.passHash&&r.ownerId!==s.data.userId&&!verify(String(p.password||''),r.passHash))return ack&&ack({ok:false,error:'كلمة سر الروم غلط',needPass:true});
   const alreadyIn=s.data.roomId===r.id&&!!r.users[s.id];
+  if(!alreadyIn&&r.passHash&&r.ownerId!==s.data.userId&&!verify(String(p.password||''),r.passHash))return ack&&ack({ok:false,error:'كلمة سر الروم غلط',needPass:true});
   if(s.data.roomId&&s.data.roomId!==r.id)leaveRoom(s);
   if(!s.data.userId&&p.name)s.data.name=clean(p.name,30);
   const meNow=s.data.userId?byId(s.data.userId):null;if(meNow){s.data.vip=vipLevel(meNow);s.data.isAdmin=!!meNow.isAdmin;s.data.name=meNow.name;s.data.color=meNow.color;}
@@ -305,7 +314,7 @@ io.on('connection',s=>{
   else io.to(socketId).emit('micDenied');sync(r);});
  s.on('adminMute',socketId=>{const r=findRoom(s);if(!r||hostId(r)!==s.data.userId)return;r.muted[socketId]=!r.muted[socketId];io.to(socketId).emit('forceMute',!!r.muted[socketId]);sync(r);});
  s.on('kick',socketId=>{const r=findRoom(s);if(!r||hostId(r)!==s.data.userId)return;const t=io.sockets.sockets.get(socketId);if(t){t.emit('kicked','طلعك المضيف من الروم');leaveRoom(t);}});
- s.on('signal',({to,data}={})=>{if(to&&data&&findRoom(s))io.to(to).emit('signal',{from:s.id,data});});
+ s.on('signal',({to,data}={})=>{const r=findRoom(s);if(!r||!to||!data||!r.users[to])return;try{if(JSON.stringify(data).length>30000)return;}catch(e){return;}io.to(to).emit('signal',{from:s.id,data});});
  const rate=()=>{const now=Date.now();if(now-s.data.lastChat<400)return false;s.data.lastChat=now;return true;};
  s.on('chat',text=>{const r=findRoom(s),t=clean(text,300);if(r&&t&&rate())io.to(r.id).emit('chat',{name:s.data.name,userId:s.data.userId,color:s.data.color,vip:s.data.vip||0,text:t});});
  s.on('image',d=>{const r=findRoom(s);if(r&&typeof d==='string'&&d.startsWith('data:image/')&&d.length<900000)io.to(r.id).emit('image',{name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,data:d});});
