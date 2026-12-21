@@ -11,6 +11,7 @@ io.on('connection',s=>{
   sync(r);});
  s.on('signal',({to,data})=>io.to(to).emit('signal',{from:s.id,data}));
  s.on('chat',text=>{const r=room(s);if(r)io.to(r.id).emit('chat',{name:s.data.name,text:String(text).slice(0,300)});});
+ s.on('dm',({to,text})=>io.to(to).emit('dm',{from:s.id,name:s.data.name,text:String(text).slice(0,300)}));
  s.on('disconnect',()=>{const r=room(s);if(!r)return;const u=r.users[s.id];if(u&&u.seat!==null)r.seats[u.seat]=null;delete r.users[s.id];sync(r);});
  function room(s){return rooms.find(x=>x.id===s.data.roomId)}
  function sync(r){io.to(r.id).emit('sync',{seats:r.seats.map(id=>id?r.users[id].name:null),seatIds:r.seats,users:Object.entries(r.users).map(([id,u])=>({id,...u}))});}
