@@ -3,6 +3,8 @@
 <title>ملتقى الأحبة</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#341c63">
 <link rel="icon" href="/icon-512.png"><link rel="apple-touch-icon" href="/icon-512.png">
 <script src="/socket.io/socket.io.js"></script>
+<link rel="stylesheet" href="https://cdn.moyasar.com/mpf/1.15.0/moyasar.css">
+<script src="https://cdn.moyasar.com/mpf/1.15.0/moyasar.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#f6f4fb;--card:#fff;--text:#1c1430;--mut:#7a7390;--acc:#f5c518;--pur:#341c63;--line:#e7e2f2}
@@ -81,6 +83,14 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 .bubble.gold{background:linear-gradient(90deg,rgba(185,28,28,.75),rgba(220,38,38,.5));border:1px solid #f87171;color:#fff;font-weight:800}
 .vipSel{padding:7px;border-radius:9px;border:1px solid var(--line);background:var(--bg);color:var(--text);font-weight:700}
 @media(max-width:380px){.grid{grid-template-columns:1fr 1fr;gap:9px}.seat .av{width:56px;height:56px}}
+.pack{text-align:center}.pack .ic2{font-size:42px}.pack .price{font-size:20px;font-weight:900;color:var(--pur)}body.dark .pack .price{color:var(--acc)}
+.payMethods{text-align:center;color:var(--mut);font-size:13px;margin:8px 0}.mysr-form{background:#fff;border-radius:14px;padding:12px;direction:ltr}
+.ordRow{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--line);font-size:14px}
+.stPaid{color:#059669;font-weight:800}.stFailed{color:#e11d48;font-weight:800}.stPending{color:#ca8a04;font-weight:800}
+.giftGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.giftItem{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 6px;text-align:center;color:var(--text)}
+.giftItem .gi{font-size:36px}.giftBanner{background:linear-gradient(90deg,#7c2d12,#db2777,#f5c518);color:#fff;border:2px solid #fde68a;font-weight:900;font-size:18px;padding:14px 30px;border-radius:36px;box-shadow:0 8px 36px rgba(219,39,119,.55);animation:giftPop .45s ease-out}
+@keyframes giftPop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+.homeBtns{display:flex;gap:10px;margin-bottom:12px}.homeBtns button{flex:1;padding:15px;border-radius:16px;font-size:17px;font-weight:900;color:#fff}
 </style></head><body>
 <div id="authView">
  <div class="logo">🎙️</div><h2 style="text-align:center">ملتقى الأحبة</h2>
@@ -96,6 +106,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
  <div class="top"><b>ملتقى الأحبة 🎙️</b><span><button id="themeBtn">🌙</button> <button id="installBtn" hidden>تثبيت</button></span></div>
  <section id="v-home" class="view on">
   <div class="tabs"><button data-tab="pop" class="on">المشهورة</button><button data-tab="mine">روماتي</button></div>
+  <div class="homeBtns"><button style="background:linear-gradient(135deg,#db2777,#7c3aed)" onclick="goStore('gifts')">🎁 الهدايا</button><button style="background:linear-gradient(135deg,#0284c7,#341c63)" onclick="goStore('support')">💎 دعم الأعضاء</button></div>
   <input id="roomSearch" class="search" placeholder="ابحث عن روم...">
   <div id="roomsGrid" class="grid"></div>
   <h3>النشطين الآن</h3><div id="activeList"></div>
@@ -105,12 +116,14 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
   <div id="peopleList"></div>
  </section>
  <section id="v-notifs" class="view"><h3>الإشعارات</h3><div id="notifList"></div></section>
+ <section id="v-store" class="view"><div id="storeBox"></div></section>
  <section id="v-me" class="view"><div id="meBox"></div></section>
  <nav class="nav">
   <button data-v="home" class="on">🏠<br>الرئيسية</button>
   <button data-v="people">👥<br>الناس</button>
   <button class="plus" id="plusBtn"><i>+</i>روم</button>
   <button data-v="notifs">🔔<br>إشعارات <span id="notifBadge" class="badge" hidden>0</span></button>
+  <button data-v="store">🛒<br>المتجر</button>
   <button data-v="me">👤<br>حسابي</button>
  </nav>
 </div>
@@ -167,7 +180,7 @@ $('authBtn').onclick=async()=>{try{const j=await api('/api/'+authMode,{username:
 $('guestBtn').onclick=()=>{me=null;token='';startApp();};
 async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){token='';localStorage.removeItem('token');}}}
 function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;connect();renderMe();loadPeople();renderNotifs(notifs||[]);
- const rid=new URLSearchParams(location.search).get('room');if(rid)setTimeout(()=>joinRoom(rid),700);}
+ const rid=new URLSearchParams(location.search).get('room');if(rid)setTimeout(()=>joinRoom(rid),700);checkPaymentReturn();}
 function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true});
  socket.on('rooms',rs=>{allRooms=rs;renderRooms();});
  socket.on('active',us=>{activeUsers=us;renderActive();});
@@ -176,7 +189,11 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('vipUpdated',m=>{if(me){me.vip=m.vip;renderMe();}toast(m.vip>0?('صار عندك 👑 VIP'+m.vip):'انشالت عنك شارة VIP');});
  socket.on('image',m=>bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+'</b><img src="'+m.data+'">'));
  socket.on('voice',m=>bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+'</b><br><audio controls src="'+m.data+'"></audio>'));
- socket.on('gift',m=>{fly(m.gift);bubble('🎁 '+vipBadge(m.vip)+'<b>'+esc(m.name)+'</b> أرسل '+esc(m.gift));});
+ socket.on('gift',m=>{const icon=m.icon||m.gift;fly(icon);fly(icon);fly(icon);
+  if(m.toName){showGiftBanner(icon+' '+m.fromName+' أهدى '+m.toName+' '+m.title+(m.cost?' • '+m.cost+' كوينز':''));bubble('🎁 <b>'+esc(m.fromName)+'</b> أهدى <b>'+esc(m.toName)+'</b> '+esc(icon)+' '+esc(m.title)+(m.cost?' ('+m.cost+' كوينز)':''));}
+  else bubble('🎁 '+vipBadge(m.vip)+'<b>'+esc(m.name)+'</b> أرسل '+esc(icon));});
+ socket.on('support',m=>{fly('💎');fly('💎');fly('💎');showGiftBanner('💎 '+m.fromName+' دعم '+m.toName+' بـ '+m.cost+' كوينز');bubble('💎 <b>'+esc(m.fromName)+'</b> دعم <b>'+esc(m.toName)+'</b> بـ '+m.cost+' كوينز');});
+ socket.on('giftReceived',m=>toast(m.type==='support'?('💎 '+m.fromName+' دعمك بـ '+m.cost+' كوينز'):('🎁 '+m.fromName+' أرسل لك '+m.icon+' '+m.title)));
  socket.on('react',m=>fly(m.emoji));
  socket.on('dm',onDm);socket.on('dmBlocked',()=>toast('هذا الشخص حاظرك'));
  socket.on('notif',n=>{toast('🔔 '+n.text);loadNotifs();});
@@ -194,7 +211,7 @@ function guestName(){return localStorage.guestName||(localStorage.guestName='ض�
 /* nav + theme + install */
 document.querySelectorAll('.nav button[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('v-'+b.dataset.v).classList.add('on');
- if(b.dataset.v==='people')loadPeople();if(b.dataset.v==='notifs')loadNotifs();if(b.dataset.v==='me')renderMe();});
+ if(b.dataset.v==='people')loadPeople();if(b.dataset.v==='notifs')loadNotifs();if(b.dataset.v==='me')renderMe();if(b.dataset.v==='store')loadStore();});
 $('themeBtn').onclick=()=>{document.body.classList.toggle('dark');localStorage.theme=document.body.classList.contains('dark')?'dark':'light';};
 let installEvt=null;addEventListener('beforeinstallprompt',e=>{e.preventDefault();installEvt=e;$('installBtn').hidden=false;});
 $('installBtn').onclick=async()=>{if(installEvt){installEvt.prompt();}};
@@ -247,7 +264,7 @@ window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
 $('micReqBtn').onclick=()=>{socket.emit('micRequest');toast('انرسل طلب المايك للمضيف ✋');};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
- (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>')+
+ (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>')+
  (isHost&&socketId!==socket.id?'<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button><button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>':''));};
 /* chat */
 function bubble(html){const d=document.createElement('div');d.className='bubble';d.innerHTML=html;$('chatBox').appendChild(d);$('roomView').scrollTop=$('roomView').scrollHeight;}
@@ -255,7 +272,7 @@ function sendChat(){const t=$('chatInput').value.trim();if(!t)return;$('chatInpu
 $('sendBtn').onclick=sendChat;$('chatInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendChat();});
 function fly(e){const d=document.createElement('div');d.className='fly';d.textContent=e;d.style.marginInlineStart=(Math.random()*120-60)+'px';document.body.appendChild(d);setTimeout(()=>d.remove(),2300);}
 $('emojiBtn').onclick=()=>panel('<h3>إيموجي</h3><div class="emojiRow">'+['😀','😂','❤️','🔥','👏','😍','🥳','👍','🌹','😎'].map(e=>'<button onclick="socket.emit(\'react\',\''+e+'\');closePanel()">'+e+'</button>').join('')+'</div>');
-$('giftBtn').onclick=()=>panel('<h3>هدايا 🎁</h3><div class="emojiRow">'+['🌹','❤️','🔥','👑','🚀','💎','🎂','🏆'].map(e=>'<button onclick="socket.emit(\'gift\',\''+e+'\');closePanel()">'+e+'</button>').join('')+'</div>');
+$('giftBtn').onclick=()=>openGiftPanel();
 $('imgBtn').onclick=()=>$('imgFile').click();
 $('imgFile').onchange=()=>{const f=$('imgFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const sc=Math.min(1,800/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
  const url=c.toDataURL('image/jpeg',.72);if(dmTarget)socket.emit('dm',{toUserId:dmTarget.id,to:dmTarget.socketId,image:url});else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
@@ -324,7 +341,7 @@ function renderNotifs(ns){const un=(ns||[]).filter(n=>!n.read).length;
 /* profile / admin */
 async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أنت ضيف</b><p class="mut">سجل دخولك عشان حسابك ونقاطك وروماتك</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  let myRooms=[];try{myRooms=await api('/api/myrooms');}catch(e){}
- $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+esc(me.name[0])+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة</div></div></div>'+
+ $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+esc(me.name[0])+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة • 🪙 '+(me.coins||0)+' كوينز</div></div></div>'+
  '<input id="pfName" class="field" value="'+esc(me.name)+'" placeholder="الاسم"><input id="pfBio" class="field" value="'+esc(me.bio||'')+'" placeholder="نبذة عنك">'+
  '<div class="emojiRow">'+['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'].map(c=>'<button style="background:'+c+';width:38px;height:38px;border-radius:50%" onclick="setColor(\''+c+'\')"></button>').join('')+'</div>'+
  '<button class="btn" onclick="saveProfile()">حفظ</button><button class="btn2" onclick="document.getElementById(\'coverFile\').click()">🖼️ تغيير خلفية حسابي</button>'+(me.cover?'<button class="btn2" onclick="removeCover()">حذف الخلفية</button>':'')+'</div>'+
@@ -344,12 +361,141 @@ window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
  '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
  '<b>المستخدمون (VIP من 0 إلى 10)</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.isAdmin?'<span class="vip vip10">👑 VIP10 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
  '<b>الرومات</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')</span>'+(r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('');
  }catch(e){toast(e.message);}};
 window.adminSetVip=async(id,v)=>{try{await api('/api/admin/set-vip',{id,vip:+v});toast('تم تعيين VIP '+v+' 👑');loadAdmin();}catch(e){toast(e.message);}};
 window.adminReport=async id=>{await api('/api/admin/report-done',{id});loadAdmin();};
 window.adminDelUser=async id=>{if(confirm('تحذف هذا المستخدم؟')){await api('/api/admin/delete-user',{id});loadAdmin();}};
 window.adminDelRoom=async id=>{if(confirm('تحذف هذا الروم؟')){await api('/api/admin/delete-room',{id});loadAdmin();}};
+
+/* store / Moyasar payments */
+let storeData=null;
+function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة ✅</span>':st==='failed'?'<span class="stFailed">فاشلة ❌</span>':'<span class="stPending">قيد الانتظار ⏳</span>';}
+function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
+async function loadStore(){
+ if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
+ try{storeData=await api('/api/store');}catch(e){toast(e.message);return;}
+ const d=storeData;
+ $('storeBox').innerHTML='<div class="card" style="text-align:center"><b style="font-size:19px">المتجر 🛒</b><div style="font-size:17px;margin-top:6px">رصيدك: 🪙 <b>'+(d.coins||0)+'</b> كوينز '+(d.vip?vipBadge(d.vip):'')+'</div>'
+  +(d.enabled?'':'<p class="stFailed">الدفع غير مفعّل بعد</p>')
+  +'<div class="payMethods">مدى • Apple Pay • Visa • Mastercard</div></div>'
+  +'<div class="grid">'+d.packages.map(p=>'<div class="card pack"><div class="ic2">'+p.icon+'</div><b>'+esc(p.title)+'</b><p class="mut">'+esc(p.desc)+'</p><div class="price">'+(p.amount/100).toFixed(2)+' ر.س</div><button class="btn" '+(d.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">اشترِ الآن</button></div>').join('')+'</div>'
+  +'<div id="payBox"></div>'
+  +'<div class="card"><b>سجل مشترياتي</b>'+ordersHtml(d.orders)+'</div><div id="giftsBox"></div>';
+ $('giftsBox').innerHTML=await giftsSectionHtml();
+}
+window.buyPackage=async id=>{
+ if(!me)return toast('سجل دخولك أول');
+ try{
+  const j=await api('/api/store/order',{packageId:id});
+  const f=j.form;
+  $('payBox').innerHTML='<div class="card"><b>إتمام الدفع 💳</b><p class="mut">'+esc(j.order.title)+' — '+(j.order.amount/100).toFixed(2)+' ر.س</p><div class="mysr-form"></div></div>';
+  $('payBox').scrollIntoView({behavior:'smooth'});
+  if(!window.Moyasar)return toast('تعذر تحميل نموذج الدفع، تحقق من الاتصال');
+  Moyasar.init({
+   element:'.mysr-form',
+   amount:f.amount,
+   currency:f.currency,
+   description:f.description,
+   publishable_api_key:f.publishableKey,
+   callback_url:f.callbackUrl,
+   supported_networks:['mada','visa','mastercard'],
+   methods:['creditcard','applepay'],
+   apple_pay:{country:'SA',label:'ملتقى الأحبة',validate_merchant_url:'https://api.moyasar.com/v1/applepay/initiate'},
+   metadata:f.metadata,
+   on_completed:async function(payment){
+     try{await api('/api/store/attach',{orderId:j.order.id,paymentId:payment.id});}catch(e){}
+     if(payment.status==='paid')verifyPayment(payment.id);
+   }
+  });
+ }catch(e){toast(e.message);}
+};
+async function verifyPayment(pid){
+ try{
+  const j=await api('/api/store/verify',{paymentId:pid});
+  me=j.user;
+  panel('<div style="text-align:center"><div style="font-size:56px">✅</div><h3>تم الدفع بنجاح</h3><p>'+esc(j.order.title)+'</p><p class="mut">رصيدك الآن 🪙 '+(me.coins||0)+' كوينز</p><button class="btn" onclick="closePanel();loadStore();renderMe()">تمام</button></div>');
+  loadStore();
+ }catch(e){
+  panel('<div style="text-align:center"><div style="font-size:56px">❌</div><h3>لم يكتمل الدفع</h3><p class="mut">'+esc(e.message)+'</p><button class="btn" onclick="closePanel();loadStore()">رجوع للمتجر</button></div>');
+ }
+}
+async function checkPaymentReturn(){
+ const qs=new URLSearchParams(location.search);
+ let pid=qs.get('id');
+ if(location.pathname==='/payment-return'&&pid)sessionStorage.pendingPaymentId=pid;
+ else pid=sessionStorage.pendingPaymentId||null;
+ if(!pid)return;
+ if(!me){toast('سجل دخولك عشان نتحقق من دفعتك');return;}
+ sessionStorage.removeItem('pendingPaymentId');
+ history.replaceState(null,'','/');
+ document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('v-store').classList.add('on');
+ document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='store'));
+ await loadStore();
+ verifyPayment(pid);
+}
+
+
+/* gifts & support */
+function showGiftBanner(text){const d=document.createElement('div');d.className='giftBanner';d.textContent=text;$('entrance').innerHTML='';$('entrance').appendChild(d);setTimeout(()=>d.remove(),3800);}
+window.goStore=async sec=>{document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('v-store').classList.add('on');
+ document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='store'));
+ await loadStore();const el=$(sec==='support'?'supportCard':'giftsCard');if(el)el.scrollIntoView({behavior:'smooth'});};
+let giftCatalog=[],peopleCache=[];
+async function loadGiftData(){const j=await api('/api/gifts');giftCatalog=j.gifts;try{peopleCache=await api('/api/users?q=');}catch(e){peopleCache=[];}return j;}
+function giftLogHtml(list,dir){return list&&list.length?list.map(g=>'<div class="ordRow"><span>'+g.icon+' '+esc(g.title)+' '+(dir==='sent'?('إلى '+esc(g.toName)):('من '+esc(g.fromName)))+'<br><span class="mut">'+new Date(g.at).toLocaleString('ar')+'</span></span><span>'+(g.cost?g.cost+' كوينز':'مجانية')+'</span></div>').join(''):'<p class="mut">لا شيء بعد</p>';}
+async function giftsSectionHtml(){
+ if(!me)return '';
+ try{
+  const j=await loadGiftData();
+  const opts=peopleCache.map(u=>'<option value="'+u.id+'">'+esc(u.name)+' @'+esc(u.username)+'</option>').join('');
+  return '<div class="card" id="giftsCard"><b style="font-size:18px">🎁 متجر الهدايا</b><p class="mut">اختر العضو ثم الهدية. المجانية بدون خصم، والمدفوعة تُخصم من كوينزك وتوصل للعضو.</p>'
+   +'<select id="giftTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
+   +'<div class="giftGrid">'+j.gifts.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div></div>'
+   +'<div class="card" id="supportCard"><b style="font-size:18px">💎 دعم الأعضاء</b><p class="mut">ادعم عضو بالكوينز ويظهر اسمك وقيمة الدعم داخل الروم.</p>'
+   +'<select id="supportTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
+   +'<input id="supportAmount" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
+   +'<button class="btn" onclick="sendSupport()">💎 إرسال الدعم</button></div>'
+   +'<div class="card"><b>🎁 هدايا أرسلتها</b>'+giftLogHtml(j.sent,'sent')+'<b>🎁 هدايا وصلتني</b>'+giftLogHtml(j.received,'recv')+'</div>'
+   +'<div class="card"><b>💎 دعم أرسلته</b>'+giftLogHtml(j.supportSent,'sent')+'<b>💎 دعم وصلني</b>'+giftLogHtml(j.supportReceived,'recv')+'</div>';
+ }catch(e){return '';}
+}
+window.sendGift=async(giftId,cost,label,toId)=>{
+ const to=toId||+($('giftTo')?$('giftTo').value:0);
+ if(!to)return toast('اختر العضو أول');
+ if(cost>0&&!confirm('تأكيد: إرسال '+label+' وخصم '+cost+' كوينز من رصيدك؟'))return;
+ try{const j=await api('/api/gifts/send',{toId:to,giftId,roomId:curRoom||''});
+  if(me)me.coins=j.coins;toast('انرسلت الهدية 🎁 رصيدك '+j.coins+' كوينز');closePanel();if($('v-store').classList.contains('on'))loadStore();
+ }catch(e){toast(e.message);}
+};
+window.sendSupport=async(toId,amount)=>{
+ const to=toId||+($('supportTo')?$('supportTo').value:0);
+ const amt=amount||Math.floor(+($('supportAmount')?$('supportAmount').value:0));
+ if(!to)return toast('اختر العضو أول');
+ if(!(amt>=1))return toast('اكتب قيمة الدعم');
+ if(!confirm('تأكيد: دعم العضو بـ '+amt+' كوينز وخصمها من رصيدك؟'))return;
+ try{const j=await api('/api/support/send',{toId:to,amount:amt,roomId:curRoom||''});
+  if(me)me.coins=j.coins;toast('تم الدعم 💎 رصيدك '+j.coins+' كوينز');closePanel();if($('v-store').classList.contains('on'))loadStore();
+ }catch(e){toast(e.message);}
+};
+window.openGiftPanel=async(toId,toName)=>{
+ if(!me)return toast('سجل دخولك أول');
+ try{await loadGiftData();}catch(e){return toast(e.message);}
+ let opts='';
+ if(toId)opts='<option value="'+toId+'">'+esc(toName||'')+'</option>';
+ else if(lastSync)opts=lastSync.users.filter(u=>u.userId&&u.userId!==me.id).map(u=>'<option value="'+u.userId+'">'+esc(u.name)+'</option>').join('');
+ if(!opts)opts=peopleCache.map(u=>'<option value="'+u.id+'">'+esc(u.name)+'</option>').join('');
+ panel('<h3>🎁 إرسال هدية</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز</p><select id="giftTo" class="field">'+(opts||'<option value="">لا أعضاء</option>')+'</select>'
+  +'<div class="giftGrid">'+giftCatalog.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div>');
+};
+window.openSupportPanel=(toId,toName)=>{
+ if(!me)return toast('سجل دخولك أول');
+ panel('<h3>💎 دعم '+esc(toName||'عضو')+'</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز</p>'
+  +'<input id="supportAmount" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
+  +'<button class="btn" onclick="sendSupport('+toId+')">💎 إرسال الدعم</button>');
+};
+
 boot();
 </script>
 </body></html>
