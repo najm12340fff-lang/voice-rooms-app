@@ -205,7 +205,7 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('quiz',q=>panel('<h3>🎮 '+esc(q.q)+'</h3><p class="mut">بدأها '+esc(q.by)+' — الصح +10 نقاط</p>'+q.opts.map((o,i)=>'<button class="quizOpt" onclick="answerQuiz('+i+')">'+esc(o)+'</button>').join('')));
  socket.on('quizResult',r=>{toast(r.ok?'صح! +10 نقاط 🎉':'غلط');closePanel();});
  socket.on('quizEnd',r=>bubble('🎮 انتهت اللعبة، الجواب: <b>'+esc(r.answer)+'</b>'));
- socket.on('signal',onSignal);
+ socket.on('signal',onSignal);socket.on('disconnect',()=>closeAllPeers());loadIce();
  socket.on('connect',()=>{if(curRoom)socket.emit('join',{roomId:curRoom,name:me?me.name:guestName()},()=>{});});}
 function guestName(){return localStorage.guestName||(localStorage.guestName='ضيف'+Math.floor(Math.random()*900+100));}
 /* nav + theme + install */
@@ -231,10 +231,10 @@ window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,password
 window.joinRoom=id=>{const pw='';socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:pw},r=>{
  if(r&&!r.ok){if(r.needPass){const p=prompt('هذا روم خاص، اكتب كلمة السر');if(p)socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:p},r2=>{if(r2&&!r2.ok)toast(r2.error);else enterRoom(id);});}
   else toast(r.error);return;}enterRoom(id);});};
-function enterRoom(id){curRoom=id;mySeat=null;$('roomView').classList.add('on');$('chatBox').innerHTML='';
+function enterRoom(id){curRoom=id;mySeat=null;$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
-function exitRoomUI(){curRoom=null;mySeat=null;stopMic();$('roomView').classList.remove('on');closePanel();}
+function exitRoomUI(){curRoom=null;mySeat=null;stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
 $('exitRoom').onclick=()=>{socket.emit('leave');exitRoomUI();};
 $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
  if(navigator.share)try{await navigator.share({title:'ملتقى الأحبة',url});return;}catch(e){}
@@ -254,8 +254,10 @@ function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textCo
  const isHost=me&&d.hostId===me.id;
  $('reqBox').innerHTML=isHost&&d.requests.length?'<b>طلبات المايك:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';
  const mine=d.users.find(u=>u.id===socket.id);mySeat=mine?mine.seat:null;
- d.users.forEach(u=>{if(u.seat!==null&&u.id!==socket.id)ensurePeer(u.id);});
- Object.keys(peers).forEach(id=>{if(!d.users.some(u=>u.id===id&&u.seat!==null)){peers[id].close();delete peers[id];}});}
+ const want=new Set(d.users.filter(u=>u.id!==socket.id&&(u.seat!==null||mySeat!==null)).map(u=>u.id));
+ want.forEach(id=>ensurePeer(id));
+ Object.keys(peers).forEach(id=>{if(!want.has(id))closePeer(id);});
+ attachMicTrack();}
 window.micDec=(id,ok)=>socket.emit('micDecision',{socketId:id,accept:ok});
 window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
  if(s&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
@@ -283,23 +285,85 @@ $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recor
   const rd=new FileReader();rd.onload=()=>socket.emit('voice',rd.result);rd.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));};
  recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل... اضغط مرة ثانية للإرسال');}catch(e){toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
-async function startMic(){if(stream)return applyMute();
- try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true}});applyMute();
-  Object.values(peers).forEach(p=>stream.getTracks().forEach(t=>p.addTrack(t,stream)));}catch(e){toast('اسمح بالمايك عشان تتكلم');}}
-function stopMic(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
+let iceLoaded=false;
+async function loadIce(){if(iceLoaded)return;iceLoaded=true;
+ try{const r=await fetch('/api/ice');const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
+loadIce();
+async function startMic(){if(stream){applyMute();attachMicTrack();return;}
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  applyMute();attachMicTrack();}catch(e){toast('اسمح بالمايك عشان تتكلم');}}
+function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
+ if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
+function requestReneg(id){negotiate(id);}
 function applyMute(){if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted&&!forceMuted);$('micBtn').textContent=(muted||forceMuted)?'🔇':'🎙️';}
 $('micBtn').onclick=async()=>{if(mySeat===null)return toast('اطلع على مايك أول');await startMic();muted=!muted;applyMute();};
+/* Only send my mic while actually seated. addTrack/removeTrack + renegotiation:
+   reusing a recvonly transceiver via replaceTrack leaves the answer recvonly. */
+function attachMicTrack(){const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
+ Object.entries(peers).forEach(([id,p])=>{try{
+  if(track&&!(p._sender&&p._sender.track===track)){
+   if(p._sender&&p._sender.track){p._sender.replaceTrack(track);if(p._sender.setStreams)p._sender.setStreams(stream);}
+   else p._sender=p.addTrack(track,stream);
+  }
+  else if(!track&&p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}
+ }catch(e){}});}
+function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{const unlock=()=>{document.querySelectorAll('audio[id^="au-"]').forEach(x=>{const q=x.play&&x.play();if(q&&q.catch)q.catch(()=>{});});};
+ document.addEventListener('pointerdown',unlock,{once:true});});}
+function bindRemoteAudio(id,track,streamObj){let a=document.getElementById('au-'+id);
+ if(!a){a=document.createElement('audio');a.id='au-'+id;a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');document.body.appendChild(a);}
+ a.muted=false;a.volume=1;
+ const ms=streamObj||(!a.srcObject&&track?new MediaStream([track]):null);
+ if(ms&&a.srcObject!==ms)a.srcObject=ms;
+ playRemote(a);return a;}
+/* Perfect negotiation: either side may offer (adding a mic track needs its
+   own offer); the polite side rolls back on glare. A listener never offers
+   first: a recvonly offer gets an inactive answer in Chrome. */
+function isPolite(id){return socket.id>id;}
 function ensurePeer(id){if(peers[id])return peers[id];
- const p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});peers[id]=p;
- if(stream)stream.getTracks().forEach(t=>p.addTrack(t,stream));
- p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate}});};
- p.ontrack=e=>{let a=document.getElementById('au-'+id);if(!a){a=document.createElement('audio');a.id='au-'+id;a.autoplay=true;document.body.appendChild(a);}a.srcObject=e.streams[0];};
- if(socket.id<id)p.createOffer().then(o=>p.setLocalDescription(o)).then(()=>socket.emit('signal',{to:id,data:{sdp:p.localDescription}})).catch(()=>{});
+ const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4});peers[id]=p;
+ p._makingOffer=false;p._iceQueue=[];
+ const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
+ if(track){p._sender=p.addTrack(track,stream);
+  const tr=p.getTransceivers().find(x=>x.sender===p._sender);
+  if(tr)bindRemoteAudio(id,tr.receiver.track);}
+ else{p._sender=null;const tr=p.addTransceiver('audio',{direction:'recvonly'});
+  bindRemoteAudio(id,tr.receiver.track);}
+ p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate.toJSON?e.candidate.toJSON():e.candidate}});};
+ p.ontrack=e=>bindRemoteAudio(id,e.track,(e.streams&&e.streams[0]));
+ p.onnegotiationneeded=()=>{if(mySeat!==null||p.remoteDescription)negotiate(id);};
+ p.oniceconnectionstatechange=()=>{if(p.iceConnectionState==='failed'){
+  try{p.restartIce();}catch(e){}negotiate(id);}};
  return p;}
-async function onSignal({from,data}){const p=ensurePeer(from);
- try{if(data.sdp){await p.setRemoteDescription(data.sdp);
-   if(data.sdp.type==='offer'){const a=await p.createAnswer();await p.setLocalDescription(a);socket.emit('signal',{to:from,data:{sdp:p.localDescription}});}}
-  else if(data.ice)await p.addIceCandidate(data.ice);}catch(e){}}
+async function negotiate(id){const p=peers[id];if(!p)return;
+ if(p._makingOffer||p.signalingState!=='stable'){p._needNeg=true;return;}
+ p._makingOffer=true;
+ try{const o=await p.createOffer();if(p.signalingState!=='stable'){p._needNeg=true;return;}
+  await p.setLocalDescription(o);socket.emit('signal',{to:id,data:{sdp:p.localDescription}});
+  clearTimeout(p._offerTimer);p._offerTimer=setTimeout(()=>{if(peers[id]===p&&p.signalingState==='have-local-offer'&&p.localDescription)
+   socket.emit('signal',{to:id,data:{sdp:p.localDescription}});},3000);}
+ catch(e){}finally{p._makingOffer=false;
+  if(p._needNeg&&p.signalingState==='stable'){p._needNeg=false;negotiate(id);}}}
+function closePeer(id){const p=peers[id];if(p){try{p.close();}catch(e){}delete peers[id];}
+ const a=document.getElementById('au-'+id);if(a){a.srcObject=null;a.remove();}}
+function closeAllPeers(){Object.keys(peers).forEach(closePeer);}
+async function onSignal({from,data}){if(!curRoom||!data)return;const p=ensurePeer(from);
+ try{
+  if(data.renegotiate){negotiate(from);return;}
+  if(data.sdp){
+   if(data.sdp.type==='answer'&&p.signalingState==='stable')return;
+   const collision=data.sdp.type==='offer'&&(p._makingOffer||p.signalingState!=='stable');
+   if(collision&&!isPolite(from))return; /* impolite side keeps its offer */
+   if(collision){try{await p.setLocalDescription({type:'rollback'});}catch(e){}}
+   await p.setRemoteDescription(data.sdp);
+   for(const c of p._iceQueue.splice(0)){try{await p.addIceCandidate(c);}catch(e){}}
+   if(data.sdp.type==='offer'){const a=await p.createAnswer();await p.setLocalDescription(a);
+    socket.emit('signal',{to:from,data:{sdp:p.localDescription}});}
+   if(p._needNeg){p._needNeg=false;requestReneg(from);}}
+  else if(data.ice){
+   if(p.remoteDescription){try{await p.addIceCandidate(data.ice);}catch(e){}}
+   else p._iceQueue.push(data.ice);}
+ }catch(e){console.warn('signal error',e&&e.message);}}
 /* DM */
 window.openDm=(id,name)=>{dmTarget={id,name};showDm();};
 window.openDmSocket=(socketId,name)=>{dmTarget={socketId,name};showDm();};
