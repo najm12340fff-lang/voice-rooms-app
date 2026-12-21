@@ -4,7 +4,7 @@
 <header>🎙️ رومات صوتية</header><div id="home"></div><div id="room" hidden>
 <h2 id="title"></h2><div class="grid" id="seats"></div>
 <button id="mute">كتم / فتح المايك</button><button onclick="location.reload()">خروج</button>
-<div id="chat"></div><input id="msg" placeholder="اكتب رسالة"><button id="send">إرسال</button></div>
+<div id="users"></div><div id="chat"></div><div id="dm" hidden style="background:#fff;border-radius:16px;padding:10px;margin:10px auto;max-width:520px"><b id="dmTitle"></b><div id="dmChat"></div><input id="dmMsg" placeholder="رسالة خاصة"><button id="dmSend">إرسال خاص</button></div><div id="emoji"></div><input id="msg" placeholder="اكتب رسالة"><button id="send">إرسال</button></div>
 <script>
 const socket=io();let myName=prompt('اسمك؟')||'ضيف',stream,peers={},muted=false,mySeat=null;
 socket.on('rooms',rs=>{home.innerHTML=rs.map(r=>`<div class="room" onclick="join('${r.id}','${r.name}')">${r.name}<br><small>${r.count} موجود</small></div>`).join('')});
@@ -12,11 +12,11 @@ async function join(id,name){title.textContent=name;home.hidden=true;room.hidden
  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){alert('فعّل إذن المايك')}
  socket.emit('join',{roomId:id,name:myName});}
 socket.on('sync',async d=>{seats.innerHTML=d.seats.map((n,i)=>`<div class="seat" onclick="take(${i})"><div class="mic">🎙️</div>${n||'مايك فاضي'}</div>`).join('');
- for(const u of d.users){if(u.id!==socket.id&&u.seat!==null&&mySeat!==null&&!peers[u.id])call(u.id)}});
+ users.innerHTML='<b>الموجودين (اضغط الاسم للخاص):</b> '+d.users.map(u=>`<button onclick="openDm('${u.id}','${u.name}')">${u.name}</button>`).join('');for(const u of d.users){if(u.id!==socket.id&&u.seat!==null&&mySeat!==null&&!peers[u.id])call(u.id)}});
 function take(i){mySeat=i;socket.emit('seat',i)}
 mute.onclick=()=>{muted=!muted;if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted);mute.textContent=muted?'المايك مكتوم':'كتم / فتح المايك'};
 send.onclick=()=>{socket.emit('chat',msg.value);msg.value=''};
-socket.on('chat',m=>chat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`);
+let dmTo=null;function openDm(id,name){if(id===socket.id)return;dmTo=id;dm.hidden=false;dmTitle.textContent='خاص مع '+name}dmSend.onclick=()=>{if(!dmTo)return;socket.emit('dm',{to:dmTo,text:dmMsg.value});dmChat.innerHTML+=`<p><b>أنا:</b> ${dmMsg.value}</p>`;dmMsg.value=''};socket.on('dm',m=>{dmTo=m.from;dm.hidden=false;dmTitle.textContent='خاص مع '+m.name;dmChat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`});emoji.innerHTML=['😀','😂','❤️','🔥','👏','😍','🥳','👍'].map(e=>`<button onclick="msg.value+='${e}'">${e}</button>`).join('');socket.on('chat',m=>chat.innerHTML+=`<p><b>${m.name}:</b> ${m.text}</p>`);
 function pc(id){const p=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});peers[id]=p;
  if(stream)stream.getTracks().forEach(t=>p.addTrack(t,stream));
  p.ontrack=e=>{const a=new Audio();a.srcObject=e.streams[0];a.play()};
