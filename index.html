@@ -260,10 +260,19 @@ function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textCo
  attachMicTrack();}
 window.micDec=(id,ok)=>socket.emit('micDecision',{socketId:id,accept:ok});
 window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
- if(s&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
- if(mySeat===i){socket.emit('seat',null);stopMic();return;}
- socket.emit('seat',i);startMic();};
-$('micReqBtn').onclick=()=>{socket.emit('micRequest');toast('انرسل طلب المايك للمضيف ✋');};
+ if(s&&!s.empty&&lastSync.seatIds[i]&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
+ if(mySeat===i){socket.emit('seat',null);stopMic();toast('نزلت من المايك');return;}
+ socket.emit('seat',i);startMic();toast('طلعت على المايك '+(i+1)+' 🎙️');};
+function myRoomRole(){const d=lastSync;if(!d||!me)return 'member';
+ return (d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member');}
+function claimFreeSeat(){const d=lastSync;if(!d)return false;
+ if(mySeat!==null)return true;
+ const mgr=['owner','manager','mod','admin'].includes(myRoomRole());
+ if(d.speakMode==='request'&&!mgr){socket.emit('micRequest');socket.emit('raiseHand');toast('رفعت يدك، انتظر قبول المشرف ✋');return false;}
+ const free=d.seats.findIndex(x=>x&&x.empty&&!x.locked);
+ if(free<0){toast('ما فيه مايك فاضي الحين');return false;}
+ socket.emit('seat',free);startMic();toast('طلعت على المايك '+(free+1)+' 🎙️');return true;}
+$('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
  (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>')+
@@ -297,7 +306,7 @@ function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p.
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
 function requestReneg(id){negotiate(id);}
 function applyMute(){if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted&&!forceMuted);$('micBtn').textContent=(muted||forceMuted)?'🔇':'🎙️';}
-$('micBtn').onclick=async()=>{if(mySeat===null)return toast('اطلع على مايك أول');await startMic();muted=!muted;applyMute();};
+$('micBtn').onclick=async()=>{if(mySeat===null){claimFreeSeat();return;}await startMic();muted=!muted;applyMute();toast(muted?'كتمت المايك 🔇':'فتحت المايك 🎙️');};
 /* Only send my mic while actually seated. addTrack/removeTrack + renegotiation:
    reusing a recvonly transceiver via replaceTrack leaves the answer recvonly. */
 function attachMicTrack(){const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
@@ -709,7 +718,8 @@ window.editRoom=()=>{const d=lastSync;if(!d)return;
  '<input id="erPass" class="field" placeholder="كلمة سر جديدة (فارغ = عامة)">'+
  '<button class="btn" onclick="saveRoomEdit()">حفظ التعديلات</button>'+
  '<button class="btn2" onclick="socket.emit(\'lockRoom\','+(!d.locked)+');closePanel()">'+(d.locked?'🔓 فتح الغرفة':'🔐 قفل الغرفة')+'</button>'+
- '<p class="mut">قفل المقاعد وتعيين المشرفين: اضغط اسم العضو أو المقعد داخل الغرفة.</p>');};
+ '<p class="mut">قفل المقاعد:</p><div class="emojiRow">'+d.seats.map((x,k)=>'<button class="small2" onclick="socket.emit(\'lockSeat\',{seat:'+k+',locked:'+(!(x&&x.locked))+'});closePanel();toast(\'تم تحديث قفل المقعد '+(k+1)+'\')">مقعد '+(k+1)+' '+(x&&x.locked?'🔒 فتح':'🔓 قفل')+'</button>').join('')+'</div>'+
+ '<p class="mut">تعيين المشرفين: اضغط اسم العضو داخل الغرفة. الصعود على المايك: اضغط أي مقعد فاضي مباشرة.</p>');};
 window.saveRoomEdit=()=>{socket.emit('editRoom',{name:$('erName').value,desc:$('erDesc').value,seatsCount:+$('erSeats').value,
  speakMode:$('erSpeak').value,password:$('erPass').value});closePanel();toast('انحفظت تعديلات الغرفة ✓');};
 /* backgrounds with preview + animated */
@@ -765,9 +775,6 @@ window.tapSeat=i=>{const d=lastSync;const s=d&&d.seats[i];
  if(s&&s.empty&&s.locked){const meRole=d&&me?((d.users.find(u=>u.userId===me.id)||{}).role||'member'):'member';
   if(['owner','manager','mod','admin'].includes(meRole)){if(confirm('المقعد '+(i+1)+' مقفل. فك القفل؟'))socket.emit('lockSeat',{seat:i,locked:false});return;}
   return toast('هذا المقعد مقفل 🔒');}
- if(s&&s.empty){const meRole=d&&me?((d.users.find(u=>u.userId===me.id)||{}).role||'member'):'member';
-  if(['owner','manager','mod','admin'].includes(meRole)&&confirm('الصعود للمقعد '+(i+1)+'؟ (إلغاء = قفل المقعد)'))return _tapSeat(i);
-  if(['owner','manager','mod','admin'].includes(meRole)){socket.emit('lockSeat',{seat:i,locked:true});return;}}
  _tapSeat(i);};
 /* sync extras: count, edit button, hand */
 const _onSync=onSync;
