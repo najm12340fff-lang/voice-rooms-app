@@ -246,7 +246,7 @@ function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image
  else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
 function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
  $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
- const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.muted?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
+ const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+(s.muted?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
@@ -450,7 +450,7 @@ async function loadStore(){
  if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  try{storeData=await api('/api/store');}catch(e){toast(e.message);return;}
  const d=storeData;
- $('storeBox').innerHTML='<div class="card" style="text-align:center"><b style="font-size:19px">المتجر 🛒</b><div style="font-size:17px;margin-top:6px">رصيدك: 🪙 <b>'+(d.coins||0)+'</b> كوينز '+(d.vip?vipBadge(d.vip):'')+'</div>'
+ $('storeBox').innerHTML='<div class="card" style="text-align:center"><b style="font-size:19px">المتجر 🛒</b><div style="font-size:17px;margin-top:6px">رصيدك: 🪙 <b>'+(d.coins||0)+'</b> كوينز • 💎 <b>'+(d.diamonds||0)+'</b> ماسة '+(d.vip?vipBadge(d.vip):'')+'</div>'
   +(d.enabled?'':'<p class="stFailed">الدفع غير مفعّل بعد</p>')
   +'<div class="payMethods">مدى • Apple Pay • Visa • Mastercard</div></div>'
   +'<div class="grid">'+d.packages.map(p=>'<div class="card pack"><div class="ic2">'+p.icon+'</div><b>'+esc(p.title)+'</b><p class="mut">'+esc(p.desc)+'</p><div class="price">'+(p.amount/100).toFixed(2)+' ر.س</div><button class="btn" '+(d.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">اشترِ الآن</button></div>').join('')+'</div>'
@@ -659,7 +659,7 @@ $('plusBtn').onclick=async()=>{if(!me)return toast('سجل دخولك لإنشا
  '<input id="nrName" class="field" placeholder="اسم الغرفة">'+
  '<input id="nrDesc" class="field" placeholder="وصف الغرفة (اختياري)">'+
  '<select id="nrCat" class="field">'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
- '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option></select>'+
+ '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option><option>15</option><option>20</option></select>'+
  '<label class="mut">صلاحية التحدث</label><select id="nrSpeak" class="field"><option value="open">مفتوح للكل</option><option value="request">بطلب وموافقة المشرف</option></select>'+
  '<label class="mut">خلفية الغرفة</label><select id="nrBg" class="field"><option value="">افتراضية</option>'+bgs.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join('')+'</select>'+
  '<input id="nrPass" class="field" placeholder="كلمة سر (اختياري = غرفة خاصة)">'+
@@ -713,7 +713,7 @@ window.reportRoom=async()=>{const reason=prompt('سبب الإبلاغ عن ال
 window.editRoom=()=>{const d=lastSync;if(!d)return;
  panel('<h3>⚙️ إدارة الغرفة</h3><input id="erName" class="field" value="'+esc(d.roomName)+'">'+
  '<input id="erDesc" class="field" value="'+esc(d.desc||'')+'" placeholder="وصف الغرفة">'+
- '<label class="mut">عدد المقاعد</label><select id="erSeats" class="field">'+[8,9,12].map(n=>'<option '+(d.seatsCount===n?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
+ '<label class="mut">عدد المقاعد</label><select id="erSeats" class="field">'+[8,9,12,15,20].map(n=>'<option '+(d.seatsCount===n?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
  '<label class="mut">صلاحية التحدث</label><select id="erSpeak" class="field"><option value="open" '+(d.speakMode==='open'?'selected':'')+'>مفتوح</option><option value="request" '+(d.speakMode==='request'?'selected':'')+'>بطلب وموافقة</option></select>'+
  '<input id="erPass" class="field" placeholder="كلمة سر جديدة (فارغ = عامة)">'+
  '<button class="btn" onclick="saveRoomEdit()">حفظ التعديلات</button>'+
@@ -761,9 +761,9 @@ window.friendRequest=async id=>{try{await api('/api/friends/request',{id});toast
 window.showProfile=async id=>{try{const j=await api('/api/profile/'+id);const u=j.user;
  if(u.private)return panel('<h3>'+esc(u.name)+'</h3><p class="mut">هذا الملف خاص 🔒</p>');
  panel('<div style="text-align:center"><div class="avatar" style="background:'+u.color+';margin:auto">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div>'+
- '<h3>'+vipBadge(u.vip)+esc(u.name)+(u.title?' <span class="ttl">'+esc(u.title)+'</span>':'')+'</h3>'+
+ '<h3>'+vipBadge(u.vip)+esc(u.name)+(u.verified?' ☑️':'')+(u.title?' <span class="ttl">'+esc(u.title)+'</span>':'')+'</h3>'+
  '<p class="mut">@'+esc(u.username)+' • ID '+u.id+'<br>انضم '+new Date(u.created).toLocaleDateString('ar')+'<br>'+
- '<span class="lvl">مستوى '+u.level+'</span> '+u.xp+' خبرة • ⭐ '+u.points+' نقطة<br>'+
+ (u.lastSeen?'آخر ظهور '+new Date(u.lastSeen).toLocaleString('ar')+'<br>':'')+'<span class="lvl">مستوى '+u.level+'</span> '+u.xp+' خبرة • ⭐ '+u.points+' نقطة<br>'+
  u.followers+' متابع • '+u.following+' يتابع • '+u.friends+' صديق<br>'+esc(u.bio||'')+'</p>'+
  '<p>'+(u.badges||[]).map(b=>'🏅 '+esc(b)).join(' ')+'</p></div>'+
  (j.rooms&&j.rooms.length?'<b>غرفه</b>'+j.rooms.map(r=>'<div class="ordRow"><span>'+esc(r.name)+'</span><button class="small" onclick="closePanel();joinRoom(\''+r.id+'\')">دخول</button></div>').join(''):'')+
@@ -946,7 +946,7 @@ window.badgeLabel=b=>BADGE_NAMES[b]||('🏅 '+b);
 /* wallet PIN: inject into money endpoints after prompt */
 const _api=api;
 api=function(path,body){if(body&&window._walletPin&&
- ['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room'].includes(path))
+ ['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert'].includes(path))
  body=Object.assign({},body,{pin:window._walletPin});return _api(path,body);};
 function askPin(cost){if(!me||!me.pinSet||!(cost>0))return true;
  const p=prompt('اكتب رمز PIN للمحفظة لتأكيد العملية 🔐');if(!p)return false;
@@ -997,7 +997,7 @@ window.editRoom=function(){const d=lastSync;if(!d)return;
  ['عام','سوالف','ألعاب','مسابقات','ثقافة','شعر وأدب','تقنية','رياضة','عائلي','18+'].map(c=>
  '<option '+(d.category===c?'selected':'')+'>'+c+'</option>').join('')+'</select>'+
  '<label class="mut">عدد المقاعد</label><select id="erSeats" class="field">'+
- [8,9,12].map(n=>'<option '+(d.seatsCount===n?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
+ [8,9,12,15,20].map(n=>'<option '+(d.seatsCount===n?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
  '<label class="mut">صلاحية التحدث</label><select id="erSpeak" class="field">'+
  '<option value="open" '+(d.speakMode==='open'?'selected':'')+'>مفتوح</option>'+
  '<option value="request" '+(d.speakMode==='request'?'selected':'')+'>بطلب وموافقة</option></select>'+
@@ -1137,5 +1137,130 @@ window.adminContentDelete=async function(kind,id){if(!confirm('حذف هذا ا�
  catch(e){toast(e.message);}};
 })();
 
+</script>
+
+<script>
+/* ===== v3 client (22 Dec 2026): diamonds, favorites, daily event, sounds, admin balance ===== */
+(function(){
+const css=document.createElement('style');css.textContent=
+'.card{border:1px solid rgba(245,197,24,.25);box-shadow:0 6px 24px rgba(0,0,0,.18)}'+
+'.room{transition:transform .25s ease,box-shadow .25s ease}.room:hover{transform:translateY(-3px)}'+
+'.joinBtn{background:linear-gradient(135deg,#f5c518,#f59e0b)!important;color:#231400!important;font-weight:900}'+
+'.favBtn{position:absolute;top:6px;inset-inline-start:6px;background:rgba(0,0,0,.45);color:#fff;border:0;border-radius:50%;width:34px;height:34px;font-size:17px;z-index:2}'+
+'.room{position:relative}.seat{transition:transform .2s ease}.seat.speaking{transform:scale(1.06)}'+
+'.top{background:linear-gradient(90deg,#2a1454,#4c1d95,#7c2d12)}';
+document.head.appendChild(css);
+/* --- sound effects (WebAudio, no files) --- */
+let actx=null;
+function beep(freqs){if(localStorage.soundFx==='0')return;
+ try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();
+  freqs.forEach((f,i)=>{const o=actx.createOscillator(),g=actx.createGain();
+   o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.12,actx.currentTime+i*.09);
+   g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+i*.09+.18);
+   o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+i*.09);o.stop(actx.currentTime+i*.09+.2);});
+ }catch(e){}}
+window.playFx=k=>beep(k==='up'?[660,880]:k==='down'?[520,340]:k==='join'?[523,659,784]:[784,659]);
+let attachedSock=null;
+setInterval(()=>{if(window.socket&&socket!==attachedSock){attachedSock=socket;
+ socket.on('seatSound',d=>playFx(d.kind));
+ socket.on('entrance',()=>playFx('join'));
+ socket.on('gift',()=>playFx('join'));}},800);
+/* --- diamonds in top bar --- */
+setInterval(()=>{const t=document.getElementById('topMe');
+ if(t&&me&&!document.getElementById('topDia')){const sp=document.createElement('b');
+  sp.id='topDia';sp.textContent=' 💎 '+(me.diamonds||0);t.appendChild(sp);}
+ const d=document.getElementById('topDia');if(d&&me)d.textContent=' 💎 '+(me.diamonds||0);},1000);
+/* --- favorites: star on every room card --- */
+window.toggleFav=async function(id,btn){try{const j=await api('/api/fav-room',{roomId:id});
+ me.favRooms=j.favRooms;if(btn)btn.textContent=j.favorite?'⭐':'☆';
+ toast(j.favorite?'انضافت للمفضلة ⭐':'انشالت من المفضلة');loadHome();}
+ catch(e){toast(e.message);}};
+function decorateFavs(){if(!me)return;
+ document.querySelectorAll('.room').forEach(card=>{
+  if(card.querySelector('.favBtn'))return;
+  const jb=card.querySelector('.joinBtn');if(!jb)return;
+  const m=(jb.getAttribute('onclick')||'').match(/joinRoom\('([^']+)'\)/);if(!m)return;
+  const b=document.createElement('button');b.className='favBtn';
+  b.textContent=(me.favRooms||[]).includes(m[1])?'⭐':'☆';b.title='المفضلة';
+  b.onclick=ev=>{ev.stopPropagation();toggleFav(m[1],b);};card.appendChild(b);});}
+setInterval(decorateFavs,1200);
+/* --- home: favorites section + daily event --- */
+const _loadHome3=loadHome;
+loadHome=async function(){await _loadHome3();if(!me)return;decorateFavs();
+ try{const j=await api('/api/home');const he=document.getElementById('homeExtra');
+  if(he&&j.favorites&&j.favorites.length&&!document.getElementById('favSec')){
+   const div=document.createElement('div');div.id='favSec';
+   div.innerHTML='<h3 class="secTitle">⭐ غرفي المفضلة</h3><div class="hscroll">'+
+    j.favorites.map(r=>'<div class="room"><div class="cover">🎙️</div><b>'+esc(r.name)+'</b><span>'+r.count+' موجود • '+(r.seatsCount||9)+' مقاعد</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')+'</div>';
+   he.prepend(div);decorateFavs();}
+ }catch(e){}
+ try{const ev=await api('/api/events');const he=document.getElementById('homeExtra');
+  if(he&&!document.getElementById('eventCard')){
+   const div=document.createElement('div');div.className='card';div.id='eventCard';
+   div.innerHTML='<b>'+esc(ev.event.title)+'</b><p>'+esc(ev.event.question)+'</p>'+
+    (ev.eventDone?'<p class="mut">شاركت اليوم ✓ تعال بكرة</p>':
+     ev.event.options.map((o,i)=>'<button class="btn2" onclick="answerEvent('+i+')">'+esc(o)+'</button>').join(''))+
+    '<p class="mut">الجائزة: '+esc(ev.event.reward)+' • مكافأة الدخول اليومية: '+(ev.dailyClaimed?'أخذتها ✓':'متاحة من حسابي 🌅')+'</p>';
+   he.prepend(div);}
+ }catch(e){}};
+window.answerEvent=async function(i){try{const j=await api('/api/events/answer',{answer:i});
+ me.diamonds=j.diamonds;me.xp=j.xp;me.level=j.level;
+ toast(j.ok?'صح 🎉 +2 ماسة و+30 خبرة':'غلط، الصح: '+j.correct);
+ const c=document.getElementById('eventCard');if(c)c.remove();loadHome();}
+ catch(e){toast(e.message);}};
+/* --- store: diamond conversion --- */
+const _loadStore3=loadStore;
+loadStore=async function(){await _loadStore3();if(!me)return;
+ const div=document.createElement('div');div.className='card';
+ div.innerHTML='<b>💎 الماسات والتحويل</b><p>رصيدك: 🪙 '+(me.coins||0)+' كوينز • 💎 '+(me.diamonds||0)+' ماسة<br>'+
+ '<span class="mut">1 ماسة = 10 كوينز عند التحويل • شراء ماسة بالكوينز = 12 كوينز</span></p>'+
+ '<input id="convAmt" class="field" type="number" min="1" placeholder="المبلغ">'+
+ '<button class="btn2" onclick="convertWallet(\'dia2coins\')">حوّل ماسات إلى كوينز</button>'+
+ '<button class="btn2" onclick="convertWallet(\'coins2dia\')">اشترِ ماسات بالكوينز</button>';
+ $('storeBox').appendChild(div);};
+window.convertWallet=async function(dir){const amt=Math.floor(+$('convAmt').value||0);
+ if(!(amt>=1))return toast('اكتب المبلغ');
+ if(me.pinSet){const p=prompt('اكتب رمز PIN للمحفظة 🔐');if(!p)return;
+  window._walletPin=p;setTimeout(()=>window._walletPin='',15000);}
+ try{const j=await api('/api/wallet/convert',{dir,amount:amt});
+  me.coins=j.coins;me.diamonds=j.diamonds;toast('تم التحويل ✓ 🪙 '+j.coins+' • 💎 '+j.diamonds);loadStore();}
+ catch(e){toast(e.message);}};
+/* --- profile extras: last-seen privacy + sound toggle --- */
+const _renderMe3=renderMe;
+renderMe=async function(){await _renderMe3();if(!me)return;
+ const div=document.createElement('div');
+ div.innerHTML='<div class="card"><b>👁️ آخر ظهور والمؤثرات</b>'+
+ '<label class="chk"><input type="checkbox" id="privSeen" '+(me.privacy&&me.privacy.showLastSeen===false?'':'checked')+'><span>إظهار آخر ظهور للكل</span></label>'+
+ '<label class="chk"><input type="checkbox" id="soundFx" '+(localStorage.soundFx==='0'?'':'checked')+'><span>مؤثرات صوتية (صعود مايك/دخول/هدايا)</span></label>'+
+ '<p class="mut">حالتك: '+(me.verified?'موثّق ☑️':'غير موثّق')+' • 💎 '+(me.diamonds||0)+' ماسة • ⭐ '+(me.favRooms||[]).length+' غرفة مفضلة</p>'+
+ '<button class="btn" onclick="saveSeenPrivacy()">حفظ</button></div>';
+ $('meBox').appendChild(div);};
+window.saveSeenPrivacy=async function(){localStorage.soundFx=$('soundFx').checked?'1':'0';
+ try{const j=await api('/api/profile',{privacy:{showProfile:!me.privacy||me.privacy.showProfile!==false,
+  allowDm:!me.privacy||me.privacy.allowDm!==false,showLastSeen:$('privSeen').checked}});
+  me=j.user;toast('انحفظت الإعدادات ✓');}catch(e){toast(e.message);}};
+/* --- admin: balance grant/deduct + verification --- */
+const _loadAdmin3=window.loadAdmin;
+window.loadAdmin=async function(){await _loadAdmin3();const box=$('adminBox');
+ if(!box||!me||!me.isAdmin)return;
+ let full=null;try{full=await api('/api/admin/full');}catch(e){return;}
+ const div=document.createElement('div');
+ div.innerHTML='<b>💰 إدارة الرصيد والتوثيق</b>'+
+ '<select id="balUser" class="field">'+full.users.map(u=>'<option value="'+u.id+'">'+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+(u.verified?' ☑️':'')+' • 🪙 '+(u.coins||0)+'</option>').join('')+'</select>'+
+ '<div class="row"><input id="balCoins" class="field grow" type="number" placeholder="كوينز (+منح / -خصم)">'+
+ '<input id="balDia" class="field grow" type="number" placeholder="ماسات (+منح / -خصم)"></div>'+
+ '<button class="btn" onclick="adminBalance()">تنفيذ المنح/الخصم</button>'+
+ '<button class="btn2" onclick="adminVerified(true)">منح شارة التوثيق ☑️</button>'+
+ '<button class="btn2" onclick="adminVerified(false)">سحب شارة التوثيق</button>'+
+ '<p class="mut">حساب المدير الأول محمي: لا يُحذف ولا يُوقف ولا تُسحب إدارته أو توثيقه، ولا يحصل أي مستخدم جديد على إدارة تلقائيًا.</p>';
+ box.appendChild(div);};
+window.adminBalance=async function(){try{const j=await api('/api/admin/balance',
+ {id:+$('balUser').value,coins:+$('balCoins').value||0,diamonds:+$('balDia').value||0});
+ toast('تم ✓ رصيده 🪙 '+j.user.coins+' • 💎 '+j.user.diamonds);loadAdmin();}
+ catch(e){toast(e.message);}};
+window.adminVerified=async function(v){try{await api('/api/admin/set-verified',
+ {id:+$('balUser').value,verified:v});toast(v?'انمنح التوثيق ☑️':'انسحب التوثيق');loadAdmin();}
+ catch(e){toast(e.message);}};
+})();
 </script>
 </body></html>
