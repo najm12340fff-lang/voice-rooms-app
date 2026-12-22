@@ -175,7 +175,7 @@ document.addEventListener('click',e=>{if(!$('panel').hidden&&!$('panel').contain
 /* auth */
 $('tabLogin').onclick=()=>{authMode='login';$('tabLogin').classList.add('on');$('tabReg').classList.remove('on');$('authName').hidden=true;$('authBtn').textContent='دخول';};
 $('tabReg').onclick=()=>{authMode='register';$('tabReg').classList.add('on');$('tabLogin').classList.remove('on');$('authName').hidden=false;$('authBtn').textContent='إنشاء حساب';};
-$('authBtn').onclick=async()=>{try{const j=await api('/api/'+authMode,{username:$('authUser').value,name:$('authName').value,password:$('authPass').value});
+$('authBtn').onclick=async()=>{try{const j=await api('/api/'+authMode,{username:$('authUser').value,name:$('authName').value,password:$('authPass').value,email:($('authEmail')?$('authEmail').value:''),age:($('authAge')?+$('authAge').value:0),terms:($('authTerms')?$('authTerms').checked:false),avatar:window._authAvatar||''});
  token=j.token;localStorage.token=token;me=j.user;following=j.following||[];blocked=j.blocked||[];startApp();}catch(e){toast(e.message);}};
 $('guestBtn').onclick=()=>{me=null;token='';startApp();};
 async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){token='';localStorage.removeItem('token');}}}
@@ -246,11 +246,11 @@ function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image
  else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
 function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
  $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
- const seatBtn=(i,s)=>'<button class="seat '+(s?'taken':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(s?'style="background:'+s.color+'"':'')+'>'+(s?esc(s.name[0]):'🎙️')+'</div><div class="nm">'+(i===0?'👑 ':'')+(s?esc(s.name)+(s.muted?' 🔇':'')+vipBadge(s.vip):'مايك '+(i+1))+'</div></button>';
+ const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.muted?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
- $('aud').innerHTML=d.users.filter(u=>!seated.has(u.id)).map(u=>'<button onclick="tapUser(\''+u.id+'\','+(u.userId||'null')+',\''+esc(u.name)+'\')"><div class="av" style="background:'+u.color+'">'+esc(u.name[0])+'</div>'+esc(u.name)+'<br>'+vipBadge(u.vip)+'</button>').join('')||'<span class="mut">لا مستمعين</span>';
+ $('aud').innerHTML=d.users.filter(u=>!seated.has(u.id)).map(u=>'<button onclick="tapUser(\''+u.id+'\','+(u.userId||'null')+',\''+esc(u.name)+'\')"><div class="av" style="background:'+u.color+'">'+esc(u.name[0])+'</div>'+esc(u.name)+(u.hand?' ✋':'')+'<br>'+vipBadge(u.vip)+'</button>').join('')||'<span class="mut">لا مستمعين</span>';
  const isHost=me&&d.hostId===me.id;
  $('reqBox').innerHTML=isHost&&d.requests.length?'<b>طلبات المايك:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';
  const mine=d.users.find(u=>u.id===socket.id);mySeat=mine?mine.seat:null;
@@ -436,7 +436,7 @@ window.adminDelRoom=async id=>{if(confirm('تحذف هذا الروم؟')){await
 /* store / Moyasar payments */
 let storeData=null;
 function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة ✅</span>':st==='failed'?'<span class="stFailed">فاشلة ❌</span>':'<span class="stPending">قيد الانتظار ⏳</span>';}
-function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
+function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
 async function loadStore(){
  if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  try{storeData=await api('/api/store');}catch(e){toast(e.message);return;}
@@ -516,7 +516,7 @@ async function giftsSectionHtml(){
   const opts=peopleCache.map(u=>'<option value="'+u.id+'">'+esc(u.name)+' @'+esc(u.username)+'</option>').join('');
   return '<div class="card" id="giftsCard"><b style="font-size:18px">🎁 متجر الهدايا</b><p class="mut">اختر العضو ثم الهدية. المجانية بدون خصم، والمدفوعة تُخصم من كوينزك وتوصل للعضو.</p>'
    +'<select id="giftTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
-   +'<div class="giftGrid">'+j.gifts.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div></div>'
+   +'<div class="giftGrid">'+j.gifts.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+({simple:'بسيطة',medium:'متوسطة',premium:'مميزة',seasonal:'موسمية',animated:'متحركة',group:'جماعية'}[g.cat]||'')+' • '+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div></div>'
    +'<div class="card" id="supportCard"><b style="font-size:18px">💎 دعم الأعضاء</b><p class="mut">ادعم عضو بالكوينز ويظهر اسمك وقيمة الدعم داخل الروم.</p>'
    +'<select id="supportTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
    +'<input id="supportAmount" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
@@ -561,5 +561,348 @@ window.openSupportPanel=(toId,toName)=>{
 };
 
 boot();
+
+/* ===== Full-spec client extension ===== */
+(function(){
+const css=document.createElement('style');css.textContent=
+'#splash{position:fixed;inset:0;z-index:100;background:linear-gradient(160deg,#341c63,#7c3aed,#db2777);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity .6s}'+
+'#splash .lg{width:110px;height:110px;border-radius:30px;background:rgba(255,255,255,.15);display:flex;align-items:center;justify-content:center;font-size:58px;animation:pulse 1.2s ease-in-out infinite}'+
+'@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}'+
+'body.reduceMotion *{animation:none!important;transition:none!important}'+
+'.chips{display:flex;gap:7px;overflow:auto;padding:4px 0 10px}.chips button{flex:0 0 auto;padding:8px 14px;border-radius:20px;background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:700}.chips button.on{background:var(--acc);color:#221a00}'+
+'.secTitle{margin:16px 0 8px;font-size:17px}.hscroll{display:flex;gap:10px;overflow:auto;padding-bottom:6px}.hscroll .room{flex:0 0 160px}'+
+'.seat.speaking .av{box-shadow:0 0 0 5px rgba(74,222,128,.9)!important}'+
+'.lvl{display:inline-block;background:#0ea5e9;color:#fff;border-radius:9px;padding:1px 7px;font-size:10px;font-weight:900}'+
+'.ttl{color:#f5c518;font-size:11px;font-weight:800}'+
+'.roomTools{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;padding:10px 12px 0}.roomTools button{background:rgba(255,255,255,.14);color:#fff;border-radius:11px;padding:8px 11px;font-size:13px}'+
+'#topMe{display:flex;align-items:center;gap:8px}#topMe .avatar{width:36px;height:36px;flex-basis:36px;font-size:17px}'+
+'.bgAnim{background-size:300% 300%!important;animation:bgMove 14s ease infinite}@keyframes bgMove{0%,100%{background-position:0% 50%}50%{background-position:100% 50%}}'+
+'select.field{appearance:auto}.chk{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:10px 0;text-align:right}';
+document.head.appendChild(css);
+/* splash */
+const splash=document.createElement('div');splash.id='splash';
+splash.innerHTML='<div class="lg">🎙️</div><h1>ملتقى الأحبة</h1><p>غرف صوتية • أصدقاء • هدايا</p>';
+document.body.appendChild(splash);
+setTimeout(()=>{splash.style.opacity='0';setTimeout(()=>splash.remove(),650);},1400);
+if(localStorage.reduceMotion==='1')document.body.classList.add('reduceMotion');
+/* auth extras */
+window._authAvatar='';
+const authBox=$('authView');
+const extra=document.createElement('div');extra.id='authExtra';
+extra.innerHTML='<div id="regExtra" hidden>'+
+ '<input id="authEmail" class="field" type="email" placeholder="البريد الإلكتروني (اختياري، للدخول والاستعادة)">'+
+ '<input id="authAge" class="field" type="number" min="13" max="120" placeholder="عمرك (13 سنة فأكثر)">'+
+ '<label class="chk"><input type="checkbox" id="authTerms"><span>أوافق على <a href="#" onclick="showLegal(\'terms\');return false">شروط الاستخدام</a> و<a href="#" onclick="showLegal(\'privacy\');return false">سياسة الخصوصية</a> و<a href="#" onclick="showLegal(\'rules\');return false">قواعد السلوك</a></span></label>'+
+ '<button class="btn2" onclick="document.getElementById(\'authAvatarFile\').click()">📷 اختيار صورة شخصية</button>'+
+ '<input type="file" id="authAvatarFile" accept="image/*" hidden></div>'+
+ '<button class="btn2" onclick="recoverAccount()">نسيت كلمة السر؟ استعادة الحساب</button>'+
+ '<p class="mut" style="text-align:center">الدخول برقم الهاتف يحتاج مزود رسائل SMS غير مفعّل بعد.</p>';
+authBox.appendChild(extra);
+$('authAvatarFile').onchange=()=>{const f=$('authAvatarFile').files[0];if(f)compressImg(f,400,url=>{window._authAvatar=url;toast('انحفظت الصورة 📷');});};
+const _tabReg=$('tabReg').onclick,_tabLogin=$('tabLogin').onclick;
+$('tabReg').onclick=()=>{_tabReg();$('regExtra').hidden=false;};
+$('tabLogin').onclick=()=>{_tabLogin();$('regExtra').hidden=true;};
+window.showLegal=async k=>{try{const j=await api('/api/legal');panel('<h3>'+(k==='terms'?'شروط الاستخدام':k==='privacy'?'سياسة الخصوصية':'قواعد السلوك')+'</h3><p style="line-height:1.9">'+esc(j[k])+'</p><button class="btn" onclick="closePanel()">تمام</button>');}catch(e){toast(e.message);}};
+window.recoverAccount=async()=>{const em=prompt('اكتب بريدك الإلكتروني المسجل');if(!em)return;
+ try{await api('/api/recover',{email:em});}catch(e){toast(e.message);}};
+/* top bar: avatar + balance + notifications */
+const topSpan=document.querySelector('.top span');
+const topMe=document.createElement('span');topMe.id='topMe';topSpan.prepend(topMe);
+function refreshTop(){if(!me){topMe.innerHTML='';return;}
+ topMe.innerHTML='<span class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+me.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(me.name[0]))+'</span>'+
+ '<b>🪙 '+(me.coins||0)+'</b><span class="lvl">مستوى '+(me.level||1)+'</span>';}
+setInterval(refreshTop,3000);
+/* home sections + categories */
+let catFilter='الكل';
+const homeExtra=document.createElement('div');homeExtra.id='homeExtra';
+$('v-home').insertBefore(homeExtra,$('roomsGrid'));
+async function loadHome(){if(!me){homeExtra.innerHTML='';return;}
+ try{const j=await api('/api/home');
+  const card=r=>'<div class="room"><div class="cover" style="'+(r.cover?'background:url('+r.cover+') center/cover':'background:linear-gradient(135deg,#7c3aed,#db2777)')+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+esc(r.category||'عام')+' • '+(r.seatsCount||9)+' مقاعد</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>';
+  const sec=(t,list)=>list&&list.length?'<h3 class="secTitle">'+t+'</h3><div class="hscroll">'+list.map(card).join('')+'</div>':'';
+  homeExtra.innerHTML=(j.announcements&&j.announcements.length?'<div class="card">📢 '+esc(j.announcements[0].text)+'</div>':'')+
+   '<div class="chips">'+['الكل'].concat(j.categories).map(c=>'<button class="'+(catFilter===c?'on':'')+'" onclick="setCat(\''+c+'\')">'+esc(c)+'</button>').join('')+'</div>'+
+   sec('⭐ غرف موصى بها',j.recommended)+sec('🔴 نشطة الآن',j.active)+sec('🔥 الأكثر شعبية',j.popular)+
+   sec('🆕 غرف جديدة',j.newest)+sec('👥 غرف الأصدقاء',j.friendsRooms)+sec('🎮 غرف الألعاب والمسابقات',j.gameRooms)+
+   '<button class="btn2" onclick="showRankings()">🏆 التصنيفات الأسبوعية</button>';
+ }catch(e){}}
+window.setCat=c=>{catFilter=c;loadHome();renderRooms();};
+const _renderRooms=renderRooms;
+renderRooms=function(){let rs=allRooms.filter(r=>r.name.includes($('roomSearch').value.trim()));
+ if(catFilter!=='الكل')rs=rs.filter(r=>(r.category||'عام')===catFilter);
+ if(roomTab==='mine')rs=rs.filter(r=>me&&r.ownerId===me.id);
+ $('roomsGrid').innerHTML=rs.length?rs.map((r,i)=>'<div class="room"><div class="cover" style="'+(r.cover?'background:url('+r.cover+') center/cover':'background:'+COVERS[i%4])+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+(r.locked?' 🔐':'')+'</b><span>'+r.count+' موجود • المضيف '+esc(r.ownerName||'')+'<br>'+esc(r.category||'عام')+' • '+(r.seatsCount||9)+' مقاعد'+(r.desc?'<br>'+esc(r.desc):'')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')
+ :'<p class="mut">لا رومات بهذا التصنيف</p>';};
+window.showRankings=async()=>{try{const j=await api('/api/rankings');
+ const rows=(list,f)=>list&&list.length?list.map(f).join(''):'<p class="mut">لا بيانات بعد</p>';
+ panel('<h3>🏆 التصنيفات</h3><b>أكثر الغرف نشاطًا</b>'+rows(j.activeRooms,r=>'<div class="ordRow"><span>'+esc(r.name)+'</span><span>'+r.count+' موجود</span></div>')+
+ '<b>أكثر الغرف زيارة</b>'+rows(j.visitedRooms,r=>'<div class="ordRow"><span>'+esc(r.name)+'</span><span>'+r.visits+' زيارة</span></div>')+
+ '<b>أكثر المستخدمين مشاركة</b>'+rows(j.topUsers,u=>'<div class="ordRow"><span>'+vipBadge(u.vip)+esc(u.name)+' <span class="lvl">مستوى '+u.level+'</span></span><span>'+u.xp+' خبرة</span></div>')+
+ '<b>داعمو الأسبوع</b>'+rows(j.weeklySupporters,u=>'<div class="ordRow"><span>'+esc(u.badge)+' '+esc(u.name)+'</span><span>'+u.total+' كوينز</span></div>')+
+ '<b>مهدو الأسبوع</b>'+rows(j.weeklyGifters,u=>'<div class="ordRow"><span>'+esc(u.name)+'</span><span>'+u.total+' كوينز</span></div>'));
+ }catch(e){toast(e.message);}};
+/* create room full form */
+window._nrCover='';
+$('plusBtn').onclick=async()=>{if(!me)return toast('سجل دخولك لإنشاء روم');
+ let cats=['عام','سوالف','ألعاب','مسابقات','ثقافة','شعر وأدب','تقنية','رياضة','عائلي','18+'],bgs=[];
+ try{const c=await api('/api/content');cats=c.categories;bgs=c.backgrounds;}catch(e){}
+ panel('<h3>إنشاء غرفة</h3>'+
+ '<input id="nrName" class="field" placeholder="اسم الغرفة">'+
+ '<input id="nrDesc" class="field" placeholder="وصف الغرفة (اختياري)">'+
+ '<select id="nrCat" class="field">'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
+ '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option></select>'+
+ '<label class="mut">صلاحية التحدث</label><select id="nrSpeak" class="field"><option value="open">مفتوح للكل</option><option value="request">بطلب وموافقة المشرف</option></select>'+
+ '<label class="mut">خلفية الغرفة</label><select id="nrBg" class="field"><option value="">افتراضية</option>'+bgs.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join('')+'</select>'+
+ '<input id="nrPass" class="field" placeholder="كلمة سر (اختياري = غرفة خاصة)">'+
+ '<button class="btn2" onclick="document.getElementById(\'nrCoverFile\').click()">📷 صورة الغرفة</button>'+
+ '<input type="file" id="nrCoverFile" accept="image/*" hidden>'+
+ '<button class="btn" onclick="createRoom()">إنشاء ودخول</button>');
+ $('nrCoverFile').onchange=()=>{const f=$('nrCoverFile').files[0];if(f)compressImg(f,900,url=>{window._nrCover=url;toast('انحفظت صورة الغرفة 📷');});};};
+window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,desc:$('nrDesc').value,category:$('nrCat').value,
+ seatsCount:+$('nrSeats').value,speakMode:$('nrSpeak').value,bg:$('nrBg').value,cover:window._nrCover,password:$('nrPass').value},
+ r=>{if(!r.ok)return toast(r.error);window._nrCover='';closePanel();joinRoom(r.room.id);});};
+/* room tools bar */
+const tools=document.createElement('div');tools.className='roomTools';tools.id='roomTools';
+tools.innerHTML='<button onclick="socket.emit(\'raiseHand\');toast(\'رفعت يدك ✋\')">✋ رفع اليد</button>'+
+ '<button onclick="showRoomInfo()">ℹ️ الغرفة والمشرفون</button>'+
+ '<button onclick="showSupporters()">💎 الداعمون</button>'+
+ '<button onclick="supportRoomOwner()">💎 دعم صاحب الغرفة</button>'+
+ '<button onclick="groupGift()">🎁 هدية جماعية</button>'+
+ '<button onclick="showGames()">🎮 الألعاب</button>'+
+ '<button onclick="reportRoom()">🚩 إبلاغ عن الغرفة</button>'+
+ '<button id="editRoomBtn" onclick="editRoom()" hidden>⚙️ إدارة الغرفة</button>';
+$('roomView').insertBefore(tools,$('reqBox'));
+window.showRoomInfo=()=>{const d=lastSync;if(!d)return;
+ const mods=d.users.filter(u=>['owner','manager','mod','admin'].includes(u.role));
+ panel('<h3>'+esc(d.roomName)+'</h3><p class="mut">'+esc(d.desc||'')+'<br>التصنيف: '+esc(d.category)+' • المقاعد: '+d.seatsCount+' • الموجودون: '+d.count+(d.locked?' • مقفلة 🔐':'')+'</p>'+
+ '<b>المشرفون</b>'+(mods.length?mods.map(u=>'<div class="ordRow"><span>'+vipBadge(u.vip)+esc(u.name)+'</span><span>'+({owner:'مالك الغرفة',manager:'مدير',mod:'مشرف',admin:'إدارة التطبيق'}[u.role]||u.role)+'</span></div>').join(''):'<p class="mut">لا مشرفين</p>')+
+ '<b>لوحة نتائج الألعاب</b>'+(Object.keys(d.gameScores||{}).length?Object.entries(d.gameScores).sort((a,b)=>b[1]-a[1]).map(([n,sc])=>'<div class="ordRow"><span>'+esc(n)+'</span><span>'+sc+' نقطة</span></div>').join(''):'<p class="mut">لا نتائج بعد</p>'));};
+window.showSupporters=async()=>{try{const j=await api('/api/supporters?roomId='+encodeURIComponent(curRoom||''));
+ panel('<h3>💎 داعمو الغرفة</h3><p class="mut">إجمالي الدعم الافتراضي: '+j.total+' كوينز (بلا قيمة نقدية)</p>'+
+ (j.supporters.length?j.supporters.map(x=>'<div class="ordRow"><span>#'+x.rank+' '+esc(x.badge)+' '+esc(x.name)+'</span><span>'+x.total+' كوينز</span></div>').join(''):'<p class="mut">لا داعمين بعد</p>'));
+ }catch(e){toast(e.message);}};
+window.supportRoomOwner=()=>{if(!me)return toast('سجل دخولك أول');
+ const amt=Math.floor(+prompt('قيمة دعم صاحب الغرفة بالكوينز؟'));if(!(amt>=1))return;
+ if(!confirm('تأكيد دعم صاحب الغرفة بـ '+amt+' كوينز؟'))return;
+ api('/api/support/room',{roomId:curRoom,amount:amt}).then(j=>{me.coins=j.coins;toast('تم الدعم 💎 رصيدك '+j.coins);refreshTop();}).catch(e=>toast(e.message));};
+window.groupGift=async()=>{if(!me)return toast('سجل دخولك أول');
+ try{await loadGiftData();}catch(e){return toast(e.message);}
+ panel('<h3>🎁 هدية جماعية لكل الروم</h3><p class="mut">تُخصم قيمة الهدية عن كل عضو موجود.</p><div class="giftGrid">'+
+ giftCatalog.map(g=>'<button class="giftItem" onclick="sendGroupGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+esc(g.title)+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز/عضو':'مجانية')+'</div></button>').join('')+'</div>');};
+window.sendGroupGift=async(id,cost,label)=>{if(cost>0&&!confirm('تأكيد إرسال '+label+' لكل أعضاء الروم؟'))return;
+ try{const j=await api('/api/gifts/group',{giftId:id,roomId:curRoom});me.coins=j.coins;toast('وصلت الهدية الجماعية لـ '+j.sent+' عضو 🎁');closePanel();refreshTop();}catch(e){toast(e.message);}};
+window.showGames=()=>{panel('<h3>🎮 ألعاب الغرفة</h3>'+
+ '<button class="btn" onclick="socket.emit(\'quizStart\',\'ثقافة\');closePanel()">🧠 أسئلة ثقافية</button>'+
+ '<button class="btn" onclick="socket.emit(\'quizStart\',\'عام\');closePanel()">🌍 معلومات عامة</button>'+
+ '<button class="btn" onclick="socket.emit(\'quizStart\',\'ألعاب\');closePanel()">🔢 تحديات معرفية</button>'+
+ '<button class="btn" onclick="socket.emit(\'wordStart\');closePanel()">🔤 تخمين الكلمات</button>'+
+ '<p class="mut">اكتب تخمين الكلمة في الشات أو من زر التخمين.</p>'+
+ '<div class="row"><input id="wordGuessInput" class="field grow" placeholder="تخمينك..."><button class="small" onclick="socket.emit(\'wordGuess\',document.getElementById(\'wordGuessInput\').value)">خمّن</button></div>');};
+$('quizBtn').onclick=()=>{if(!me)return toast('سجل دخولك عشان تلعب وتجمع نقاط');showGames();};
+window.reportRoom=async()=>{const reason=prompt('سبب الإبلاغ عن الغرفة؟');if(reason===null)return;
+ try{await api('/api/report',{id:0,reason:'غرفة '+(lastSync?lastSync.roomName:curRoom)+': '+reason});toast('وصل البلاغ للإدارة');}catch(e){toast(e.message);}};
+window.editRoom=()=>{const d=lastSync;if(!d)return;
+ panel('<h3>⚙️ إدارة الغرفة</h3><input id="erName" class="field" value="'+esc(d.roomName)+'">'+
+ '<input id="erDesc" class="field" value="'+esc(d.desc||'')+'" placeholder="وصف الغرفة">'+
+ '<label class="mut">عدد المقاعد</label><select id="erSeats" class="field">'+[8,9,12].map(n=>'<option '+(d.seatsCount===n?'selected':'')+'>'+n+'</option>').join('')+'</select>'+
+ '<label class="mut">صلاحية التحدث</label><select id="erSpeak" class="field"><option value="open" '+(d.speakMode==='open'?'selected':'')+'>مفتوح</option><option value="request" '+(d.speakMode==='request'?'selected':'')+'>بطلب وموافقة</option></select>'+
+ '<input id="erPass" class="field" placeholder="كلمة سر جديدة (فارغ = عامة)">'+
+ '<button class="btn" onclick="saveRoomEdit()">حفظ التعديلات</button>'+
+ '<button class="btn2" onclick="socket.emit(\'lockRoom\','+(!d.locked)+');closePanel()">'+(d.locked?'🔓 فتح الغرفة':'🔐 قفل الغرفة')+'</button>'+
+ '<p class="mut">قفل المقاعد وتعيين المشرفين: اضغط اسم العضو أو المقعد داخل الغرفة.</p>');};
+window.saveRoomEdit=()=>{socket.emit('editRoom',{name:$('erName').value,desc:$('erDesc').value,seatsCount:+$('erSeats').value,
+ speakMode:$('erSpeak').value,password:$('erPass').value});closePanel();toast('انحفظت تعديلات الغرفة ✓');};
+/* backgrounds with preview + animated */
+$('roomBgBtn').onclick=async()=>{let bgs=[];try{bgs=(await api('/api/content')).backgrounds;}catch(e){}
+ panel('<h3>🖼️ خلفية الغرفة</h3><p class="mut">اضغط للمعاينة، ثم تأكيد. التغيير فوري بدون إعادة تشغيل.</p><div class="emojiRow">'+
+ bgs.map(b=>'<button class="bgPreset" style="background:'+b.css+'" title="'+esc(b.name)+' ('+esc(b.type)+')" onclick="previewBg(\''+b.id+'\',\''+esc(b.name)+'\')"></button>').join('')+
+ '</div><div id="bgPreview" class="mut"></div><button class="btn" onclick="document.getElementById(\'bgFile\').click()">📷 ارفع صورة خاصة</button>');};
+window.previewBg=(id,name)=>{applyRoomBg(id);$('bgPreview').innerHTML='معاينة: '+esc(name)+' <button class="small" onclick="setRoomBg(\''+id+'\')">تأكيد الحفظ</button>';};
+const _applyBg=applyRoomBg;
+applyRoomBg=function(bg){_applyBg(bg);const rv=$('roomView');
+ rv.classList.toggle('bgAnim',bg==='aurora'||bg==='ocean');
+ if(bg&&!bg.startsWith('data:image/')&&!BG_PRESETS[bg]){api('/api/content').then(c=>{const b=c.backgrounds.find(x=>x.id===bg);if(b)rv.style.background=b.css;}).catch(()=>{});}};
+/* tap user: profile, friend, roles, seat controls */
+window.tapUser=(socketId,userId,name)=>{const d=lastSync;const meRole=d&&me?((d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member')):'member';
+ const canManage=['owner','manager','mod','admin'].includes(meRole);
+ const target=d?d.users.find(u=>u.id===socketId):null;
+ let h='<h3>'+esc(name)+(target&&target.title?' <span class="ttl">'+esc(target.title)+'</span>':'')+'</h3>';
+ if(userId)h+='<button class="btn2" onclick="showProfile('+userId+')">👤 الملف الشخصي</button>';
+ if(userId&&(!me||userId!==me.id))h+='<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button>'+
+  '<button class="btn2" onclick="friendRequest('+userId+')">👥 طلب صداقة</button>'+
+  '<button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button>'+
+  '<button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button>'+
+  '<button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button>'+
+  '<button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button>'+
+  '<button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>';
+ else if(!userId)h+='<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>';
+ if(canManage&&socketId!==socket.id){
+  h+='<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button>'+
+  '<button class="btn2" onclick="socket.emit(\'removeSeat\',\''+socketId+'\');closePanel()">إنزال من المقعد</button>'+
+  '<button class="btn2" onclick="moveSeatPrompt(\''+socketId+'\')">نقل لمقعد آخر</button>'+
+  '<button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>';
+  if(meRole==='owner'||meRole==='admin')h+='<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'manager\'});closePanel()">تعيين مدير غرفة</button>'+
+   '<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'mod\'});closePanel()">تعيين مشرف</button>'+
+   '<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:null});closePanel()">إزالة الإشراف</button>';}
+ panel(h);};
+window.moveSeatPrompt=sid=>{const n=prompt('رقم المقعد الجديد؟');if(n===null)return;
+ socket.emit('moveSeat',{socketId:sid,to:+n-1});closePanel();};
+window.friendRequest=async id=>{try{await api('/api/friends/request',{id});toast('انرسل طلب الصداقة 👥');closePanel();}catch(e){toast(e.message);}};
+window.showProfile=async id=>{try{const j=await api('/api/profile/'+id);const u=j.user;
+ if(u.private)return panel('<h3>'+esc(u.name)+'</h3><p class="mut">هذا الملف خاص 🔒</p>');
+ panel('<div style="text-align:center"><div class="avatar" style="background:'+u.color+';margin:auto">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div>'+
+ '<h3>'+vipBadge(u.vip)+esc(u.name)+(u.title?' <span class="ttl">'+esc(u.title)+'</span>':'')+'</h3>'+
+ '<p class="mut">@'+esc(u.username)+' • ID '+u.id+'<br>انضم '+new Date(u.created).toLocaleDateString('ar')+'<br>'+
+ '<span class="lvl">مستوى '+u.level+'</span> '+u.xp+' خبرة • ⭐ '+u.points+' نقطة<br>'+
+ u.followers+' متابع • '+u.following+' يتابع • '+u.friends+' صديق<br>'+esc(u.bio||'')+'</p>'+
+ '<p>'+(u.badges||[]).map(b=>'🏅 '+esc(b)).join(' ')+'</p></div>'+
+ (j.rooms&&j.rooms.length?'<b>غرفه</b>'+j.rooms.map(r=>'<div class="ordRow"><span>'+esc(r.name)+'</span><button class="small" onclick="closePanel();joinRoom(\''+r.id+'\')">دخول</button></div>').join(''):'')+
+ (j.supporters&&j.supporters.length?'<b>أبرز داعميه</b>'+j.supporters.map(x=>'<div class="ordRow"><span>'+esc(x.badge)+' '+esc(x.name)+'</span><span>'+x.total+'</span></div>').join(''):''));
+ }catch(e){toast(e.message);}};
+/* seat tap: locked seat management */
+const _tapSeat=window.tapSeat;
+window.tapSeat=i=>{const d=lastSync;const s=d&&d.seats[i];
+ if(s&&s.empty&&s.locked){const meRole=d&&me?((d.users.find(u=>u.userId===me.id)||{}).role||'member'):'member';
+  if(['owner','manager','mod','admin'].includes(meRole)){if(confirm('المقعد '+(i+1)+' مقفل. فك القفل؟'))socket.emit('lockSeat',{seat:i,locked:false});return;}
+  return toast('هذا المقعد مقفل 🔒');}
+ if(s&&s.empty){const meRole=d&&me?((d.users.find(u=>u.userId===me.id)||{}).role||'member'):'member';
+  if(['owner','manager','mod','admin'].includes(meRole)&&confirm('الصعود للمقعد '+(i+1)+'؟ (إلغاء = قفل المقعد)'))return _tapSeat(i);
+  if(['owner','manager','mod','admin'].includes(meRole)){socket.emit('lockSeat',{seat:i,locked:true});return;}}
+ _tapSeat(i);};
+/* sync extras: count, edit button, hand */
+const _onSync=onSync;
+onSync=function(d){_onSync(d);if(d.roomId!==curRoom)return;
+ $('roomTitle').textContent=d.roomName+' ('+d.count+')';
+ const meRole=me?((d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member')):'member';
+ const eb=$('editRoomBtn');if(eb)eb.hidden=!(['owner','admin'].includes(meRole));
+ $('roomBgBtn').hidden=!(['owner','manager','mod','admin'].includes(meRole));
+ const isMgr=['owner','manager','mod','admin'].includes(meRole);
+ $('reqBox').innerHTML=isMgr&&d.requests.length?'<b>طلبات المايك ✋:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';};
+/* socket extra events + speaking detection */
+const _connect=connect;
+connect=function(){_connect();
+ socket.on('roomError',t=>toast(t));
+ socket.on('wordGame',g=>bubble('🔤 <b>تخمين كلمة:</b> '+esc(g.hint)+' ('+g.len+' حروف)'));
+ socket.on('rooms',()=>loadHome());
+ socket.on('entrance',m=>{if(m.title)toast('✨ '+m.name+' • '+m.title);});};
+let analyser=null,lastSpeak=false;
+setInterval(()=>{try{if(!stream||!socket||mySeat===null||muted||forceMuted){if(lastSpeak&&socket)socket.emit('speaking',false);lastSpeak=false;return;}
+ if(!analyser){const ctx=new (window.AudioContext||window.webkitAudioContext)();const src=ctx.createMediaStreamSource(stream);
+  analyser=ctx.createAnalyser();analyser.fftSize=512;src.connect(analyser);}
+ const buf=new Uint8Array(analyser.frequencyBinCount);analyser.getByteFrequencyData(buf);
+ const avg=buf.reduce((a,b)=>a+b,0)/buf.length;const speaking=avg>18;
+ if(speaking!==lastSpeak){lastSpeak=speaking;socket.emit('speaking',speaking);}}catch(e){}},350);
+/* DM history/delete/report */
+const _showDm=showDm;
+showDm=function(){_showDm();const box=$('dmBox');if(!box||!dmTarget||!dmTarget.id)return;
+ const tools=document.createElement('div');tools.className='row';tools.style.marginBottom='8px';
+ tools.innerHTML='<button class="small2" onclick="deleteDm()">🗑️ حذف المحادثة</button><button class="small2" onclick="reportUser('+dmTarget.id+')">🚩 إبلاغ</button>';
+ box.parentNode.insertBefore(tools,box);
+ api('/api/dms/'+dmTarget.id).then(j=>{box.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+esc(m.text||'')+(m.image?' 🖼️':'')+'</div>').join('');}).catch(()=>{});};
+window.deleteDm=async()=>{if(!confirm('حذف المحادثة من واجهتك؟'))return;
+ try{await api('/api/dms/delete',{id:dmTarget.id});$('dmBox').innerHTML='';toast('انحذفت المحادثة');}catch(e){toast(e.message);}};
+/* people with friend buttons */
+loadPeople=async function(){if(!me){$('peopleList').innerHTML='<p class="mut">سجل دخولك عشان تشوف الناس</p>';return;}
+ try{const us=await api('/api/users?q='+encodeURIComponent($('peopleSearch').value.trim()));
+ $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="lvl">مستوى '+u.level+'</span><div class="mut">@'+esc(u.username)+' • ID '+u.id+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div>'+
+ '<button class="small2" onclick="showProfile('+u.id+')">ملف</button><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button>'+
+ '<button class="small2" onclick="friendRequest('+u.id+')">صداقة</button>'+
+ '<button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد</p>';}catch(e){}};
+/* me extras: level, badges, friends, wallet, privacy, prefs, frame/title/avatar */
+const _renderMe=renderMe;
+renderMe=async function(){await _renderMe();refreshTop();if(!me)return;
+ let fr={friends:[],requestsIn:[]},wal=null,content=null;
+ try{fr=await api('/api/friends');}catch(e){}
+ try{wal=await api('/api/wallet');}catch(e){}
+ try{content=await api('/api/content');}catch(e){}
+ const frames=content?content.frames:[];
+ const div=document.createElement('div');
+ div.innerHTML='<div class="card"><b>⭐ مستواي وإنجازاتي</b><p><span class="lvl">مستوى '+(me.level||1)+'</span> '+(me.xp||0)+' نقطة خبرة</p>'+
+ '<p>'+((me.badges||[]).length?me.badges.map(b=>'🏅 '+esc(b)).join(' '):'لا شارات بعد — شارك بالرومات والألعاب')+'</p>'+
+ '<input id="pfTitle" class="field" value="'+esc(me.title||'')+'" placeholder="لقبك (يظهر بالرومات)">'+
+ '<label class="mut">إطار الصورة</label><select id="pfFrame" class="field">'+frames.map(f=>'<option value="'+f.id+'" '+(me.frame===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select>'+
+ '<button class="btn2" onclick="document.getElementById(\'avatarFile\').click()">📷 تغيير الصورة الشخصية</button>'+
+ '<input type="file" id="avatarFile" accept="image/*" hidden>'+
+ '<button class="btn" onclick="saveExtras()">حفظ اللقب والإطار</button>'+
+ '<label class="chk"><input type="checkbox" id="reduceMotion" '+(localStorage.reduceMotion==='1'?'checked':'')+' onchange="toggleMotion(this.checked)"><span>تقليل الحركة والمؤثرات</span></label></div>'+
+ '<div class="card"><b>👥 أصدقائي</b>'+
+ (fr.requestsIn.length?'<p class="mut">طلبات صداقة واردة:</p>'+fr.requestsIn.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(u.name)+'</span><button class="small" onclick="friendRespond('+u.id+',true)">قبول</button><button class="small2" onclick="friendRespond('+u.id+',false)">رفض</button></div>').join(''):'')+
+ (fr.friends.length?fr.friends.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+esc(u.name)+'</span><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small2" onclick="friendRemove('+u.id+')">إزالة</button></div>').join(''):'<p class="mut">لا أصدقاء بعد</p>')+'</div>'+
+ (wal?'<div class="card"><b>👛 محفظتي</b><p>الرصيد: 🪙 <b>'+wal.coins+'</b> كوينز</p><p class="mut">'+esc(wal.note)+'</p>'+
+  wal.tx.slice(0,20).map(t=>'<div class="ordRow"><span>'+esc(t.kind)+'<br><span class="mut">'+esc(t.label)+' • '+new Date(t.at).toLocaleString('ar')+'</span></span><span>'+(t.amount>0?'+':'')+t.amount+'</span></div>').join('')+'</div>':'')+
+ '<div class="card"><b>🔒 الخصوصية والإشعارات</b>'+
+ '<label class="chk"><input type="checkbox" id="privProfile" '+(me.privacy&&me.privacy.showProfile===false?'':'checked')+'><span>إظهار ملفي الشخصي للكل</span></label>'+
+ '<label class="chk"><input type="checkbox" id="privDm" '+(me.privacy&&me.privacy.allowDm===false?'':'checked')+'><span>السماح بالرسائل الخاصة من غير الأصدقاء</span></label>'+
+ [['friend','طلبات وقبول الصداقة ودخول صديق'],['invite','دعوات الغرف'],['gift','الهدايا والدعم'],['dm','الرسائل'],['announce','أخبار التطبيق'],['payment','عمليات الشراء'],['follow','المتابعة']].map(([k,label])=>
+  '<label class="chk"><input type="checkbox" class="notifPref" data-k="'+k+'" '+(me.notifPrefs&&me.notifPrefs[k]===false?'':'checked')+'><span>إشعارات: '+label+'</span></label>').join('')+
+ '<button class="btn" onclick="savePrivacy()">حفظ الخصوصية والإشعارات</button>'+
+ '<p class="mut">إشعارات Push عند قفل الجوال تحتاج خدمة إشعارات خارجية غير مفعّلة بعد؛ الإشعارات داخل التطبيق تعمل.</p></div>';
+ $('meBox').appendChild(div);
+ const af=$('avatarFile');if(af)af.onchange=()=>{const f=af.files[0];if(f)compressImg(f,400,async url=>{
+  try{const j=await api('/api/profile',{avatar:url});me=j.user;toast('تغيرت صورتك 📷');renderMe();}catch(e){toast(e.message);}});};};
+window.saveExtras=async()=>{try{const j=await api('/api/profile',{title:$('pfTitle').value,frame:$('pfFrame').value});me=j.user;toast('انحفظ ✓');renderMe();}catch(e){toast(e.message);}};
+window.toggleMotion=v=>{localStorage.reduceMotion=v?'1':'0';document.body.classList.toggle('reduceMotion',v);};
+window.friendRespond=async(id,accept)=>{try{await api('/api/friends/respond',{id,accept});toast(accept?'صار صديقك 👥':'انرفض الطلب');renderMe();}catch(e){toast(e.message);}};
+window.friendRemove=async id=>{try{await api('/api/friends/remove',{id});renderMe();}catch(e){toast(e.message);}};
+window.savePrivacy=async()=>{const prefs={};document.querySelectorAll('.notifPref').forEach(c=>prefs[c.dataset.k]=c.checked);
+ try{const j=await api('/api/profile',{privacy:{showProfile:$('privProfile').checked,allowDm:$('privDm').checked},notifPrefs:prefs});
+ me=j.user;toast('انحفظت الإعدادات ✓');}catch(e){toast(e.message);}};
+/* store: wallet + receipt */
+const _loadStore=loadStore;
+loadStore=async function(){await _loadStore();if(!me)return;
+ try{const wal=await api('/api/wallet');const div=document.createElement('div');div.className='card';
+ div.innerHTML='<b>👛 المحفظة</b><p>الرصيد 🪙 '+wal.coins+' كوينز</p>'+
+ wal.tx.slice(0,15).map(t=>'<div class="ordRow"><span>'+esc(t.kind)+'<br><span class="mut">'+esc(t.label)+'</span></span><span>'+(t.amount>0?'+':'')+t.amount+'</span></div>').join('');
+ $('storeBox').appendChild(div);}catch(e){}};
+window.showReceipt=async id=>{try{const j=await api('/api/store/receipt/'+id);const o=j.receipt;
+ panel('<h3>🧾 إيصال شراء</h3><p>'+esc(o.app)+'<br>'+esc(o.title)+'<br>'+(o.amount/100).toFixed(2)+' ر.س<br>الحالة: '+orderStatusAr(o.status)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'<br>'+esc(o.note)+'</span></p><button class="btn" onclick="closePanel()">تمام</button>');
+ }catch(e){toast(e.message);}};
+/* admin full */
+window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:'');
+ const j=await api('/api/admin/full'+(q?'?q='+encodeURIComponent(q):''));
+ $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الغرف '+j.stats.rooms+' (نشطة '+j.stats.activeRooms+') • بلاغات '+j.stats.reports+
+ ' • متصل '+j.stats.online+'<br>الطلبات '+j.stats.orders+' (ناجحة '+j.stats.paidOrders+') • الإيراد '+j.stats.revenueSAR+' ر.س'+
+ '<br>مدة استخدام الغرف '+j.stats.roomMinutes+' دقيقة • أخطاء مسجلة '+j.stats.errors+'</p>'+
+ '<div class="row"><input id="adminSearch" class="field grow" placeholder="بحث بالاسم أو ID" value="'+esc(q)+'"><button class="small" onclick="loadAdmin()">بحث</button></div>'+
+ '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
+ '<b>المستخدمون</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0;flex-wrap:wrap"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+' • مستوى '+u.level+(u.suspended?' • موقوف ⛔':'')+'</span>'+
+ (u.isAdmin?'<span class="vip vip10">👑 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+
+ (u.id!==me.id?'<button class="small2" onclick="adminEditUser('+u.id+')">تعديل</button><button class="small2" onclick="adminSuspend('+u.id+','+(!u.suspended)+')">'+(u.suspended?'فك الإيقاف':'إيقاف')+'</button><button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
+ '<b>الغرف</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')'+(r.suspended?' • موقوفة ⛔':'')+'</span>'+
+ '<button class="small2" onclick="adminStopRoom(\''+r.id+'\','+(!r.suspended)+')">'+(r.suspended?'تشغيل':'إيقاف')+'</button>'+
+ (r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('')+
+ '<b>الهدايا</b>'+j.gifts.map(g=>'<div class="ordRow"><span>'+g.icon+' '+esc(g.title)+' ('+esc(g.cat||'')+')</span><span>'+g.cost+' كوينز '+(g.custom?'<button class="small2" onclick="adminGiftDelete(\''+g.id+'\')">حذف</button>':'')+'</span></div>').join('')+
+ '<div class="row"><input id="agIcon" class="field" placeholder="🎁" style="max-width:70px"><input id="agTitle" class="field grow" placeholder="اسم هدية جديدة"><input id="agCost" class="field" type="number" placeholder="السعر" style="max-width:90px"></div>'+
+ '<select id="agCat" class="field"><option value="simple">بسيطة</option><option value="medium">متوسطة</option><option value="premium">مميزة</option><option value="seasonal">موسمية</option><option value="animated">متحركة</option><option value="group">جماعية</option></select>'+
+ '<button class="btn2" onclick="adminGiftSave()">إضافة هدية</button>'+
+ '<b>المحتوى والإعلانات</b><input id="annText" class="field" placeholder="إعلان جديد لكل المستخدمين"><button class="btn2" onclick="adminAnnounce()">نشر إعلان</button>'+
+ '<div class="row"><select id="ctKind" class="field"><option value="backgrounds">خلفيات</option><option value="frames">إطارات</option><option value="badges">شارات</option></select>'+
+ '<input id="ctName" class="field grow" placeholder="اسم العنصر"><input id="ctCss" class="field grow" placeholder="لون/تدرج CSS"></div>'+
+ '<button class="btn2" onclick="adminContentSave()">إضافة محتوى</button>'+
+ '<input id="ctCats" class="field" placeholder="تصنيفات الغرف مفصولة بفواصل"><button class="btn2" onclick="adminCatsSave()">حفظ التصنيفات</button>'+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+'<br>'+esc(o.title)+'</span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات</p>')+
+ '<button class="btn" onclick="adminBackup()">⬇️ تنزيل نسخة احتياطية</button>'+
+ '<b>سجل العمليات الإدارية</b>'+(j.adminLog.length?j.adminLog.slice(0,20).map(x=>'<div class="ordRow"><span>'+esc(x.adminName)+' • '+esc(x.action)+' '+esc(x.detail)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا عمليات</p>')+
+ '<b>تقارير الأخطاء</b>'+(j.errorLog.length?j.errorLog.slice(0,10).map(x=>'<div class="ordRow"><span>'+esc(x.msg)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا أخطاء</p>');
+ }catch(e){toast(e.message);}};
+window.adminSuspend=async(id,v)=>{try{await api('/api/admin/suspend-user',{id,suspended:v});toast(v?'أُوقف الحساب':'انفك الإيقاف');loadAdmin();}catch(e){toast(e.message);}};
+window.adminEditUser=async id=>{const name=prompt('الاسم الجديد (فارغ = بدون تغيير)');const coins=prompt('الرصيد بالكوينز (فارغ = بدون تغيير)');
+ const body={id};if(name)body.name=name;if(coins!==null&&coins!=='')body.coins=+coins;
+ try{await api('/api/admin/edit-user',body);toast('انحفظ ✓');loadAdmin();}catch(e){toast(e.message);}};
+window.adminStopRoom=async(id,v)=>{try{await api('/api/admin/stop-room',{id,suspended:v});toast(v?'أُوقفت الغرفة':'اشتغلت الغرفة');loadAdmin();}catch(e){toast(e.message);}};
+window.adminGiftSave=async()=>{try{await api('/api/admin/gift-save',{icon:$('agIcon').value,title:$('agTitle').value,cost:+$('agCost').value,cat:$('agCat').value,animated:$('agCat').value==='animated'});toast('انضافت الهدية 🎁');loadAdmin();}catch(e){toast(e.message);}};
+window.adminGiftDelete=async id=>{try{await api('/api/admin/gift-delete',{id});loadAdmin();}catch(e){toast(e.message);}};
+window.adminAnnounce=async()=>{try{await api('/api/admin/announce',{text:$('annText').value});toast('اننشر الإعلان 📢');loadAdmin();}catch(e){toast(e.message);}};
+window.adminContentSave=async()=>{try{await api('/api/admin/content-save',{kind:$('ctKind').value,name:$('ctName').value,css:$('ctCss').value});toast('انضاف المحتوى ✓');loadAdmin();}catch(e){toast(e.message);}};
+window.adminCatsSave=async()=>{try{await api('/api/admin/content-save',{kind:'categories',items:$('ctCats').value.split(',')});toast('انحفظت التصنيفات ✓');loadAdmin();}catch(e){toast(e.message);}};
+window.adminBackup=async()=>{try{const j=await api('/api/admin/backup');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
+ a.download='multaqa-backup.json';a.click();toast('نزلت النسخة الاحتياطية ⬇️');}catch(e){toast(e.message);}};
+/* load home after login */
+const _startApp=startApp;
+startApp=function(notifs){_startApp(notifs);refreshTop();loadHome();};
+refreshTop();
+})();
+
 </script>
 </body></html>
