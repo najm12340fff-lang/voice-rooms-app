@@ -96,7 +96,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
  <div class="logo">🎙️</div><h2 style="text-align:center">ملتقى الأحبة</h2>
  <div class="tabs"><button id="tabLogin" class="on">تسجيل دخول</button><button id="tabReg">حساب جديد</button></div>
  <input id="authName" class="field" placeholder="اسمك (يظهر للناس)" hidden>
- <input id="authUser" class="field" placeholder="اسم المستخدم بالإنجليزي" autocomplete="username">
+ <input id="authUser" class="field" placeholder="اسم المستخدم أو البريد أو رقم الجوال" autocomplete="username">
  <input id="authPass" class="field" type="password" placeholder="كلمة السر" autocomplete="current-password">
  <button id="authBtn" class="btn">دخول</button>
  <button id="guestBtn" class="btn2">دخول كضيف</button>
@@ -168,8 +168,12 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
-async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined});
- const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'صار خطأ');return j;}
+async function api(path,body){let r;const ctl=('AbortController' in window)?new AbortController():null;
+ const timer=ctl?setTimeout(()=>ctl.abort(),20000):null;
+ try{r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined});}
+ catch(e){if(timer)clearTimeout(timer);const er=new Error(e&&e.name==='AbortError'?'انتهت مهلة الاتصال، تحقق من الشبكة وحاول مرة ثانية':'تعذر الاتصال بالشبكة، تحقق من الإنترنت وحاول مرة ثانية');er.status=0;throw er;}
+ if(timer)clearTimeout(timer);
+ const j=await r.json().catch(()=>({}));if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;throw er;}return j;}
 let _panelGen=0,_clickPanelGen=0;
 function panel(html){$('panel').innerHTML=html;$('panel').hidden=false;_panelGen++;}
 function closePanel(){$('panel').hidden=true;}
@@ -182,7 +186,7 @@ $('tabReg').onclick=()=>{authMode='register';$('tabReg').classList.add('on');$('
 $('authBtn').onclick=async()=>{try{const j=await api('/api/'+authMode,{username:$('authUser').value,name:$('authName').value,password:$('authPass').value,email:($('authEmail')?$('authEmail').value:''),age:($('authAge')?+$('authAge').value:0),terms:($('authTerms')?$('authTerms').checked:false),avatar:window._authAvatar||''});
  token=j.token;localStorage.token=token;me=j.user;following=j.following||[];blocked=j.blocked||[];startApp();}catch(e){toast(e.message);}};
 $('guestBtn').onclick=()=>{me=null;token='';startApp();};
-async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){token='';localStorage.removeItem('token');}}}
+async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}else toast('تعذر الاتصال، جلستك محفوظة — حدّث الصفحة لما ترجع الشبكة');}}}
 function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;connect();renderMe();loadPeople();renderNotifs(notifs||[]);
  const rid=new URLSearchParams(location.search).get('room');if(rid)setTimeout(()=>joinRoom(rid),700);checkPaymentReturn();}
 function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true});
@@ -304,7 +308,7 @@ async function loadIce(){if(iceLoaded)return;iceLoaded=true;
  try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
 loadIce();
 async function startMic(){if(stream){applyMute();attachMicTrack();return;}
- try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0'}});
   applyMute();attachMicTrack();}catch(e){toast('اسمح بالمايك عشان تتكلم');}}
 function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
@@ -394,7 +398,7 @@ window.sendDm=()=>{const t=$('dmInput').value.trim();if(!t)return;$('dmInput').v
 function dmBubble(html,mine){const b=$('dmBox');if(!b)return;const d=document.createElement('div');d.className='dmMsg'+(mine?' me':'');d.innerHTML=html;b.appendChild(d);}
 function onDm(m){if(blocked.includes(m.fromUserId))return;
  if(!dmTarget||(dmTarget.id!==m.fromUserId&&dmTarget.socketId!==m.from)){dmTarget={id:m.fromUserId,socketId:m.from,name:m.name};showDm();toast('رسالة خاصة من '+m.name);}
- dmBubble(esc(m.text||'')+(m.image?'<img src="'+m.image+'">':''),false);}
+ dmBubble(esc(m.text||'')+(m.image?'<img src="'+m.image+'">':'')+(m.video?'<video controls playsinline style="width:100%;border-radius:12px" src="'+m.video+'"></video>':''),false);}
 /* social */
 window.followUser=async id=>{try{const j=await api('/api/follow',{id});following=j.following;toast('تم');loadPeople();closePanel();}catch(e){toast(e.message);}};
 window.blockUser=async id=>{try{const j=await api('/api/block',{id});blocked=j.blocked;toast('تم');closePanel();}catch(e){toast(e.message);}};
@@ -447,7 +451,7 @@ window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
  '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
  '<b>المستخدمون (VIP من 0 إلى 10)</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.isAdmin?'<span class="vip vip10">👑 VIP10 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
- '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
  '<b>الرومات</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')</span>'+(r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('');
  }catch(e){toast(e.message);}};
 window.adminSetVip=async(id,v)=>{try{await api('/api/admin/set-vip',{id,vip:+v});toast('تم تعيين VIP '+v+' 👑');loadAdmin();}catch(e){toast(e.message);}};
@@ -457,8 +461,8 @@ window.adminDelRoom=async id=>{if(confirm('تحذف هذا الروم؟')){await
 
 /* store / Moyasar payments */
 let storeData=null;
-function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة ✅</span>':st==='failed'?'<span class="stFailed">فاشلة ❌</span>':'<span class="stPending">قيد الانتظار ⏳</span>';}
-function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
+function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة ✅</span>':st==='failed'?'<span class="stFailed">فاشلة ❌</span>':st==='refunded'?'<span class="stFailed">مستردة ↩️</span>':st==='expired'?'<span class="stPending">منتهية ⌛</span>':'<span class="stPending">قيد الانتظار ⏳</span>';}
+function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
 async function loadStore(){
  if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  try{storeData=await api('/api/store');}catch(e){toast(e.message);return;}
@@ -722,7 +726,7 @@ window.showGames=()=>{panel('<h3>🎮 ألعاب الغرفة</h3>'+
  '<div class="row"><input id="wordGuessInput" class="field grow" placeholder="تخمينك..."><button class="small" onclick="socket.emit(\'wordGuess\',document.getElementById(\'wordGuessInput\').value)">خمّن</button></div>');};
 $('quizBtn').onclick=()=>{if(!me)return toast('سجل دخولك عشان تلعب وتجمع نقاط');showGames();};
 window.reportRoom=async()=>{const reason=prompt('سبب الإبلاغ عن الغرفة؟');if(reason===null)return;
- try{await api('/api/report',{id:0,reason:'غرفة '+(lastSync?lastSync.roomName:curRoom)+': '+reason});toast('وصل البلاغ للإدارة');}catch(e){toast(e.message);}};
+ try{await api('/api/report',{id:(lastSync&&lastSync.ownerId)||0,roomId:curRoom,category:'غرفة',reason:'غرفة '+(lastSync?lastSync.roomName:curRoom)+': '+reason});toast('وصل البلاغ للإدارة');}catch(e){toast(e.message);}};
 window.editRoom=()=>{const d=lastSync;if(!d)return;
  panel('<h3>⚙️ إدارة الغرفة</h3><input id="erName" class="field" value="'+esc(d.roomName)+'">'+
  '<input id="erDesc" class="field" value="'+esc(d.desc||'')+'" placeholder="وصف الغرفة">'+
@@ -900,7 +904,7 @@ window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:
  '<input id="ctName" class="field grow" placeholder="اسم العنصر"><input id="ctCss" class="field grow" placeholder="لون/تدرج CSS"></div>'+
  '<button class="btn2" onclick="adminContentSave()">إضافة محتوى</button>'+
  '<input id="ctCats" class="field" placeholder="تصنيفات الغرف مفصولة بفواصل"><button class="btn2" onclick="adminCatsSave()">حفظ التصنيفات</button>'+
- '<b>الطلبات والمدفوعات 💳</b>'+(j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+'<br>'+esc(o.title)+'</span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات</p>')+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+(o.status==='paid'&&me.isOwner?' <button class="small2" onclick="refundOrder47(\''+o.id+'\')">استرداد ↩️</button>':'')+'</span></div>').join(''):'<p class="mut">لا مدفوعات</p>')+
  '<button class="btn" onclick="adminBackup()">⬇️ تنزيل نسخة احتياطية</button>'+
  '<b>سجل العمليات الإدارية</b>'+(j.adminLog.length?j.adminLog.slice(0,20).map(x=>'<div class="ordRow"><span>'+esc(x.adminName)+' • '+esc(x.action)+' '+esc(x.detail)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا عمليات</p>')+
  '<b>تقارير الأخطاء</b>'+(j.errorLog.length?j.errorLog.slice(0,10).map(x=>'<div class="ordRow"><span>'+esc(x.msg)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا أخطاء</p>');
@@ -1000,7 +1004,7 @@ $('plusBtn').onclick=async function(){await _plus();
  const btn=p.querySelector('button.btn');p.insertBefore(d,btn);};
 window.createRoom=function(){socket.emit('createRoom',{name:$('nrName').value,desc:$('nrDesc').value,
  category:$('nrCat').value,seatsCount:+$('nrSeats').value,speakMode:$('nrSpeak').value,
- entryMode:$('nrEntry')?$('nrEntry').value:'public',bg:$('nrBg').value,cover:window._nrCover,
+ entryMode:$('nrEntry')?$('nrEntry').value:'public',bg:$('nrBg').value,cover:window._nrCover,language:(document.getElementById('nrLang46')||{}).value||'ar',interests:(document.getElementById('nrInterests46')||{}).value||'',
  password:$('nrPass').value},r=>{if(!r.ok)return toast(r.error);window._nrCover='';closePanel();joinRoom(r.room.id);});};
 /* edit room: category, cover, entry permission, owner stats */
 window.editRoom=function(){const d=lastSync;if(!d)return;
@@ -1407,7 +1411,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.2.6';
+const APP_VERSION='4.4.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1553,7 +1557,7 @@ window.loadConversations=async function(){
 window.muteChatV4=async key=>{try{const j=await api('/api/dms/mute',{key});if(me)me.mutedChats=j.mutedChats||[];toast(j.muted?'كتمت المحادثة 🔕':'فكيت الكتم 🔔');loadConversations();}catch(e){toast(e.message);}};
 window.openDmRead=async(id,name)=>{openDm(id,name);
  try{await api('/api/dms/read',{id});const j=await api('/api/dms/'+id);
-  const b=document.getElementById('dmBox');if(b)b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+esc(m.text||'')+(m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+'</div></div>').join('');
+  const b=document.getElementById('dmBox');if(b)b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+esc(m.text||'')+(m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+(m.audio?'<audio controls src="'+m.audio+'"></audio>':'')+(m.editedAt?' <span class="mut">(معدّلة)</span>':'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+'</div></div>').join('');
  }catch(e){}};
 window.createGroupUI=async function(){
  if(!me)return toast('سجل دخولك');
@@ -1892,13 +1896,18 @@ window.staffRoleGo=async()=>{try{await api('/api/admin/staff-role',{id:+document
  role:document.getElementById('staffRole').value});toast('انحفظت الصلاحية 🛡️');}catch(e){toast(e.message);}};
 window.eventSave=async()=>{const period=document.getElementById('evPeriod').value;
  const days=period==='monthly'?30:period==='weekly'?7:1;
+ const rewardTxt=document.getElementById('evReward').value||'';
+ const num=parseInt(rewardTxt.replace(/[^0-9]/g,''),10);
  try{await api('/api/admin/event-save',{title:document.getElementById('evTitle').value,
-  desc:document.getElementById('evDesc').value,period,reward:document.getElementById('evReward').value,
+  desc:document.getElementById('evDesc').value,period,reward:rewardTxt,
+  rewardAmount:isNaN(num)?0:num,rewardCurrency:/ماس|diamond/i.test(rewardTxt)?'diamonds':'coins',
   startsAt:Date.now(),endsAt:Date.now()+days*86400000});toast('انشأت الفعالية 🎉');}catch(e){toast(e.message);}};
 window.eventDelete=async id=>{try{await api('/api/admin/event-delete',{id});toast('انحذفت');}catch(e){toast(e.message);}};
-window.shopSave=async()=>{try{await api('/api/admin/shop-save',{id:document.getElementById('shopId').value,
- name:document.getElementById('shopName').value,price:+document.getElementById('shopPrice').value,
- currency:document.getElementById('shopCur').value,kind:document.getElementById('shopKind').value,icon:'✨'});
+window.shopSave=async()=>{try{const b={id:document.getElementById('shopId').value,
+ name:document.getElementById('shopName').value,
+ currency:document.getElementById('shopCur').value,kind:document.getElementById('shopKind').value,icon:'✨'};
+ if(document.getElementById('shopPrice').value!=='')b.price=+document.getElementById('shopPrice').value;
+ await api('/api/admin/shop-save',b);
  toast('انحفظ المنتج 🛍️');}catch(e){toast(e.message);}};
 window.shopDelete=async()=>{try{await api('/api/admin/shop-delete',{id:document.getElementById('shopId').value});toast('انحذف');}catch(e){toast(e.message);}};
 /* room manage extras: transfer owner / banned / activity (in room tools) */
@@ -1961,7 +1970,7 @@ async function loadHomeExtraV5(){
   const home=$id('v-home');if(home)home.appendChild(box);}
  try{const j=await api('/api/home-extra');
   box.innerHTML=
-   (j.events&&j.events.length?j.events.map(e=>'<div class="card"><b>🎉 '+esc(e.title)+'</b><p class="mut">'+esc(e.desc||'')+'<br>الجائزة: '+esc(e.reward||'')+'</p>'+(e.claimed?'<p class="mut">استلمت الجائزة ✓</p>':'<button class="btn" onclick="claimEventV5(\''+e.id+'\')">استلم الجائزة 🎁</button>')+'</div>').join(''):'')+
+   (j.events&&j.events.length?j.events.map(e=>'<div class="card"><b>🎉 '+esc(e.title)+'</b><p class="mut">'+esc(e.desc||'')+'<br>الجائزة: '+esc(e.reward||'شارة مشارك')+(e.requirePoints?'<br>شرط الاستلام: '+e.requirePoints+' نقطة (عندك '+(e.points||0)+')':'')+'</p><div class="row"><button class="small grow" onclick="eventDetail46(\''+e.id+'\')">'+(e.joined?'تفاصيل الفعالية 🎉':'تفاصيل / انضمام 🎉')+'</button>'+(e.claimed?'<span class="mut">استلمت الجائزة ✓</span>':(e.joined&&(e.points||0)>=(e.requirePoints||0)?'<button class="small grow" onclick="claimEventV5(\''+e.id+'\')">استلم الجائزة 🎁</button>':'<button class="small2 grow" disabled style="opacity:.5">'+(e.joined?'اجمع نقاط للاستلام ⭐':'انضم أول للاستلام')+'</button>'))+'</div></div>').join(''):'')+
    (j.friendsOnline&&j.friendsOnline.length?'<h3 class="secTitle">🟢 أصدقاء متصلون</h3>'+j.friendsOnline.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">ID '+u.id+'</span></div><button class="small" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button></div>').join(''):'')+
    (j.featured&&j.featured.length?'<h3 class="secTitle">🌟 رومات مميزة الآن</h3><div class="hscroll">'+j.featured.map(roomCard).join('')+'</div>':'')+
    (j.privateRooms&&j.privateRooms.length?'<h3 class="secTitle">🔒 رومات خاصة</h3><div class="hscroll">'+j.privateRooms.map(roomCard).join('')+'</div>':'')+
@@ -2133,7 +2142,7 @@ const _shopSaveV5=window.shopSave;
 if(_shopSaveV5)window.shopSave=async function(){
  const st=$id('shopStock');
  try{await api('/api/admin/shop-save',{id:$id('shopId').value,name:$id('shopName').value,
-  price:+$id('shopPrice').value,currency:$id('shopCur').value,kind:$id('shopKind').value,icon:'✨',
+  price:$id('shopPrice').value===''?undefined:+$id('shopPrice').value,currency:$id('shopCur').value,kind:$id('shopKind').value,icon:'✨',
   stock:st&&st.value!==''?+st.value:undefined});
   toast('انحفظ المنتج 🛍️');}catch(e){toast(e.message);}};
 /* i18n: translate dynamically rendered UI too */
@@ -2489,4 +2498,2037 @@ setInterval(()=>{
 },1000);
 })();
 </script>
+<script>
+/* ===== Stage 1 v4.3.0: entrances, frames, sectioned shop, owner powers, host badge, DM gift, VIP benefits, external auth (not enabled) ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+const st=document.createElement('style');st.textContent=
+'.hostBadge{display:inline-block;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:900;color:#fff;background:linear-gradient(90deg,#db2777,#f472b6);vertical-align:middle;white-space:nowrap}'+
+'.entranceBanner2{color:#fff;border:2px solid rgba(255,255,255,.65);font-weight:900;font-size:20px;padding:15px 44px;border-radius:40px;box-shadow:0 8px 40px rgba(0,0,0,.45);white-space:nowrap;max-width:94vw;overflow:hidden;text-overflow:ellipsis}'+
+'@keyframes entSlide{0%{opacity:0;transform:translateX(70vw)}18%{opacity:1;transform:translateX(0)}82%{opacity:1}100%{opacity:0;transform:translateX(-40vw)}}'+
+'@keyframes entZoom{0%{opacity:0;transform:scale(.5)}18%{opacity:1;transform:scale(1.1)}28%{transform:scale(1)}82%{opacity:1}100%{opacity:0;transform:translateY(-26px)}}'+
+'@keyframes entBounce{0%{opacity:0;transform:translateY(-60px)}25%{opacity:1;transform:translateY(8px)}40%{transform:translateY(-6px)}55%{transform:translateY(0)}82%{opacity:1}100%{opacity:0}}'+
+'@keyframes entGlow{0%{opacity:0;filter:brightness(.6)}20%{opacity:1;filter:brightness(1.35)}45%{filter:brightness(1)}70%{filter:brightness(1.25)}100%{opacity:0;filter:brightness(1)}}'+
+'@keyframes entDrop{0%{opacity:0;transform:translateY(-90px) rotate(-3deg)}25%{opacity:1;transform:translateY(0) rotate(1deg)}40%{transform:rotate(0)}82%{opacity:1}100%{opacity:0;transform:translateY(20px)}}'+
+'.ent-anim-slide{animation:entSlide 3.8s ease forwards}.ent-anim-zoom{animation:entZoom 3.8s ease forwards}'+
+'.ent-anim-bounce{animation:entBounce 3.8s ease forwards}.ent-anim-glow{animation:entGlow 3.8s ease forwards}.ent-anim-drop{animation:entDrop 3.8s ease forwards}'+
+'.shopCard{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 8px;text-align:center}'+
+'.shopCard .si{font-size:34px}.shopCard .own{color:#059669;font-weight:800;font-size:12px}.shopCard .lock{color:#e11d48;font-weight:800;font-size:12px}'+
+'.shopChips{display:flex;gap:7px;overflow:auto;padding:4px 0 10px}.shopChips button{flex:0 0 auto;padding:8px 13px;border-radius:20px;background:var(--bg);color:var(--text);border:1px solid var(--line);font-weight:700}.shopChips button.on{background:var(--acc);color:#221a00}'+
+'.framePreview{width:84px;height:84px;border-radius:50%;margin:14px auto;background:linear-gradient(135deg,#7c3aed,#db2777);color:#fff;display:flex;align-items:center;justify-content:center;font-size:36px;font-weight:900}';
+document.head.appendChild(st);
+window.hostBadgeHtml=function(u){return u&&u.hostBadge?'<span class="hostBadge">🎙️ مضيف</span> ':'';};
+/* --- animated entrance display (selected entrance; legacy VIP banner kept; off = plain) --- */
+const _showEntrance=showEntrance;
+showEntrance=function(m){
+ if(m&&m.entrance){
+  const d=document.createElement('div');
+  d.className='entranceBanner2 ent-anim-'+(m.entrance.anim||'zoom');
+  if(m.entrance.css)d.style.background=m.entrance.css;
+  d.textContent=(m.hostBadge?'🎙️ ':'')+m.entrance.icon+' '+m.name+' دخل • '+m.entrance.name+(m.vip>=1?' • VIP'+m.vip:'');
+  $('entrance').innerHTML='';$('entrance').appendChild(d);
+  setTimeout(()=>d.remove(),3900);
+  if(m.effect&&typeof fly==='function'){fly(m.effect.icon);fly(m.effect.icon);fly(m.effect.icon);}
+  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);
+  $('roomView').scrollTop=$('roomView').scrollHeight;return;}
+ if(m&&m.entranceOff){bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;return;}
+ _showEntrance(m);};
+window.previewEntrance=function(it,name){
+ const d=document.createElement('div');
+ d.className='entranceBanner2 ent-anim-'+(it.anim||'zoom');
+ if(it.css)d.style.background=it.css;
+ d.textContent=it.icon+' '+(name||(me?me.name:'اسمك'))+' دخل • '+it.name;
+ $('entrance').innerHTML='';$('entrance').appendChild(d);
+ setTimeout(()=>d.remove(),3900);};
+/* room background gradients from shop */
+const _applyRoomBg=applyRoomBg;
+applyRoomBg=function(bg){
+ if(bg&&/^(linear|radial)-gradient\(/.test(bg)){$('roomView').style.background=bg;return;}
+ _applyRoomBg(bg);};
+/* --- sectioned shop (develops existing appearance shop) --- */
+window._shopCache=null;
+function accessLabel(it){
+ if(it.access==='vip')return '👑 VIP'+(it.minVip||1)+'+';
+ if(it.access==='host')return '🎙️ للمضيفين';
+ if(it.access==='event')return '🌙 مناسبات (منح مالك)';
+ if(it.access==='exclusive')return '🔐 حصري للمالك';
+ return it.price>0?'مدفوع':'مجاني';}
+function priceLabel(it){return it.price>0?(it.price+' '+(it.currency==='diamonds'?'💎 ماسة':'كوينز')):'مجاني';}
+function durLabel(it){return it.durationDays>0?('المدة: '+it.durationDays+' يوم'):'المدة: دائم';}
+function isEquipped(it,eq){
+ if(!eq)return false;
+ if(it.kind==='frame')return eq.frame===it.id.replace(/^frame-/,'')||eq.frame===it.id;
+ if(it.kind==='entrance')return eq.entranceId===it.id&&!eq.entranceOff;
+ if(it.kind==='title')return eq.title===it.value;
+ if(it.kind==='badge')return (eq.badges||[]).includes(it.value);
+ if(it.kind==='appearance')return eq.nameColor===it.value;
+ if(it.kind==='background')return eq.coverBg===it.css;
+ if(it.kind==='room-effect')return eq.roomEffect===it.id;
+ if(it.kind==='room-background')return eq.roomBgItem===it.id;
+ return false;}
+function itemCard(it,j){
+ const info=(j.ownedInfo||{})[it.id];
+ const owned=!!(info&&info.owned);
+ const eq=isEquipped(it,j.equipped);
+ const ownTxt=owned?('<div class="own">✓ مملوك'+(info.permanent?' (دائم)':' حتى '+new Date(info.expiresAt).toLocaleDateString('ar'))+(eq?' • مختار حاليًا':'')+'</div>')
+  :'<div class="mut">غير مملوك</div>';
+ let btn='';
+ if(owned){
+  if(it.kind==='sticker')btn='<div class="own">✓ مفتوحة بالشات والخاص</div>';
+  else if(eq)btn='<button class="small2" onclick="unequipKind(\''+it.kind+'\',\''+it.id+'\')">إيقاف/إزالة</button>';
+  else btn='<button class="small" onclick="equipItem(\''+it.id+'\')">اختيار/استخدام</button>';
+  if(owned&&info&&!info.permanent)btn+=' <button class="small2" onclick="buyItem(\''+it.id+'\')">تمديد</button>';
+ }else if(it.access==='event')btn='<div class="lock">يمنحها المالك بالمناسبات</div>';
+ else btn='<button class="small2" onclick="buyItem(\''+it.id+'\')">'+(it.price>0?'شراء':'الحصول مجانًا')+'</button>';
+ return '<div class="shopCard">'+(it.image?'<img src="'+it.image+'" style="width:100%;height:80px;object-fit:cover;border-radius:12px">':'<div class="si">'+esc(it.icon)+'</div>')+'<b>'+esc(it.name)+'</b>'+
+  '<div class="mut" style="font-size:12px">'+esc(it.desc||'')+'</div>'+
+  '<div>'+priceLabel(it)+' • '+accessLabel(it)+'</div><div class="mut">'+durLabel(it)+(it.stock!==null&&it.stock!==undefined?' • المخزون: '+it.stock:'')+'</div>'+ownTxt+
+  '<button class="small2" onclick="previewItem(\''+it.id+'\')">👁️ معاينة</button> '+btn+'</div>';}
+window.previewItem=function(id){
+ const j=window._shopCache;if(!j)return;
+ const it=j.items.find(x=>x.id===id);if(!it)return;
+ if(it.kind==='entrance'){previewEntrance(it);toast('معاينة: '+it.name+' 🚪');return;}
+ if(it.kind==='frame'){
+  panel('<h3>'+esc(it.icon)+' '+esc(it.name)+'</h3><div class="framePreview" style="box-shadow:'+esc(it.css)+'">'+((me&&me.avatar)?'<img src=\"'+esc(me.avatar)+'\" style=\"width:100%;height:100%;object-fit:cover;border-radius:50%\">':esc((me?me.name:'؟')[0]))+'</div>'+
+  '<p class="mut" style="text-align:center">'+esc(it.desc||'')+'<br>'+priceLabel(it)+' • '+durLabel(it)+'</p>'+
+  '<button class="btn2" onclick="closePanel()">إغلاق</button>');return;}
+ panel('<h3>'+esc(it.icon)+' '+esc(it.name)+'</h3>'+(it.image?'<img src="'+it.image+'" style="width:100%;border-radius:14px">':'')+
+  (it.css?'<div style="height:90px;border-radius:14px;background:'+esc(it.css)+'"></div>':'')+
+  (it.value?'<p style="font-size:26px;text-align:center">'+esc(it.value)+'</p>':'')+
+  '<p class="mut">'+esc(it.desc||'')+'<br>'+priceLabel(it)+' • '+accessLabel(it)+' • '+durLabel(it)+'</p>'+
+  '<button class="btn2" onclick="closePanel()">إغلاق</button>');};
+window.unequipKind=async function(kind,id){
+ try{const j=await api('/api/shop/unequip',{kind,itemId:id});me=j.user;
+  toast(kind==='entrance'?'انوقفت الدخولية 🚪':'انشال الاختيار ✓');
+  if(typeof loadShopV4==='function')loadShopV4();renderMe();
+ }catch(e){toast(e.message);}};
+const _buyItem=window.buyItem;
+window.buyItem=async function(id){
+ const j=window._shopCache;const it=j&&j.items.find(x=>x.id===id);
+ if(it&&!confirm((it.price>0?'شراء ':'الحصول على ')+it.icon+' '+it.name+'\nالسعر: '+priceLabel(it)+'\n'+durLabel(it)+'\n'+accessLabel(it)+'\nتأكيد؟'))return;
+ try{const pin=(typeof askPin==='function'&&askPin(1))?(window._walletPin||''):''; 
+  if(typeof askPin==='function'&&me&&me.pinSet&&it&&it.price>0&&!pin)return;
+  const r=await api('/api/shop/buy',{itemId:id,pin});
+  if(r.coins!==undefined)me.coins=r.coins;if(r.diamonds!==undefined)me.diamonds=r.diamonds;
+  toast(r.already?'عندك هذا المنتج الدائم أصلًا ✓':'تم الحصول على '+(it?it.name:'المنتج')+' 🛍️');
+  loadShopV4();const sb=$id('shopBoxStore');if(sb)loadShopV4('shopBoxStore');
+ }catch(e){toast(e.message);}};
+window.shopFilter=function(sec,btn){
+ document.querySelectorAll('[data-shopsec]').forEach(el=>{el.style.display=(sec==='all'||el.dataset.shopsec===sec)?'':'none';});
+ if(btn&&btn.parentNode)btn.parentNode.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b===btn));};
+window.loadShopV4=async function(boxId){
+ const box=$id(boxId||'shopBox');if(!box)return;
+ try{
+  const j=await api('/api/shop');window._shopCache=j;
+  let gifts=[],store=null;
+  try{const g=await api('/api/gifts');gifts=g.gifts||[];}catch(e){}
+  try{store=await api('/api/store');}catch(e){}
+  const secs=j.sections||[];
+  let h='<p class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة'+(j.vip?' • 👑 VIP'+j.vip:'')+(j.hostBadge?' • 🎙️ مضيف':'')+'</p>';
+  h+='<div class="shopChips"><button class="on" onclick="shopFilter(\'all\',this)">الكل</button>'+
+   secs.map(s=>'<button onclick="shopFilter(\''+s.id+'\',this)">'+s.name+'</button>').join('')+'</div>';
+  for(const s of secs){
+   h+='<div data-shopsec="'+s.id+'"><h4>'+s.name+'</h4>';
+   if(s.id==='gift'){
+    h+='<div class="shopGrid">'+gifts.map(g=>'<div class="shopCard"><div class="si">'+esc(g.icon)+'</div><b>'+esc(g.title)+'</b>'+
+     '<div class="mut" style="font-size:12px">هدية تُرسل لعضو وتوصله فورًا</div><div>'+(g.cost?g.cost+' كوينز':'مجانية')+' • '+(g.cost?'مدفوعة':'مجانية')+'</div>'+
+     '<div class="mut">المدة: فورية (لا تُملك)</div><div class="mut">الحالة: جاهزة للإرسال</div>'+
+     '<button class="small2" onclick="openGiftPanel()">🎁 إرسال هدية</button></div>').join('')+'</div>';
+   }else if(s.id==='vip'){
+    h+=(j.vipLevels||[]).map(l=>'<div class="card"><b>👑 VIP'+l.level+'</b><ul style="margin:6px 0;padding-inline-start:18px">'+
+     l.benefits.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul></div>').join('');
+    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>p.vip>0).map(p=>'<div class="shopCard"><div class="si">'+p.icon+'</div><b>'+esc(p.title)+'</b>'+
+     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
+     '<div class="mut">المدة: 30 يوم</div><div class="mut">حالتك: '+(j.vip>=p.vip?'عندك VIP'+j.vip:'ما عندك هذا المستوى')+'</div>'+
+     '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
+    h+='<p class="mut">تجديد VIP بالماسات: 7 أيام (10 💎) • 30 يوم (30 💎) • 90 يوم (75 💎) من بطاقة VIP بحسابك.</p>';
+   }else if(s.id==='currency'){
+    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>!p.vip).map(p=>'<div class="shopCard"><div class="si">'+p.icon+'</div><b>'+esc(p.title)+'</b>'+
+     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
+     '<div class="mut">المدة: رصيد دائم</div><div class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة</div>'+
+     '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
+   }else{
+    const kinds=s.id==='background'?['background','appearance']:[s.id];
+    const items=j.items.filter(i=>kinds.includes(i.kind));
+    h+=items.length?'<div class="shopGrid">'+items.map(it=>itemCard(it,j)).join('')+'</div>':'<p class="mut">لا منتجات بهذا القسم بعد</p>';
+   }
+   h+='</div>';
+  }
+  if(j.purchases&&j.purchases.length)h+='<h4>مشترياتي</h4>'+j.purchases.map(p=>'<div class="ordRow"><span>'+esc(p.itemName||p.itemId)+'</span><span>'+p.price+' '+(p.currency==='diamonds'?'💎':'كوينز')+'</span></div>').join('');
+  box.innerHTML=h;
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}};
+/* shop also inside Store tab */
+const _loadStoreV43=loadStore;
+loadStore=async function(){await _loadStoreV43();
+ const box=$id('storeBox');if(!box||!me||$id('storeShopCard'))return;
+ const d=document.createElement('div');d.className='card';d.id='storeShopCard';
+ d.innerHTML='<b style="font-size:18px">🛍️ متجر الإطارات والدخوليات والمظاهر</b><div id="shopBoxStore"><p class="mut">جاري التحميل...</p></div>';
+ box.appendChild(d);loadShopV4('shopBoxStore');};
+/* VIP benefits card in profile */
+const _renderMeV43=renderMe;
+renderMe=async function(){await _renderMeV43();
+ if(!me||$id('vipCardV43'))return;
+ const box=$id('meBox');if(!box)return;
+ try{const j=await api('/api/vip');
+  const d=document.createElement('div');d.className='card';d.id='vipCardV43';
+  d.innerHTML='<b>👑 مزايا VIP</b><p class="mut">مستواك VIP'+j.vip+(j.vipExpiresAt?' • ينتهي '+new Date(j.vipExpiresAt).toLocaleDateString('ar'):' • بدون انتهاء')+'</p>'+
+   (j.currentBenefits.length?'<ul style="margin:6px 0;padding-inline-start:18px">'+j.currentBenefits.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul>':'<p class="mut">ما عندك VIP بعد — شوف مزايا كل مستوى قبل الشراء:</p>')+
+   j.levels.map(l=>'<details><summary>مزايا VIP'+l.level+'</summary><ul style="margin:6px 0;padding-inline-start:18px">'+l.benefits.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul></details>').join('')+
+   (me.hostBadge?'<p><span class="hostBadge">🎙️ مضيف معتمد</span> دخوليات وإطارات المضيفين متاحة لك بالمتجر</p>':'')+
+   (me.isOwner?'<p class="mut">👑 أنت مالك التطبيق (المدير الأول) — لوحة صلاحيات المالك داخل لوحة الإدارة</p>':'');
+  box.appendChild(d);
+ }catch(e){}};
+/* profile: host badge + frame */
+const _showProfileV43=window.showProfile;
+window.showProfile=async function(id){await _showProfileV43(id);
+ try{const j=await api('/api/profile/'+id);const p=$id('panel');if(!p||p.hidden||!j.user)return;
+  const av=p.querySelector('.avatar');if(av&&j.user.frameCss)av.style.boxShadow=j.user.frameCss;
+  if(j.user.hostBadge&&!$id('profileHostBadge')){
+   const d=document.createElement('p');d.id='profileHostBadge';d.style.textAlign='center';
+   d.innerHTML='<span class="hostBadge">🎙️ مضيف معتمد</span>';p.appendChild(d);}
+ }catch(e){}};
+/* seats: frame + host badge decoration */
+setInterval(()=>{
+ if(typeof lastSync==='undefined'||!lastSync||!curRoom)return;
+ const btns=[];
+ const hs=$id('hostSeat');if(hs&&hs.querySelector('.seat'))btns.push(hs.querySelector('.seat'));
+ document.querySelectorAll('#seats .seat').forEach(b=>btns.push(b));
+ btns.forEach((b,i)=>{
+  const s=lastSync.seats&&lastSync.seats[i];if(!s||s.empty)return;
+  const av=b.querySelector('.av');if(av&&s.frameCss)av.style.boxShadow=s.frameCss;
+  const nm=b.querySelector('.nm');
+  if(nm&&s.hostBadge&&!nm.querySelector('.hostBadge')){
+   const sp=document.createElement('span');sp.className='hostBadge';sp.textContent='🎙️ مضيف';
+   nm.appendChild(document.createElement('br'));nm.appendChild(sp);}
+ });
+},900);
+/* my stickers button (base + owned packs) */
+setInterval(()=>{
+ const bar=document.querySelector('.rbar');if(!bar||$id('myStickersBtn'))return;
+ const b=document.createElement('button');b.className='ic';b.id='myStickersBtn';b.title='ملصقاتي';b.textContent='🧸';
+ b.onclick=async()=>{
+  let owned=[];
+  try{const j=await api('/api/shop');window._shopCache=j;
+   owned=j.items.filter(i=>i.kind==='sticker'&&(j.owned||[]).includes(i.id))
+    .flatMap(i=>(i.value||'').split(',').filter(Boolean));}catch(e){}
+  const base=['😂','❤️','🔥','👏','😍','🥳','👑','💎','🌹','🎉','😎','🤣'];
+  panel('<h3>🧸 ملصقاتي</h3><div class="emojiRow">'+base.concat(owned).map(e=>'<button onclick="sendSticker(\''+e+'\')">'+e+'</button>').join('')+'</div>'+
+   (owned.length?'':'<p class="mut">افتح ملصقات أكثر من المتجر 🛍️</p>'));};
+ bar.appendChild(b);
+},1500);
+/* --- DM gift --- */
+window.dmGiftPanel=async function(){
+ if(!dmTarget||!dmTarget.id)return toast('افتح محادثة عضو مسجل');
+ try{await loadGiftData();}catch(e){return toast(e.message);}
+ panel('<h3>🎁 هدية بالخاص إلى '+esc(dmTarget.name)+'</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز • الهدية توصل بالمحادثة الخاصة</p>'+
+  '<div class="giftGrid">'+giftCatalog.map(g=>'<button class="giftItem" onclick="sendDmGift(\''+g.id+'\','+g.cost+',\''+esc(g.icon+' '+g.title)+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div>');};
+window.sendDmGift=async function(giftId,cost,label){
+ if(cost>0&&!confirm('إرسال '+label+' بالخاص وخصم '+cost+' كوينز؟'))return;
+ try{const pin=(typeof askPin==='function'&&askPin(1))?(window._walletPin||''):'';
+  if(typeof askPin==='function'&&me&&me.pinSet&&cost>0&&!pin)return;
+  const j=await api('/api/dms/gift',{toId:dmTarget.id,giftId,pin,clientRequestId:Date.now().toString(36)+Math.random().toString(36).slice(2,10)});
+  me.coins=j.coins;toast('انرسلت الهدية بالخاص 🎁 رصيدك '+j.coins+' كوينز');
+  openDmRead(dmTarget.id,dmTarget.name);
+ }catch(e){toast(e.message);}};
+const _openDmReadV43=window.openDmRead;
+window.openDmRead=async function(id,name){
+ await _openDmReadV43(id,name);
+ const b=$id('dmBox');if(!b)return;
+ /* gift button */
+ const p=$id('panel');
+ if(p&&!$id('dmGiftBtn')){
+  const btn=document.createElement('button');btn.id='dmGiftBtn';btn.className='btn2';btn.textContent='🎁 إرسال هدية بالخاص';
+  btn.onclick=dmGiftPanel;b.parentNode.insertBefore(btn,b);}
+ /* re-render with gift messages */
+ try{const j=await api('/api/dms/'+id);
+  if(j.messages.some(m=>m.gift)){
+   b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+
+    (m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
+    (m.gift?'<div style="font-size:30px">'+esc(m.gift.icon)+'</div><b>هدية: '+esc(m.gift.title)+'</b>'+(m.gift.cost?' <span class="mut">('+m.gift.cost+' كوينز)</span>':' <span class="mut">(مجانية)</span>'):'')+
+    esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+
+    (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
+    '<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+
+    ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+dmArg(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||(m.gift?m.gift.title:'')).slice(0,60))+'\')">رد</button>'+
+    (m.mine&&m.id?' <button class="small2" onclick="dmDeleteOneV5(\''+m.id+'\')">حذف</button>':'')+
+    (!m.mine&&m.id?' <button class="small2" onclick="dmReport47(\''+m.id+'\','+id+')">🚩 بلاغ</button>':'')+'</div></div>').join('');
+   b.scrollTop=b.scrollHeight;}
+ }catch(e){}};
+/* --- external accounts: honest not-enabled --- */
+(function(){
+ const av=$id('authView');if(!av||$id('extAuthBox'))return;
+ const d=document.createElement('div');d.id='extAuthBox';
+ d.innerHTML='<p class="mut" style="text-align:center">الدخول بحسابات خارجية:</p><div id="extAuthBtns"><p class="mut" style="text-align:center">جاري التحقق...</p></div>';
+ av.appendChild(d);
+ fetch('/api/auth/providers').then(r=>r.json()).then(j=>{
+  $id('extAuthBtns').innerHTML=j.providers.map(p=>'<button class="btn2" disabled style="opacity:.5" title="'+esc(p.note)+'">'+esc(p.name)+' — غير مفعّل</button>').join('')+
+   '<p class="mut" style="text-align:center">غير مفعّلة بعد — تحتاج مفاتيح وإعداد من المالك</p>';
+ }).catch(()=>{$id('extAuthBtns').innerHTML='<p class="mut" style="text-align:center">غير مفعّلة بعد — تحتاج مفاتيح وإعداد من المالك</p>';});
+})();
+/* --- owner panel (first admin only) --- */
+let ownerTargetUser=null;
+window.ownerSearch=async function(){
+ try{const j=await api('/api/owner/search?q='+encodeURIComponent($id('ownQ').value.trim()));
+  $id('ownResults').innerHTML=j.users.length?j.users.map(u=>'<div class="ordRow"><span>'+vipBadge(u.vip)+hostBadgeHtml(u)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'<br><span class="mut">🪙 '+u.coins+' • 💎 '+u.diamonds+' • عناصر '+u.ownedCount+'</span></span>'+
+   '<button class="small" onclick="ownerPick('+u.id+',\''+dmArg(u.name)+'\')">اختيار</button></div>').join(''):'<p class="mut">لا نتائج</p>';
+ }catch(e){toast(e.message);}};
+window.ownerPick=function(id,name){ownerTargetUser={id,name:dmDec(name)};
+ const el=$id('ownTarget');if(el)el.textContent='المستهدف: '+ownerTargetUser.name+' • ID '+id;};
+function ownerForm(action){
+ if(!ownerTargetUser)return toast('ابحث واختر مستخدم أول');
+ const type=$id('ownType').value,reason=$id('ownReason').value.trim();
+ if(reason.length<2)return toast('اكتب سبب '+(action==='grant'?'المنح':'السحب'));
+ const body={userId:ownerTargetUser.id,type,reason,confirm:false,
+  itemId:$id('ownItem').value,vip:+$id('ownVip').value,
+  duration:$id('ownDur').value,days:+$id('ownDays').value,
+  coins:+$id('ownCoins').value||0,diamonds:+$id('ownDia').value||0};
+ const what=type==='item'?('عنصر '+$id('ownItem').selectedOptions[0].textContent)
+  :type==='vip'?('VIP'+body.vip+' ('+$id('ownDur').selectedOptions[0].textContent+')')
+  :type==='host'?'شارة مضيف 🎙️':(body.coins+' كوينز + '+body.diamonds+' ماسة');
+ if(!confirm('تأكيد '+(action==='grant'?'منح':'سحب')+' '+what+'\nلـ '+ownerTargetUser.name+' (ID '+ownerTargetUser.id+')\nالسبب: '+reason))return;
+ body.confirm=true;
+ api('/api/owner/'+action,body).then(j=>{
+  toast('تم '+(action==='grant'?'المنح':'السحب')+': '+j.detail+' ✓');ownerOverview();ownerSearch();
+ }).catch(e=>toast(e.message));}
+window.ownerGrant=function(){ownerForm('grant');};
+window.ownerRevoke=function(){ownerForm('revoke');};
+window.ownerItemSave=async function(){
+ const body={id:$id('ownItId').value.trim(),name:$id('ownItName').value.trim(),kind:$id('ownItKind').value,
+  icon:$id('ownItIcon').value.trim()||'✨',desc:$id('ownItDesc').value.trim(),
+  currency:$id('ownItCur').value,access:$id('ownItAccess').value,
+  css:$id('ownItCss').value.trim(),value:$id('ownItValue').value.trim(),anim:$id('ownItAnim').value,
+  hidden:$id('ownItHidden').checked};
+ if($id('ownItPrice').value!=='')body.price=+$id('ownItPrice').value||0;
+ if($id('ownItDur').value!=='')body.durationDays=+$id('ownItDur').value||0;
+ if($id('ownItMinVip').value!=='')body.minVip=+$id('ownItMinVip').value||0;
+ const stEl=$id('ownItStock');if(stEl&&stEl.value!=='')body.stock=+$id('ownItStock').value||0;
+ if(window._ownItImage!==undefined)body.image=window._ownItImage;
+ if(!confirm('حفظ المنتج/الدخولية '+body.id+(body.price!==undefined?' بسعر '+body.price:' (السعر بدون تغيير)')+'؟'))return;
+ try{await api('/api/owner/item-save',body);toast('انحفظ المنتج 🛍️');window._ownItImage=undefined;ownerOverview();
+ }catch(e){toast(e.message);}};
+window.ownerItemVis=async function(id,hidden){
+ if(!confirm((hidden?'إخفاء':'إظهار')+' المنتج '+id+' من المتجر؟'))return;
+ try{await api('/api/owner/item-visibility',{id,hidden});toast(hidden?'انخفى المنتج':'ظهر المنتج');ownerOverview();
+ }catch(e){toast(e.message);}};
+window.ownerOverview=async function(){
+ try{const j=await api('/api/owner/overview');window._ownerItems47=j.items;
+  const sel=$id('ownItem');
+  if(sel)sel.innerHTML=j.items.map(it=>'<option value="'+it.id+'">'+esc(it.icon+' '+it.name)+' ('+it.kind+')'+(it.hidden?' [مخفي]':'')+'</option>').join('');
+  const hb=$id('ownHosts');
+  if(hb)hb.innerHTML=j.hosts.length?j.hosts.map(u=>'<div class="ordRow"><span><span class="hostBadge">🎙️ مضيف</span> '+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span><span class="mut">'+(u.hostSince?new Date(u.hostSince).toLocaleDateString('ar'):'')+'</span></div>').join(''):'<p class="mut">لا مضيفين بعد</p>';
+  const ib=$id('ownItems');
+  if(ib)ib.innerHTML=j.items.map(it=>'<div class="ordRow"><span>'+(it.image?'<img src="'+it.image+'" style="width:34px;height:34px;object-fit:cover;border-radius:8px;vertical-align:middle"> ':esc(it.icon)+' ')+esc(it.name)+' <span class="mut">('+it.id+' • '+it.kind+' • '+priceLabel(it)+' • '+durLabel(it)+' • '+accessLabel(it)+(it.stock!==null&&it.stock!==undefined?' • مخزون '+it.stock:'')+(it.hidden?' • مخفي':'')+')</span></span><span>'+
+   '<button class="small2" onclick="ownerItemEdit47(\''+it.id+'\')">✏️ تعديل</button> '+
+   '<button class="small2" onclick="ownerItemVis(\''+it.id+'\','+(!it.hidden)+')">'+(it.hidden?'إظهار':'إخفاء')+'</button></span></div>').join('');
+  const lb=$id('ownLog');
+  if(lb)lb.innerHTML=j.grantLog.length?j.grantLog.map(g=>'<div class="ordRow"><span>'+(g.action==='grant'?'✅ منح':'⛔ سحب')+' '+esc(g.detail)+'<br><span class="mut">لـ '+esc(g.toName)+' @'+esc(g.toUsername)+' • السبب: '+esc(g.reason)+'</span></span>'+
+   '<span class="mut">'+esc(g.byName)+'<br>'+new Date(g.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا عمليات منح/سحب بعد</p>';
+ }catch(e){}};
+setInterval(()=>{
+ const box=$id('adminBox');if(!box||!me||!me.isAdmin||$id('ownerBoxV43'))return;
+ if(!$id('asName'))return; /* admin panel fully loaded */
+ const d=document.createElement('div');d.id='ownerBoxV43';
+ if(!me.isOwner){
+  d.innerHTML='<h3>👑 صلاحيات المالك</h3><p class="mut">منح/سحب العناصر وVIP والعملات وشارة المضيف وإدارة الدخوليات والمتجر صلاحية المالك (المدير الأول) فقط — المشرف العادي ما يقدر عليها.</p>';
+  box.appendChild(d);return;}
+ d.innerHTML='<h3>👑 صلاحيات المالك العليا</h3>'+
+  '<p class="mut">أنت المالك (المدير الأول). كل منح/سحب يحتاج سبب وتأكيد وينسجل بسجل ما يعدله مشرف عادي.</p>'+
+  '<h4>🔎 بحث مستخدم</h4><div class="row"><input id="ownQ" class="field grow" placeholder="الاسم أو @المستخدم أو ID"><button class="small" onclick="ownerSearch()">بحث</button></div><div id="ownResults"></div>'+
+  '<p id="ownTarget"><b>المستهدف:</b> ما اخترت أحد بعد</p>'+
+  '<label class="mut">نوع العملية</label><select id="ownType" class="field"><option value="item">عنصر متجر/دخولية/إطار/لقب/شارة</option><option value="vip">VIP</option><option value="currency">عملات (كوينز/ماسات)</option><option value="host">شارة مضيف 🎙️</option></select>'+
+  '<label class="mut">العنصر</label><select id="ownItem" class="field"></select>'+
+  '<div class="row"><input id="ownVip" class="field grow" type="number" min="1" max="10" value="5" placeholder="مستوى VIP">'+
+  '<select id="ownDur" class="field grow"><option value="day">يوم</option><option value="week">أسبوع</option><option value="month" selected>شهر</option><option value="custom">مخصص (أيام)</option><option value="permanent">دائم</option></select>'+
+  '<input id="ownDays" class="field grow" type="number" min="1" placeholder="أيام مخصصة"></div>'+
+  '<div class="row"><input id="ownCoins" class="field grow" type="number" min="0" placeholder="كوينز"><input id="ownDia" class="field grow" type="number" min="0" placeholder="ماسات"></div>'+
+  '<input id="ownReason" class="field" placeholder="سبب المنح/السحب (إلزامي)">'+
+  '<div class="row"><button class="btn grow" onclick="ownerGrant()">✅ منح</button><button class="btnR grow" onclick="ownerRevoke()">⛔ سحب</button></div>'+
+  '<h4>🎙️ إدارة المضيفين</h4><div id="ownHosts"><p class="mut">جاري التحميل...</p></div>'+
+  '<p class="mut">لمنح/سحب شارة مضيف: اختر المستخدم ثم نوع «شارة مضيف» مع السبب.</p>'+
+  '<h4>🚪 إدارة الدخوليات ومنتجات المتجر</h4>'+
+  '<input id="ownItId" class="field" placeholder="معرف المنتج بالإنجليزي (entry-... / frame-...)">'+
+  '<input id="ownItName" class="field" placeholder="الاسم">'+
+  '<div class="row"><select id="ownItKind" class="field grow"><option value="entrance">دخولية</option><option value="frame">إطار</option><option value="title">لقب</option><option value="badge">شارة</option><option value="sticker">ملصقات</option><option value="room-effect">مؤثر غرفة</option><option value="room-background">خلفية غرفة</option><option value="background">خلفية ملف</option><option value="appearance">مظهر/لون اسم</option></select>'+
+  '<input id="ownItIcon" class="field grow" placeholder="أيقونة ✨"></div>'+
+  '<input id="ownItDesc" class="field" placeholder="الوصف">'+
+  '<div class="row"><input id="ownItPrice" class="field grow" type="number" min="0" placeholder="السعر (0=مجاني)">'+
+  '<select id="ownItCur" class="field grow"><option value="coins">كوينز</option><option value="diamonds">ماسات</option></select>'+
+  '<input id="ownItDur" class="field grow" type="number" min="0" placeholder="المدة أيام (0=دائم)"></div>'+
+  '<div class="row"><select id="ownItAccess" class="field grow"><option value="paid">مدفوع</option><option value="free">مجاني</option><option value="vip">VIP</option><option value="host">مضيف</option><option value="event">مناسبات</option><option value="exclusive">حصري للمالك 🔐</option></select>'+
+  '<input id="ownItMinVip" class="field grow" type="number" min="0" max="10" placeholder="أدنى VIP">'+
+  '<select id="ownItAnim" class="field grow"><option value="zoom">حركة: تكبير</option><option value="slide">انزلاق</option><option value="bounce">قفز</option><option value="glow">توهج</option><option value="drop">سقوط</option></select></div>'+
+  '<div class="row"><input id="ownItStock" class="field grow" type="number" min="0" placeholder="المخزون (فارغ = بدون تغيير/غير محدود للجديد)">'+
+  '<button class="small2 grow" onclick="document.getElementById(\'ownItImgFile\').click()">📷 صورة المنتج</button>'+
+  '<input type="file" id="ownItImgFile" accept="image/*" hidden></div><div id="ownItImgPrev"></div>'+
+  '<input id="ownItCss" class="field" placeholder="CSS (تدرج للدخولية/الخلفية أو ظل للإطار)">'+
+  '<input id="ownItValue" class="field" placeholder="القيمة (لقب/شارة/ملصقات مفصولة بفواصل)">'+
+  '<label class="chk"><input type="checkbox" id="ownItHidden"><span>مخفي من المتجر</span></label>'+
+  '<button class="btn2" onclick="ownerItemSave()">حفظ منتج/دخولية (إضافة أو تعديل سعر)</button>'+
+  '<div id="ownItems"></div>'+
+  '<h4>📜 سجل المنح/السحب</h4><div id="ownLog"><p class="mut">جاري التحميل...</p></div>';
+ box.appendChild(d);ownerOverview();
+},1600);
+})();
+</script>
+<script>
+/* ===== Stage 2 v4.4.0: families, moments, domino + games center ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+const st=document.createElement('style');st.textContent=
+'.famCard{display:flex;gap:10px;align-items:center}.famLogo{width:54px;height:54px;border-radius:16px;background:linear-gradient(135deg,#7c3aed,#db2777);display:flex;align-items:center;justify-content:center;font-size:28px;flex:0 0 54px;overflow:hidden;color:#fff}'+
+'.famLogo img{width:100%;height:100%;object-fit:cover}.achRow{display:flex;gap:8px;flex-wrap:wrap}.ach{border:1px solid var(--line);border-radius:12px;padding:7px 10px;font-size:13px}.ach.off{opacity:.45}'+
+'.famChatBox{max-height:300px;overflow:auto;border:1px solid var(--line);border-radius:14px;padding:10px;margin:8px 0;background:var(--bg)}'+
+'.famMsg{margin:6px 0;font-size:14px}.famMsg b{color:var(--acc)}'+
+'.momImg{width:100%;border-radius:14px;margin:8px 0}.momBar{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.momBar button{flex:1}'+
+'.repostBox{border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:8px;background:var(--bg)}'+
+'#dominoView{display:none;position:fixed;inset:0;background:linear-gradient(180deg,#14532d,#052e16);color:#fff;z-index:25;overflow:auto;padding:16px 12px 90px}'+
+'#dominoView.on{display:block}.domBoard{display:flex;flex-wrap:wrap;gap:5px;justify-content:center;margin:14px 0;min-height:52px}'+
+'.domTile{display:inline-flex;border:2px solid #111;border-radius:8px;background:#fff;color:#111;font-weight:900;overflow:hidden}'+
+'.domTile i{font-style:normal;padding:7px 9px;font-size:17px}.domTile i+i{border-inline-start:2px solid #999}'+
+'.domHand{display:flex;flex-wrap:wrap;gap:7px;justify-content:center;margin:12px 0}'+
+'.domHand button{background:none;padding:0;border-radius:9px}.domHand button.playable{outline:3px solid #f5c518}'+
+'.domHand button:disabled{opacity:.55}.domBtn{background:#f5c518;color:#221a00;font-weight:900;font-size:16px;padding:13px 22px;border-radius:16px;margin:5px}'+
+'.domBtn2{background:rgba(255,255,255,.16);color:#fff;font-weight:800;font-size:15px;padding:12px 18px;border-radius:14px;margin:5px}'+
+'.domBtnR{background:#e11d48;color:#fff;font-weight:800;font-size:15px;padding:12px 18px;border-radius:14px;margin:5px}'+
+'.gameCard{display:flex;gap:12px;align-items:center}.gameCard .gi{font-size:40px}';
+document.head.appendChild(st);
+function mkView2(id,html){let v=$id('v-'+id);
+ if(!v){v=document.createElement('section');v.id='v-'+id;v.className='view';v.innerHTML=html;
+  document.getElementById('appView').insertBefore(v,document.querySelector('.nav'));}
+ return v;}
+mkView2('families','<h3>👨‍👩‍👧 العائلات</h3><div id="famBox"><p class="mut">جاري التحميل...</p></div>');
+mkView2('moments','<h3>🌟 اللحظات</h3><div id="momBox"><p class="mut">جاري التحميل...</p></div>');
+mkView2('games','<h3>🎮 مركز الألعاب</h3><div id="gamesBox"><p class="mut">جاري التحميل...</p></div>');
+const hb=document.querySelector('.homeBtns');
+if(hb){const row=document.createElement('div');row.className='homeBtns';
+ row.innerHTML='<button style="background:linear-gradient(135deg,#7c3aed,#db2777)" onclick="showView(\'families\')">👨‍👩‍👧 العائلات</button>'+
+ '<button style="background:linear-gradient(135deg,#ea580c,#ca8a04)" onclick="showView(\'moments\')">🌟 اللحظات</button>'+
+ '<button style="background:linear-gradient(135deg,#059669,#0284c7)" onclick="showView(\'games\')">🎮 الألعاب</button>';
+ hb.after(row);}
+const _showView2=window.showView;
+window.showView=function(name){
+ if(['families','moments','games'].includes(name)){
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+name));
+  document.querySelectorAll('.nav button[data-v]').forEach(b=>b.classList.remove('on'));
+  if(name==='families')loadFamilies();
+  if(name==='moments')loadMoments();
+  if(name==='games')loadGamesCenter();
+  return;
+ }
+ return _showView2(name);
+};
+const famLogoHtml=f=>'<div class="famLogo">'+(f.logo?'<img src="'+f.logo+'">':esc(f.emoji||'👨‍👩‍👧'))+'</div>';
+let famCurrent=null,famChatOpen=null;
+window.loadFamilies=async function(){
+ const box=$id('famBox');if(!box)return;
+ if(!me){box.innerHTML='<p class="mut">سجل دخولك عشان تشوف العائلات 👨‍👩‍👧</p>';return;}
+ try{const j=await api('/api/families');
+  let h='';
+  if(j.myInvites.length)h+='<h3>✉️ دعوات عائلات لك</h3>'+j.myInvites.map(f=>
+   '<div class="card famCard">'+famLogoHtml(f)+'<div class="grow"><b>'+esc(f.name)+'</b><div class="mut">'+f.membersCount+' عضو • القائد '+esc(f.leaderName)+'</div></div>'+
+   '<button class="small" onclick="famInviteRespond(\''+f.id+'\',true)">قبول</button>'+
+   '<button class="small2" onclick="famInviteRespond(\''+f.id+'\',false)">رفض</button></div>').join('');
+  if(j.mine){const f=j.mine;famCurrent=f;
+   h+='<h3>👨‍👩‍👧 عائلتي</h3><div class="card famCard">'+famLogoHtml(f)+
+   '<div class="grow"><b>'+esc(f.name)+'</b> <span class="mut">'+esc({leader:'👑 القائد',deputy:'⭐ النائب',mod:'🛡️ مشرف',member:'👤 عضو'}[f.myRole]||'')+'</span>'+
+   '<div class="mut">'+f.membersCount+' عضو • نقاط نشاط '+f.score+(f.roomName?' • 🎙️ '+esc(f.roomName)+' ('+f.roomCount+' موجود)':'')+'</div></div>'+
+   '<button class="small" onclick="openFamily(\''+f.id+'\')">فتح العائلة</button></div>';
+  }else{
+   h+='<div class="card"><b>➕ إنشاء عائلة جديدة</b>'+
+   '<input id="famName" class="field" placeholder="اسم العائلة">'+
+   '<div class="row"><input id="famEmoji" class="field grow" placeholder="شعار إيموجي 👨‍👩‍👧" maxlength="8">'+
+   '<button class="small2" onclick="document.getElementById(\'famLogoFile\').click()">📷 صورة شعار</button></div>'+
+   '<input type="file" id="famLogoFile" accept="image/*" hidden>'+
+   '<input id="famDesc" class="field" placeholder="وصف العائلة (اختياري)">'+
+   '<button class="btn" onclick="famCreate()">إنشاء العائلة 👨‍👩‍👧</button>'+
+   '<p class="mut">تصير القائد 👑 وتقدر تعيّن نائب ومشرفين وتدعو أعضاء.</p></div>';
+  }
+  h+='<h3>🏆 ترتيب العائلات (نشاط حقيقي: أعضاء/رسائل/هدايا)</h3>';
+  h+=j.ranking.length?j.ranking.map((f,i)=>
+   '<div class="card famCard">'+famLogoHtml(f)+'<div class="grow"><b>'+(i+1)+'. '+esc(f.name)+'</b>'+
+   '<div class="mut">'+esc(f.desc||'')+'</div><div class="mut">👥 '+f.membersCount+' • 💬 '+f.msgCount+' • 🎁 '+f.gifts+' • ⭐ '+f.score+' نقطة • القائد '+esc(f.leaderName)+'</div></div>'+
+   '<button class="small2" onclick="openFamily(\''+f.id+'\')">عرض</button></div>').join('')
+   :'<p class="mut">لا عائلات بعد، كن أول من ينشئ 👨‍👩‍👧</p>';
+  box.innerHTML=h;
+  const lf=$id('famLogoFile');
+  if(lf)lf.onchange=()=>{const file=lf.files[0];if(file)compressImg(file,400,url=>{window._famLogo=url;toast('انحفظ شعار العائلة 📷');});};
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+};
+window.famCreate=async function(){
+ try{const j=await api('/api/families/create',{name:$id('famName').value,emoji:$id('famEmoji').value,
+  desc:$id('famDesc').value,logo:window._famLogo||''});
+  window._famLogo='';toast('انشأت عائلتك 🎉');openFamily(j.family.id);
+ }catch(e){toast(e.message);}
+};
+window.famInviteRespond=async function(id,accept){
+ try{const j=await api('/api/families/invite-respond',{familyId:id,accept});
+  toast(accept?'انضممت للعائلة 🎉':'رفضت الدعوة');
+  if(accept)openFamily(id);else loadFamilies();
+ }catch(e){toast(e.message);}
+};
+window.openFamily=async function(id){
+ const box=$id('famBox');if(!box)return;
+ showViewKeep('families');
+ try{const j=await api('/api/families/'+id);const f=j.family;famCurrent=f;
+  const roleLabel={leader:'👑 القائد',deputy:'⭐ النائب',mod:'🛡️ مشرف',member:'👤 عضو'};
+  let h='<button class="small2" onclick="loadFamilies()">⬅️ كل العائلات</button>'+(f.cover?'<img src="'+f.cover+'" style="width:100%;height:140px;object-fit:cover;border-radius:16px;margin-top:10px">':'')+
+  '<div class="card" style="margin-top:10px"><div class="famCard">'+famLogoHtml(f)+
+  '<div class="grow"><b style="font-size:19px">'+esc(f.name)+'</b><div class="mut">'+esc(f.desc||'')+'</div>'+
+  '<div class="mut">👥 '+f.membersCount+' عضو • 💬 '+f.msgCount+' رسالة • 🎁 '+f.gifts+' هدية • ⭐ '+f.score+' نقطة نشاط</div></div></div>'+
+  '<h4>🏅 إنجازات العائلة</h4><div class="achRow">'+f.achievements.map(a=>
+   '<span class="ach'+(a.unlocked?'':' off')+'" title="'+esc(a.desc)+'">'+esc(a.title)+(a.unlocked?' ✅':'')+'</span>').join('')+'</div>';
+  if(f.roomId)h+='<button class="btn" onclick="joinRoom(\''+f.roomId+'\')">🎙️ دخول غرفة العائلة ('+f.roomCount+' موجود)</button>';
+  if(f.myRole){
+   h+='<h4>💬 دردشة العائلة</h4><div class="famChatBox" id="famChatBox"><p class="mut">جاري التحميل...</p></div>'+
+   '<div class="row"><input id="famChatInput" class="field grow" placeholder="اكتب لعائلتك...">'+
+   '<button class="small" onclick="famChatSend()">إرسال</button></div>';
+  }else if(f.invitedMe){
+   h+='<div class="row"><button class="btn grow" onclick="famInviteRespond(\''+f.id+'\',true)">قبول الدعوة 🎉</button>'+
+   '<button class="btn2 grow" onclick="famInviteRespond(\''+f.id+'\',false)">رفض</button></div>';
+  }else if(f.requestedMe)h+='<p class="mut">طلب انضمامك مرسل، انتظر رد مشرفي العائلة ⏳</p>';
+  else if(f.bannedMe)h+='<p class="mut">أنت محظور من هذه العائلة 🚫</p>';
+  else h+='<input id="famReqNote" class="field" placeholder="رسالة مع طلب الانضمام (اختياري)">'+
+   '<button class="btn" onclick="famRequest(\''+f.id+'\')">طلب انضمام للعائلة 👨‍👩‍👧</button>';
+  h+='<h4>👥 الأعضاء والرتب</h4>'+f.members.map(m=>
+   '<div class="card row"><div class="avatar" style="background:'+m.color+'">'+esc((m.name||'?')[0])+'</div>'+
+   '<div class="grow"><b>'+esc(m.name)+'</b>'+(m.verified?' ☑️':'')+' <span class="mut">@'+esc(m.username)+' • ID '+m.userId+'</span>'+
+   '<div class="mut">'+esc(roleLabel[m.role]||m.role)+'</div></div>'+
+   (m.userId!==me.id?'<button class="small2" onclick="openDm('+m.userId+',\''+dmArg(m.name)+'\')">خاص</button>':'')+
+   famMemberBtns(f,m)+'</div>').join('');
+  if(f.permissions.invite){
+   h+='<h4>✉️ دعوة عضو</h4><div class="row"><input id="famInviteId" class="field grow" type="number" placeholder="ID المستخدم">'+
+   '<button class="small" onclick="famInvite()">دعوة</button></div>'+
+   '<input id="famInviteSearch" class="search" placeholder="ابحث عن شخص للدعوة..."><div id="famInviteResults"></div>';
+   const si=null;
+  }
+  if(f.requests&&f.requests.length){
+   h+='<h4>📥 طلبات انضمام</h4>'+f.requests.map(x=>
+    '<div class="card row"><div class="grow"><b>'+esc(x.name)+'</b> <span class="mut">@'+esc(x.username)+'</span>'+
+    (x.note?'<div class="mut">'+esc(x.note)+'</div>':'')+'</div>'+
+    '<button class="small" onclick="famDecide('+x.userId+',true)">قبول</button>'+
+    '<button class="small2" onclick="famDecide('+x.userId+',false)">رفض</button></div>').join('');
+  }
+  if(f.invites&&f.invites.length)h+='<p class="mut">دعوات مرسلة تنتظر الرد: '+f.invites.map(x=>esc(x.name)).join('، ')+'</p>';
+  if(f.banned&&f.banned.length)h+='<h4>🚫 محظورون من العائلة</h4>'+f.banned.map(x=>
+   '<div class="ordRow"><span>'+esc(x.name)+'</span>'+(f.permissions.edit?'<button class="small2" onclick="famUnban('+x.userId+')">فك حظر</button>':'')+'</div>').join('');
+  if(f.permissions.edit){
+   h+='<h4>⚙️ إدارة العائلة (قائد/نائب)</h4>'+
+   '<input id="famEditName" class="field" value="'+esc(f.name)+'">'+
+   '<div class="row"><input id="famEditEmoji" class="field grow" value="'+esc(f.emoji)+'" maxlength="8">'+
+   '<button class="small2" onclick="document.getElementById(\'famEditLogoFile\').click()">📷 تغيير الشعار</button></div>'+
+   '<input type="file" id="famEditLogoFile" accept="image/*" hidden>'+
+   '<input id="famEditDesc" class="field" value="'+esc(f.desc||'')+'" placeholder="الوصف">'+
+   '<button class="btn2" onclick="famEdit()">حفظ تعديلات العائلة</button>'+
+   '<h4>🎙️ غرفة العائلة الصوتية</h4>';
+   if(f.roomId)h+='<p class="mut">مرتبطة بغرفة: '+esc(f.roomName||'')+' (أعضاء العائلة فقط يدخلونها)</p>'+
+    '<button class="btn2" onclick="famRoom(\'unlink\')">فك ربط الغرفة</button>';
+   else h+='<button class="btn" onclick="famRoom(\'create\')">إنشاء غرفة صوتية للعائلة 🎙️</button>'+
+    '<div class="row"><select id="famRoomSel" class="field grow"><option value="">اختر غرفة من غرفي للربط...</option></select>'+
+    '<button class="small" onclick="famRoom(\'link\')">ربط</button></div>';
+  }
+  if(f.myRole==='leader')
+   h+='<button class="btnR" onclick="if(confirm(\'حل العائلة نهائيًا؟ الأعضاء بيطلعون منها\'))famDissolve()">حل العائلة 🗑️</button>';
+  else if(f.myRole)
+   h+='<button class="btnR" onclick="if(confirm(\'مغادرة العائلة؟\'))famLeave()">مغادرة العائلة 🚪</button>';
+  h+='</div>';
+  box.innerHTML=h;
+  famChatOpen=f.myRole?f.id:null;window.famChatOpenId=famChatOpen;
+  if(f.myRole)loadFamChat(f.id);
+  const inp=$id('famChatInput');
+  if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter')famChatSend();});
+  const lf=$id('famEditLogoFile');
+  if(lf)lf.onchange=()=>{const file=lf.files[0];if(file)compressImg(file,400,url=>{window._famEditLogo=url;toast('انحفظ الشعار، اضغط حفظ 📷');});};
+  const search=$id('famInviteSearch');
+  if(search)search.addEventListener('input',async()=>{
+   const q=search.value.trim();const rb=$id('famInviteResults');if(!rb)return;
+   if(q.length<2){rb.innerHTML='';return;}
+   try{const us=await api('/api/users?q='+encodeURIComponent(q));
+    rb.innerHTML=us.slice(0,8).map(u=>'<div class="ordRow"><span><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></span>'+
+     '<button class="small2" onclick="famInviteIdGo('+u.id+')">دعوة ✉️</button></div>').join('')||'<p class="mut">لا نتائج</p>';
+   }catch(e){}
+  });
+  const sel=$id('famRoomSel');
+  if(sel)api('/api/myrooms').then(rs=>{sel.innerHTML='<option value="">اختر غرفة من غرفي للربط...</option>'+
+   rs.map(x=>'<option value="'+x.id+'">'+esc(x.name)+'</option>').join('');}).catch(()=>{});
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+};
+function showViewKeep(name){
+ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+name));
+}
+function famMemberBtns(f,m){
+ if(!f.myRole||m.userId===me.id||m.role==='leader')return '';
+ const rank={leader:4,deputy:3,mod:2,member:1};
+ let h='';
+ if(f.myRole==='leader'){
+  if(m.role!=='deputy')h+='<button class="small2" onclick="famRole('+m.userId+',\'deputy\')">⭐ نائب</button>';
+  h+='<button class="small2" onclick="if(confirm(\'نقل قيادة العائلة له؟ تصير أنت النائب\'))famRole('+m.userId+',\'leader\')">👑 قيادة</button>';
+ }
+ if(rank[f.myRole]>=3&&rank[m.role]<rank[f.myRole]){
+  if(m.role==='member')h+='<button class="small2" onclick="famRole('+m.userId+',\'mod\')">🛡️ ترقية مشرف</button>';
+  if(m.role==='mod')h+='<button class="small2" onclick="famRole('+m.userId+',\'member\')">⬇️ تخفيض لعضو</button>';
+  if(m.role==='deputy'&&f.myRole==='leader')h+='<button class="small2" onclick="famRole('+m.userId+',\'mod\')">⬇️ تخفيض لمشرف</button>';
+ }
+ if(rank[f.myRole]>=2&&rank[m.role]<rank[f.myRole])
+  h+='<button class="small2" onclick="famRemove('+m.userId+')">إزالة</button>';
+ return h;
+}
+async function famAct(path,body,msg){
+ try{const j=await api(path,body);if(msg)toast(msg);
+  if(j.family)openFamily(j.family.id);else loadFamilies();return j;
+ }catch(e){toast(e.message);}
+}
+window.famRequest=id=>famAct('/api/families/request',{familyId:id,note:($id('famReqNote')||{}).value||''},'انرسل طلب الانضمام 📥');
+window.famDecide=(uid,accept)=>famAct('/api/families/request-decide',{familyId:famCurrent.id,userId:uid,accept},accept?'انقبل العضو 🎉':'انرفض الطلب');
+window.famInvite=()=>famInviteIdGo(+$id('famInviteId').value);
+window.famInviteIdGo=uid=>famAct('/api/families/invite',{familyId:famCurrent.id,userId:uid},'انرسلت الدعوة ✉️');
+window.famRole=(uid,role)=>famAct('/api/families/role',{familyId:famCurrent.id,userId:uid,role},'تغيرت الرتبة ✓');
+window.famRemove=uid=>{if(!confirm('إزالة العضو من العائلة؟'))return;
+ const ban=confirm('حظره من العائلة أيضًا عشان ما يرجع؟');
+ famAct('/api/families/remove',{familyId:famCurrent.id,userId:uid,ban},'انزال العضو');};
+window.famUnban=uid=>famAct('/api/families/unban',{familyId:famCurrent.id,userId:uid},'انفك الحظر ✓');
+window.famLeave=()=>famAct('/api/families/leave',{familyId:famCurrent.id},'غادرت العائلة 🚪');
+window.famDissolve=()=>famAct('/api/families/dissolve',{familyId:famCurrent.id},'انحلت العائلة');
+window.famEdit=()=>famAct('/api/families/edit',{familyId:famCurrent.id,name:$id('famEditName').value,
+ emoji:$id('famEditEmoji').value,desc:$id('famEditDesc').value,
+ logo:window._famEditLogo!==undefined?window._famEditLogo:undefined,cover:window._famEditCover!==undefined?window._famEditCover:undefined},'انحفظت العائلة ✓');
+window.famRoom=mode=>famAct('/api/families/room',{familyId:famCurrent.id,mode,
+ roomId:($id('famRoomSel')||{}).value||''},mode==='create'?'انشأت غرفة العائلة 🎙️':mode==='link'?'انربطت الغرفة بالعائلة 🎙️':'انفك ربط الغرفة');
+async function loadFamChat(id){
+ try{const j=await api('/api/families/'+id+'/chat');
+  const b=$id('famChatBox');if(!b)return;
+  b.innerHTML=j.messages.length?j.messages.map(m=>famMsgHtml(m)).join(''):'<p class="mut">لا رسائل بعد، ابدأ السوالف 💬</p>';
+  b.scrollTop=b.scrollHeight;
+ }catch(e){}
+}
+function famMsgHtml(m){
+ return '<div class="famMsg" id="fmsg-'+m.id+'"><b>'+esc(m.name)+':</b> '+esc(m.text)+
+ ' <span class="mut" style="font-size:11px">'+new Date(m.at).toLocaleTimeString('ar')+'</span>'+
+ (me&&(m.userId===me.id||(famCurrent&&['leader','deputy','mod'].includes(famCurrent.myRole)))
+  ?' <button class="small2" onclick="famChatDelete(\''+m.id+'\')">🗑️</button>':'')+'</div>';
+}
+window.famChatSend=async function(){
+ const inp=$id('famChatInput');if(!inp||!famCurrent)return;
+ const text=inp.value.trim();if(!text)return;inp.value='';
+ try{await api('/api/families/chat',{familyId:famCurrent.id,text});}
+ catch(e){toast(e.message);inp.value=text;}
+};
+window.famMsgHtml2=famMsgHtml;
+window.famChatDelete=async function(mid){
+ try{await api('/api/families/chat-delete',{familyId:famCurrent.id,messageId:mid});}
+ catch(e){toast(e.message);}
+};
+})();
+</script>
+<script>
+/* ===== Stage 2 v4.4.0 (2): moments, games center, domino, admin ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+let momScope='all',momImage='',momAudio='',momAudioDur=0,momRec=null,momRecChunks=[],momRecStart=0,momRecTimer=null;
+window.loadMoments=async function(){
+ const box=$id('momBox');if(!box)return;
+ if(!me){box.innerHTML='<p class="mut">سجل دخولك عشان تشوف اللحظات 🌟</p>';return;}
+ box.innerHTML=
+ '<div class="card"><b>🌟 لحظة جديدة</b>'+
+ '<textarea id="momText" class="field" rows="2" placeholder="وش عندك اليوم؟"></textarea>'+
+ '<div id="momPreview"></div>'+
+ '<div class="row"><button class="small2 grow" onclick="document.getElementById(\'momImgFile\').click()">📷 صورة</button>'+
+ '<button class="small2 grow" id="momRecBtn" onclick="momRecord()">🎤 لحظة صوتية (60 ثانية)</button>'+
+ '<button class="small2" onclick="momClearMedia()">مسح المرفق</button></div>'+
+ '<input type="file" id="momImgFile" accept="image/*" hidden>'+
+ '<label class="mut">من يقدر يشوفها؟</label><select id="momPrivacy" class="field">'+
+ '<option value="public">🌍 الكل</option><option value="followers">👥 المتابعون</option>'+
+ '<option value="friends">🤝 الأصدقاء</option><option value="private">🔒 أنا فقط</option></select>'+
+ '<button class="btn" onclick="momPublish()">نشر اللحظة 🌟</button>'+
+ '<p class="mut">نص أو صورة مضغوطة أو صوت قصير. الفيديو غير متاح حاليًا.</p></div>'+
+ '<div class="tabs"><button data-mscope="all" class="'+(momScope==='all'?'on':'')+'" onclick="momScopeGo(\'all\')">الكل</button>'+
+ '<button data-mscope="following" class="'+(momScope==='following'?'on':'')+'" onclick="momScopeGo(\'following\')">أتابعهم</button>'+
+ '<button data-mscope="mine" class="'+(momScope==='mine'?'on':'')+'" onclick="momScopeGo(\'mine\')">منشوراتي</button></div>'+
+ '<div id="momFeed"><p class="mut">جاري التحميل...</p></div>';
+ const f=$id('momImgFile');
+ f.onchange=()=>{const file=f.files[0];if(!file)return;
+  compressImg(file,900,url=>{momImage=url;momAudio='';momAudioDur=0;momPreview();toast('انضغطت الصورة وجاهزة 📷');});};
+ momFeedLoad();
+};
+function momPreview(){
+ const p=$id('momPreview');if(!p)return;
+ p.innerHTML=(momImage?'<img class="momImg" src="'+momImage+'">':'')+
+  (momAudio?'<audio controls src="'+momAudio+'" style="width:100%"></audio><p class="mut">لحظة صوتية '+momAudioDur+' ثانية 🎤</p>':'');
+}
+window.momClearMedia=function(){momImage='';momAudio='';momAudioDur=0;momPreview();};
+window.momRecord=async function(){
+ const btn=$id('momRecBtn');
+ if(momRec&&momRec.state==='recording'){momRec.stop();return;}
+ try{
+  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
+  momRec=new MediaRecorder(stream);momRecChunks=[];momRecStart=Date.now();
+  momRec.ondataavailable=e=>{if(e.data.size)momRecChunks.push(e.data);};
+  momRec.onstop=()=>{
+   stream.getTracks().forEach(t=>t.stop());clearTimeout(momRecTimer);
+   momAudioDur=Math.max(1,Math.min(60,Math.round((Date.now()-momRecStart)/1000)));
+   const blob=new Blob(momRecChunks,{type:momRec.mimeType||'audio/webm'});
+   if(blob.size>650000){toast('الصوت كبير، سجل أقصر');momAudio='';momAudioDur=0;return;}
+   const rd=new FileReader();
+   rd.onload=()=>{momAudio=rd.result;momImage='';momPreview();toast('انحفظت اللحظة الصوتية 🎤');};
+   rd.readAsDataURL(blob);
+   if(btn)btn.textContent='🎤 لحظة صوتية (60 ثانية)';
+  };
+  momRec.start();
+  if(btn)btn.textContent='⏹️ إيقاف التسجيل...';
+  toast('يسجل الحين 🎤 اضغط إيقاف لما تخلص (حد 60 ثانية)');
+  momRecTimer=setTimeout(()=>{if(momRec&&momRec.state==='recording')momRec.stop();},60000);
+ }catch(e){toast('ما قدرنا نوصل للمايك 🎤');}
+};
+window.momPublish=async function(){
+ try{await api('/api/moments/create',{text:$id('momText').value,image:momImage,
+  audio:momAudio,audioDur:momAudioDur,privacy:$id('momPrivacy').value});
+  momImage='';momAudio='';momAudioDur=0;toast('اننشرت لحظتك 🌟');loadMoments();
+ }catch(e){toast(e.message);}
+};
+window.momScopeGo=function(s){momScope=s;loadMoments();};
+async function momFeedLoad(){
+ const feed=$id('momFeed');if(!feed)return;
+ try{const j=await api('/api/moments?scope='+momScope+'&limit=30');
+  feed.innerHTML=j.moments.length?j.moments.map(m=>momHtml(m)).join('')
+   :'<p class="mut">لا لحظات هنا بعد 🌟 انشر أول لحظة</p>';
+ }catch(e){feed.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+}
+function momHtml(m,inner){
+ const a=m.author||{};
+ let h='<div class="card" id="mom-'+m.id+'"><div class="row">'+
+ '<div class="avatar" style="background:'+(a.color||'#7c3aed')+'">'+esc((a.name||'?')[0])+'</div>'+
+ '<div class="grow"><b>'+esc(a.name||'')+'</b>'+(a.verified?' ☑️':'')+(a.vip?' 👑VIP'+a.vip:'')+
+ (a.family?' <span class="mut">'+esc(a.family.emoji)+' '+esc(a.family.name)+'</span>':'')+
+ '<div class="mut">@'+esc(a.username||'')+' • '+new Date(m.createdAt).toLocaleString('ar')+' • '+esc(m.privacyLabel||'')+
+ (m.hidden?' • 🙈 مخفي من الإدارة':'')+'</div></div>'+
+ (!inner&&me&&m.userId!==me.id?'<button class="small2" onclick="momFollow('+m.userId+')">'+(m.followingAuthor?'إلغاء المتابعة':'متابعة ➕')+'</button>':'')+
+ '</div>';
+ if(m.text)h+='<p style="white-space:pre-wrap">'+esc(m.text)+'</p>';
+ if(m.image)h+='<img class="momImg" src="'+m.image+'">';
+ if(m.audio)h+='<audio controls src="'+m.audio+'" style="width:100%"></audio><p class="mut">🎤 لحظة صوتية '+m.audioDur+' ثانية</p>';
+ if(m.original)h+='<div class="repostBox"><p class="mut">🔁 منشور أصلي:</p>'+momHtml(m.original,true)+'</div>';
+ else if(m.repostOf)h+='<p class="mut">🔁 إعادة نشر (الأصلي غير متاح لك)</p>';
+ if(!inner){
+  h+='<div class="momBar">'+
+  '<button class="small2" onclick="momLike(\''+m.id+'\')">'+(m.likedByMe?'❤️':'🤍')+' '+m.likes+'</button>'+
+  '<button class="small2" onclick="momCommentsToggle(\''+m.id+'\')">💬 '+m.comments.length+'</button>'+
+  '<button class="small2" onclick="momShareMenu(\''+m.id+'\')">🔗 مشاركة '+m.shares+'</button>'+
+  (me&&m.userId===me.id?'<button class="small2" onclick="if(confirm(\'حذف منشورك؟\'))momDelete(\''+m.id+'\')">🗑️ حذف</button>'
+   :'<button class="small2" onclick="momReport(\''+m.id+'\')">🚩 إبلاغ</button>')+
+  (me&&me.isAdmin?'<button class="small2" onclick="momModerate(\''+m.id+'\',\''+(m.hidden?'show':'hide')+'\')">'+(m.hidden?'👁️ إظهار':'🙈 إخفاء')+'</button>'+
+   '<button class="small2" onclick="if(confirm(\'حذف المنشور كإدارة؟\'))momModerate(\''+m.id+'\',\'delete\')">🛡️ حذف إدارة</button>':'')+
+  '</div><div id="momc-'+m.id+'" hidden>'+
+  m.comments.map(c=>'<div class="ordRow"><span><b>'+esc(c.name)+':</b> '+esc(c.text)+'</span>'+
+   (me&&(c.userId===me.id||m.userId===me.id||me.isAdmin)?'<button class="small2" onclick="momCommentDelete(\''+m.id+'\',\''+c.id+'\')">🗑️</button>':'')+'</div>').join('')+
+  '<div class="row"><input id="momci-'+m.id+'" class="field grow" placeholder="اكتب تعليق...">'+
+  '<button class="small" onclick="momComment(\''+m.id+'\')">تعليق</button></div></div>';
+ }
+ return h+'</div>';
+}
+window.momLike=async function(id){try{await api('/api/moments/like',{id});momFeedLoad();}catch(e){toast(e.message);}};
+window.momCommentsToggle=function(id){const b=$id('momc-'+id);if(b)b.hidden=!b.hidden;};
+window.momComment=async function(id){
+ const inp=$id('momci-'+id);const text=inp?inp.value.trim():'';
+ if(!text)return toast('اكتب تعليق');
+ try{await api('/api/moments/comment',{id,text});momFeedLoad();
+  setTimeout(()=>{const b=$id('momc-'+id);if(b)b.hidden=false;},300);
+ }catch(e){toast(e.message);}
+};
+window.momCommentDelete=async function(id,cid){
+ try{await api('/api/moments/comment-delete',{id,commentId:cid});momFeedLoad();}catch(e){toast(e.message);}};
+window.momFollow=async function(uid){
+ try{const j=await api('/api/follow',{id:uid});following=j.following||following;
+  toast(following.includes(uid)?'صرت تتابعه ➕':'ألغيت المتابعة');momFeedLoad();
+ }catch(e){toast(e.message);}};
+window.momDelete=async function(id){
+ try{await api('/api/moments/delete',{id});toast('انحذف المنشور');momFeedLoad();}catch(e){toast(e.message);}};
+window.momReport=async function(id){
+ const reason=prompt('سبب الإبلاغ عن المنشور:');if(reason===null)return;
+ try{await api('/api/moments/report',{id,reason});toast('وصل بلاغك للإدارة 🚩');}catch(e){toast(e.message);}};
+window.momModerate=async function(id,action){
+ try{await api('/api/admin/moments/moderate',{id,action});toast('تم إجراء الإدارة 🛡️');momFeedLoad();}
+ catch(e){toast(e.message);}};
+window.momShareMenu=async function(id){
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends||[];}catch(e){}
+ panel('<h3>🔗 مشاركة المنشور</h3>'+
+ '<button class="btn" onclick="momRepost(\''+id+'\')">🔁 إعادة نشر بلحظاتي</button>'+
+ '<button class="btn2" onclick="momCopyLink(\''+id+'\')">📋 نسخ رابط المنشور</button>'+
+ '<h4>إرسال لصديق بالخاص</h4>'+
+ (friends.length?friends.map(u=>'<div class="ordRow"><span><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+'</span></span>'+
+  '<button class="small2" onclick="momShareFriend(\''+id+'\','+u.id+')">إرسال ✉️</button></div>').join('')
+  :'<p class="mut">لا أصدقاء بعد</p>'));
+};
+window.momRepost=async function(id){
+ try{await api('/api/moments/share',{id,mode:'repost'});closePanel();toast('انشارك المنشور 🔁');momFeedLoad();}
+ catch(e){toast(e.message);}};
+window.momCopyLink=function(id){
+ const url=location.origin+'/?moment='+id;
+ if(navigator.share)navigator.share({title:'لحظة من ملتقى الأحبة',url}).catch(()=>{});
+ else if(navigator.clipboard)navigator.clipboard.writeText(url).then(()=>toast('اننسخ رابط المنشور 🔗'));
+ closePanel();
+};
+window.momShareFriend=async function(id,uid){
+ try{await api('/api/moments/share',{id,mode:'friend',toUserId:uid});
+  closePanel();toast('انرسل المنشور لصديقك ✉️');}catch(e){toast(e.message);}};
+})();
+</script>
+<script>
+/* ===== Stage 2 v4.4.0 (3): games center, domino UI, socket hooks, admin ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+window.loadGamesCenter=async function(){
+ const box=$id('gamesBox');if(!box)return;
+ if(!me){box.innerHTML='<p class="mut">سجل دخولك عشان تلعب 🎮</p>';return;}
+ try{const j=await api('/api/games/center');
+  const gname={ludo:'🎲 لودو',domino:'🁢 دومينو',quiz:'🎮 أسئلة',word:'🔤 كلمات'};
+  let h='<div class="card"><b>نقاط إنجازي:</b> ⭐ '+(j.points||0)+' نقطة • خبرة '+(j.xp||0)+
+   ' • انتصاراتي '+j.myWins+(Object.keys(j.myByGame).length?' ('+Object.entries(j.myByGame).map(([k,v])=>(gname[k]||k)+' '+v).join('، ')+')':'')+
+   '<p class="mut">الألعاب داخل الغرف مع الموجودين، ونقاطها إنجاز وخبرة فقط — لا جوائز نقدية ولا مراهنات.</p></div>';
+  h+=j.games.map(g=>'<div class="card gameCard"><div class="gi">'+g.icon+'</div>'+
+   '<div class="grow"><b>'+esc(g.name)+'</b><div class="mut">'+esc(g.desc)+'</div></div>'+
+   (curRoom?'<button class="small" onclick="gameOpen(\''+g.id+'\')">العب بالغرفة</button>'
+    :'<button class="small2" onclick="showView(\'home\')">ادخل غرفة أول</button>')+'</div>').join('');
+  h+='<h3>🏆 ترتيب اللاعبين (انتصارات مسجلة)</h3>'+
+   (j.leaderboard.length?j.leaderboard.map((u,i)=>'<div class="card ordRow"><span>'+(i+1)+'. <b>'+esc(u.name)+'</b> <span class="mut">'+
+    Object.entries(u.byGame).map(([k,v])=>(gname[k]||k)+' '+v).join('، ')+'</span></span><b>'+u.wins+' فوز</b></div>').join('')
+    :'<p class="mut">لا نتائج مسجلة بعد، العب أول مباراة 🎮</p>');
+  h+='<h3>🕘 آخر النتائج</h3>'+
+   (j.recent.length?j.recent.map(m=>'<div class="card ordRow"><span>'+(gname[m.game]||esc(m.game))+
+    ' • فاز <b>'+esc(m.winner)+'</b>'+(m.roomName?' <span class="mut">بغرفة '+esc(m.roomName)+'</span>':'')+
+    (m.players&&m.players.length?'<div class="mut">اللاعبون: '+m.players.map(esc).join('، ')+'</div>':'')+
+    '</span><span class="mut">'+new Date(m.at).toLocaleString('ar')+'</span></div>').join('')
+    :'<p class="mut">لا نتائج بعد</p>');
+  box.innerHTML=h;
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+};
+window.gameOpen=function(id){
+ if(!curRoom)return toast('ادخل غرفة أول 🎮');
+ if(id==='ludo'&&window.openLudo)openLudo();
+ else if(id==='domino')openDomino();
+ else if(id==='quiz'){const b=$id('quizBtn');if(b)b.click();}
+ else if(id==='word'){if(socket)socket.emit('wordStart');toast('بدأت لعبة تخمين الكلمة 🔤 شوف شات الغرفة');}
+};
+/* ---- domino overlay ---- */
+let domState=null,domOpen=false;
+const dv=document.createElement('div');dv.id='dominoView';
+dv.innerHTML='<div class="row"><button class="domBtn2" onclick="closeDomino()">خروج ✕</button>'+
+ '<b style="font-size:20px">🁢 دومينو</b></div><div id="dominoBox"></div>';
+document.body.appendChild(dv);
+window.openDomino=function(){
+ if(!curRoom)return toast('ادخل غرفة أول 🁢');
+ domOpen=true;dv.classList.add('on');
+ if(socket)socket.emit('dominoState',j=>{domState=j&&j.domino;renderDomino();});
+ renderDomino();
+};
+window.closeDomino=function(){domOpen=false;dv.classList.remove('on');};
+const tileHtml=t=>'<span class="domTile"><i>'+t[0]+'</i><i>'+t[1]+'</i></span>';
+function renderDomino(){
+ const box=$id('dominoBox');if(!box||!domOpen)return;
+ const g=domState;
+ if(!g){
+  box.innerHTML='<p style="text-align:center;color:#d1fae5">دومينو حقيقي مع الموجودين بالغرفة، من لاعبين إلى 4. الفائز +40 نقطة إنجاز.</p>'+
+  '<div style="text-align:center"><button class="domBtn" onclick="domAct(\'dominoCreate\')">🁢 افتح طاولة دومينو</button></div>';
+  return;
+ }
+ let h='<p style="text-align:center"><b>'+esc(g.lastEvent||'')+'</b></p>';
+ h+='<div style="text-align:center">'+g.players.map((p,i)=>
+  '<span class="ach" style="display:inline-block;margin:3px;'+(g.phase==='playing'&&g.turn===i?'outline:3px solid #f5c518;':'')+'color:#fff">'+
+  (g.phase==='playing'&&g.turn===i?'▶️ ':'')+esc(p.name)+' • 🁢 '+p.tiles+(p.out?' (انسحب)':'')+'</span>').join('')+'</div>';
+ if(g.phase==='lobby'){
+  h+='<p style="text-align:center;color:#d1fae5">بانتظار اللاعبين ('+g.players.length+'/4)</p><div style="text-align:center">';
+  if(g.myIdx<0&&g.players.length<4)h+='<button class="domBtn" onclick="domAct(\'dominoJoin\')">🁢 انضم للعب</button>';
+  if((g.myIdx>=0&&g.creatorUserId===(me&&me.id))&&g.players.length>=2)
+   h+='<button class="domBtn" onclick="domAct(\'dominoStart\')">▶️ ابدأ اللعبة</button>';
+  else if(g.players.length<2)h+='<p class="mut" style="color:#d1fae5">يحتاج لاعب ثاني على الأقل — ادعُ صديق 👇</p>';
+  h+='</div>';
+ }
+ if(g.board&&g.board.length)
+  h+='<div class="domBoard">'+g.board.map(tileHtml).join('')+'</div>'+
+   '<p style="text-align:center;color:#d1fae5">الطرفان: <b>'+g.ends[0]+'</b> و <b>'+g.ends[1]+'</b> • بالأرض '+g.boneyard+' قطعة</p>';
+ if(g.phase==='finished'&&g.winner){
+  h+='<h2 style="text-align:center">🏆 فاز '+esc(g.winner.name)+'</h2><div style="text-align:center">';
+  if(g.creatorUserId===(me&&me.id))h+='<button class="domBtn" onclick="domAct(\'dominoStart\')">🔁 العب مرة ثانية</button>';
+  h+='<button class="domBtn2" onclick="closeDomino()">إغلاق</button></div>';
+ }
+ if(g.myIdx>=0&&g.myHand&&g.myHand.length){
+  const myTurn=g.phase==='playing'&&g.turn===g.myIdx;
+  h+='<h3 style="text-align:center">قطعك '+(myTurn?'(دورك ▶️ اضغط قطعة مضيئة)':'')+'</h3><div class="domHand">'+
+   g.myHand.map(t=>{
+    const playable=myTurn&&g.playable.some(x=>(x[0]===t[0]&&x[1]===t[1])||(x[0]===t[1]&&x[1]===t[0]));
+    return '<button class="'+(playable?'playable':'')+'" '+(playable?'':'disabled')+
+     ' onclick="domPlay(['+t[0]+','+t[1]+'])">'+tileHtml(t)+'</button>';
+   }).join('')+'</div>';
+  if(myTurn&&!g.playable.length){
+   h+='<div style="text-align:center">'+(g.boneyard>0
+    ?'<button class="domBtn" onclick="domAct(\'dominoDraw\')">اسحب من الأرض ('+g.boneyard+')</button>'
+    :'<button class="domBtn" onclick="domAct(\'dominoPass\')">مرّر دوري</button>')+'</div>';
+  }
+ }
+ if(g.phase!=='finished')
+  h+='<div style="text-align:center"><button class="domBtn2" onclick="domInviteMenu()">✉️ دعوة صديق للدومينو</button>'+
+  (g.creatorUserId===(me&&me.id)?'<button class="domBtnR" onclick="if(confirm(\'إنهاء طاولة الدومينو؟\'))domAct(\'dominoEnd\')">إنهاء الطاولة</button>':'')+'</div>';
+ box.innerHTML=h;
+}
+window.domAct=function(ev){if(socket)socket.emit(ev);};
+window.domPlay=function(tile){
+ const g=domState;if(!g||!g.ends){if(socket)socket.emit('dominoPlay',{tile,side:'left'});return;}
+ const leftOk=tile[0]===g.ends[0]||tile[1]===g.ends[0];
+ const rightOk=tile[0]===g.ends[1]||tile[1]===g.ends[1];
+ if(leftOk&&rightOk&&g.ends[0]!==g.ends[1]){
+  panel('<h3>🁢 وين تحط القطعة ['+tile[0]+'|'+tile[1]+']؟</h3>'+
+  '<button class="btn" onclick="domPlaySide(['+tile[0]+','+tile[1]+'],\'left\')">على طرف '+g.ends[0]+'</button>'+
+  '<button class="btn2" onclick="domPlaySide(['+tile[0]+','+tile[1]+'],\'right\')">على طرف '+g.ends[1]+'</button>');
+  return;
+ }
+ if(socket)socket.emit('dominoPlay',{tile,side:leftOk?'left':'right'});
+};
+window.domPlaySide=function(tile,side){closePanel();if(socket)socket.emit('dominoPlay',{tile,side});};
+window.domInviteMenu=async function(){
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends||[];}catch(e){}
+ panel('<h3>✉️ دعوة صديق للدومينو 🁢</h3>'+
+ (friends.length?friends.map(u=>'<div class="ordRow"><span><b>'+esc(u.name)+'</b> '+
+  '<span class="mut">'+(u.online?'🟢 متصل':'⚪ غير متصل')+'</span></span>'+
+  '<button class="small2" onclick="domInviteGo('+u.id+')">دعوة</button></div>').join('')
+  :'<p class="mut">لا أصدقاء بعد</p>'));
+};
+window.domInviteGo=function(uid){
+ if(socket)socket.emit('dominoInvite',{userId:uid});
+ closePanel();toast('انرسلت دعوة الدومينو 🁢');
+};
+/* room tools domino button */
+const tools=$id('roomTools');
+if(tools){const b=document.createElement('button');b.textContent='🁢 دومينو';
+ b.onclick=function(){openDomino();};tools.appendChild(b);
+ const b2=document.createElement('button');b2.textContent='🎮 مركز الألعاب';
+ b2.onclick=function(){showView('games');};tools.appendChild(b2);}
+/* socket hooks (attach once per socket) */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket||socket._s2hooked)return;
+ socket._s2hooked=true;
+ socket.on('domino',g=>{domState=g;if(domOpen)renderDomino();
+  else if(g&&g.phase==='lobby'&&g.myIdx<0)toast('🁢 انفتحت طاولة دومينو بالغرفة');});
+ socket.on('dominoInvite',m=>{
+  if(confirm(m.from+' دعاك تلعب دومينو بغرفة '+m.roomName+' 🁢 تدخل؟')){
+   joinRoom(m.roomId);setTimeout(()=>openDomino(),900);}});
+ socket.on('familyChat',m=>{
+  if(window.famChatOpenId&&m.familyId===window.famChatOpenId){
+   const b=$id('famChatBox');
+   if(b){const p=b.querySelector('p.mut');if(p)p.remove();
+    const d=document.createElement('div');d.innerHTML=window.famMsgHtml2?famMsgHtml2(m.message):'';
+    if(d.firstChild)b.appendChild(d.firstChild);b.scrollTop=b.scrollHeight;}
+  }else toast('💬 رسالة جديدة بعائلتك');
+ });
+ socket.on('familyChatDelete',m=>{
+  const el=$id('fmsg-'+m.messageId);if(el)el.remove();});
+ socket.on('familyInvite',m=>toast('👨‍👩‍👧 '+m.from+' دعاك لعائلة «'+m.familyName+'»'));
+},800);
+/* deep link ?moment= */
+let momDeepDone=false;
+setInterval(async()=>{
+ if(momDeepDone||!me)return;
+ const mid=new URLSearchParams(location.search).get('moment');
+ if(!mid){momDeepDone=true;return;}
+ momDeepDone=true;
+ try{const j=await api('/api/moments/'+encodeURIComponent(mid));
+  showView('moments');
+  setTimeout(()=>{const el=$id('mom-'+j.moment.id);
+   if(el){el.scrollIntoView({behavior:'smooth'});el.style.outline='3px solid var(--acc)';}},700);
+ }catch(e){toast(e.message);}
+},900);
+/* admin: families + moments moderation */
+setInterval(()=>{
+ const box=$id('adminBox');if(!box||!me||!me.isAdmin||$id('adminS2Box'))return;
+ if(!$id('asName'))return;
+ const d=document.createElement('div');d.id='adminS2Box';
+ d.innerHTML='<h3>👨‍👩‍👧 إدارة العائلات</h3><div id="adminFamBox"><button class="btn2" onclick="adminFamilies()">عرض العائلات</button></div>'+
+ '<h3>🌟 إدارة اللحظات والمنشورات</h3><div id="adminMomBox"><button class="btn2" onclick="adminMoments()">عرض المنشورات (المبلّغ عنها أول)</button></div>';
+ box.appendChild(d);
+},1600);
+window.adminFamilies=async function(){
+ try{const j=await api('/api/admin/families');
+  $id('adminFamBox').innerHTML=j.families.length?j.families.map(f=>
+   '<div class="card"><b>'+esc(f.emoji)+' '+esc(f.name)+'</b> <span class="mut">القائد '+esc(f.leaderName)+
+   ' • '+f.membersCount+' عضو • 💬 '+f.chatCount+' • طلبات '+f.requests+' • محظورون '+f.banned+' • ⭐ '+f.score+'</span>'+
+   '<div class="row"><button class="small2 grow" onclick="openFamily(\''+f.id+'\')">عرض</button>'+
+   '<button class="small2 grow" onclick="if(confirm(\'حذف محتوى العائلة المخالف (الدردشة والشعار والوصف)؟\'))adminFamClear(\''+f.id+'\')">🧹 حذف محتوى مخالف</button>'+
+   '<button class="small2 grow" onclick="if(confirm(\'حل العائلة نهائيًا؟\'))adminFamDissolve(\''+f.id+'\')">🗑️ حل العائلة</button></div></div>').join('')
+   :'<p class="mut">لا عائلات</p>';
+ }catch(e){toast(e.message);}
+};
+window.adminFamClear=async function(id){
+ try{await api('/api/admin/families/clear-content',{familyId:id});toast('انحذف المحتوى 🧹');adminFamilies();}
+ catch(e){toast(e.message);}};
+window.adminFamDissolve=async function(id){
+ try{await api('/api/admin/families/dissolve',{familyId:id});toast('انحلت العائلة');adminFamilies();}
+ catch(e){toast(e.message);}};
+window.adminMoments=async function(){
+ try{const j=await api('/api/admin/moments');
+  $id('adminMomBox').innerHTML=j.moments.length?j.moments.map(m=>
+   '<div class="card"><b>'+esc((m.author||{}).name||'')+'</b> <span class="mut">'+new Date(m.createdAt).toLocaleString('ar')+
+   ' • '+esc(m.privacyLabel||'')+(m.status==='pending'?' • ⏳ قيد المراجعة (pending)':m.status==='rejected'?' • ⛔ مرفوض':' • ✅ معتمد')+(m.hidden?' • 🙈 مخفي':'')+' • 🚩 '+(m.reports||0)+' بلاغ • ❤️ '+m.likes+'</span>'+
+   '<p>'+esc(m.text||(m.image?'📷 صورة':m.audio?'🎤 لحظة صوتية':''))+'</p>'+
+   (m.reportList&&m.reportList.length?'<p class="mut">البلاغات: '+m.reportList.map(x=>esc(x.by)+': '+esc(x.reason)).join('، ')+'</p>':'')+
+   '<div class="row"><button class="small2 grow" onclick="adminMomMod(\''+m.id+'\',\''+(m.hidden?'show':'hide')+'\')">'+(m.hidden?'👁️ إظهار':'🙈 إخفاء')+'</button>'+
+   '<button class="small2 grow" onclick="if(confirm(\'حذف المنشور نهائيًا؟\'))adminMomMod(\''+m.id+'\',\'delete\')">🗑️ حذف</button></div></div>').join('')
+   :'<p class="mut">لا منشورات</p>';
+ }catch(e){toast(e.message);}
+};
+window.adminMomMod=async function(id,action){
+ try{await api('/api/admin/moments/moderate',{id,action});toast('تم 🛡️');adminMoments();}
+ catch(e){toast(e.message);}};
+})();
+/* ===== Stage 3 v4.5.0: pinned, mic queue, seat invite, presence, quick reacts, notif prefs ===== */
+(function(){
+const st=document.createElement('style');
+st.textContent=
+'#pinnedBar{margin:8px 14px;padding:10px 14px;border-radius:14px;background:linear-gradient(90deg,rgba(245,197,24,.22),rgba(124,58,237,.25));border:1px solid rgba(245,197,24,.65);color:#fff;display:none;align-items:center;gap:8px}'+
+'#pinnedBar.on{display:flex}#pinnedBar .pinTxt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}'+
+'#micQueueBox{padding:4px 16px}#micQueueBox .qRow{display:flex;align-items:center;gap:6px;margin:6px 0;background:rgba(255,255,255,.08);padding:8px;border-radius:12px}'+
+'#quickReactBar{display:flex;gap:4px;justify-content:center;padding:6px 8px;flex-wrap:wrap}'+
+'#quickReactBar button{font-size:24px;background:rgba(255,255,255,.1);border:0;border-radius:12px;padding:4px 8px;cursor:pointer;transition:transform .15s}'+
+'#quickReactBar button:active{transform:scale(1.35)}'+
+'.bubble .stickerBig{display:inline-block;animation:stickerPop 1.6s ease-in-out infinite}'+
+'@keyframes stickerPop{0%,100%{transform:scale(1) rotate(-3deg)}50%{transform:scale(1.18) rotate(3deg)}}'+
+'.presenceBubble{display:flex;align-items:center;gap:8px}.presenceBubble img{width:30px;height:30px;border-radius:50%;object-fit:cover}'+
+'.presenceBubble.friend{border:1px solid #f5c518;background:rgba(245,197,24,.18)}'+
+'.fly{animation:flyV45 2.4s ease-out forwards!important}@keyframes flyV45{0%{transform:translateY(0) scale(.7) rotate(-8deg);opacity:0}15%{opacity:1}100%{transform:translateY(-360px) scale(1.6) rotate(10deg);opacity:0}}';
+document.head.appendChild(st);
+function myRoleV45(){const d=typeof lastSync!=='undefined'?lastSync:null;if(!d||!me)return 'member';
+ return (d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member');}
+function isMgrV45(){return ['owner','manager','mod','admin'].includes(myRoleV45());}
+/* pinned bar + queue box + quick react bar DOM */
+function ensureRoomDomV45(){
+ const rv=$('roomView');if(!rv)return;
+ if(!$('pinnedBar')){const d=document.createElement('div');d.id='pinnedBar';
+  const hs=$('hostSeat');if(hs)rv.insertBefore(d,hs);else rv.appendChild(d);}
+ if(!$('micQueueBox')){const d=document.createElement('div');d.id='micQueueBox';
+  const rb=$('reqBox');if(rb)rb.after(d);else rv.appendChild(d);}
+ if(!$('quickReactBar')){const d=document.createElement('div');d.id='quickReactBar';
+  d.innerHTML=['❤️','⭐','😂','👏','🔥','😍','🥳','👍'].map(e=>
+   '<button title="تفاعل سريع" onclick="quickReactV45(\''+e+'\')">'+e+'</button>').join('');
+  const bar=document.querySelector('.rbar');if(bar)bar.parentNode.insertBefore(d,bar);}
+}
+ensureRoomDomV45();
+let pinnedV45=null,queueV45={queue:[],myPosition:0,isManager:false};
+window.renderPinnedV45=function(){
+ ensureRoomDomV45();const bar=$('pinnedBar');if(!bar)return;
+ if(!pinnedV45){bar.className='';bar.innerHTML='';return;}
+ bar.className='on';
+ bar.innerHTML='<span>📌</span><span class="pinTxt"><b>'+esc(pinnedV45.name)+':</b> '+
+  esc(pinnedV45.text||pinnedV45.sticker||'')+
+  ' <span class="mut">ثبّتها '+esc(pinnedV45.pinnedBy||'')+'</span></span>'+
+  (isMgrV45()?'<button class="small2" onclick="unpinV45()">إلغاء التثبيت</button>':'');
+};
+window.unpinV45=function(){socket.emit('unpinMessage',res=>{
+ if(res&&!res.ok)toast(res.error||'ما انلغى التثبيت');});};
+window.pinV45=function(id){socket.emit('pinMessage',{id},res=>{
+ if(res&&res.ok){toast('انثبتت الرسالة 📌');closePanel();}
+ else toast((res&&res.error)||'ما انثبتت الرسالة');});};
+window.renderQueueV45=function(){
+ ensureRoomDomV45();const box=$('micQueueBox');if(!box)return;
+ const q=queueV45.queue||[];
+ if(!q.length){box.innerHTML='';return;}
+ let h='<b>🎙️ قائمة انتظار المايك ('+q.length+')</b>';
+ if(queueV45.myPosition)h+='<div class="mut">دورك رقم '+queueV45.myPosition+' بالقائمة '+
+  '<button class="small2" onclick="micCancelV45()">إلغاء طلبي</button></div>';
+ h+=q.map((r,i)=>'<div class="qRow"><span>'+(i+1)+'.</span>'+
+  (r.avatar?'<img src="'+r.avatar+'" style="width:28px;height:28px;border-radius:50%;object-fit:cover">':'<span>'+esc(r.avatarEmoji||'🎙️')+'</span>')+
+  '<span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span>'+
+  (queueV45.isManager?
+   '<button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button>'+
+   '<button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button>'+
+   (i>0?'<button class="small2" title="تقديم" onclick="micMoveV45(\''+r.socketId+'\',\'up\')">⬆️</button>'+
+        '<button class="small2" title="للأول" onclick="micMoveV45(\''+r.socketId+'\',\'top\')">⏫</button>':'')
+   :'')+'</div>').join('');
+ box.innerHTML=h;
+};
+window.micCancelV45=function(){socket.emit('micCancel',res=>{
+ if(res&&res.ok)toast('انلغى طلب المايك ✋');});};
+window.micMoveV45=function(sid,dir){socket.emit('micMove',{socketId:sid,dir},res=>{
+ if(res&&!res.ok)toast(res.error||'ما تحرك الطلب');});};
+window.quickReactV45=function(e){
+ if(!socket||!curRoom)return toast('ادخل غرفة أول');
+ socket.emit('quickReact',e,res=>{if(res&&!res.ok)toast(res.error==='rate'?'هدّي التفاعلات شوي 😅':(res.error||'ما وصل التفاعل'));});
+};
+window.seatInviteV45=function(sid){socket.emit('seatInvite',{socketId:sid},res=>{
+ toast(res&&res.ok?'انرسلت دعوة المقعد 🎙️':((res&&res.error)||'ما انرسلت الدعوة'));closePanel();});};
+window.seatRaiseV45=function(sid){socket.emit('seatRaise',{socketId:sid},res=>{
+ toast(res&&res.ok?'صعد على المقعد 🎙️':((res&&res.error)||'ما صعد'));closePanel();});};
+window.seatLowerV45=function(sid){socket.emit('seatLower',sid,res=>{
+ toast(res&&res.ok?'نزل من المقعد':((res&&res.error)||'ما نزل'));closePanel();});};
+window.dmEffectV45=function(toId,e){
+ if(!socket)return;
+ socket.emit('dmEffect',{toUserId:toId,emoji:e},res=>{
+  if(res&&res.ok){fly(e);toast('انرسل المؤثر '+e);}
+  else toast((res&&res.error)||'ما انرسل المؤثر');});
+};
+/* chat actions: add pin/unpin for managers */
+const _chatActionsV45=window.chatActions;
+if(_chatActionsV45)window.chatActions=function(m){
+ _chatActionsV45(m);
+ const p=$('panel');if(!p||p.hidden||!m.id)return;
+ if(!isMgrV45())return;
+ const b=document.createElement('button');b.className='btn2';
+ if(pinnedV45&&pinnedV45.id===m.id){b.textContent='📌 إلغاء تثبيت الرسالة';b.onclick=()=>{unpinV45();closePanel();};}
+ else{b.textContent='📌 تثبيت الرسالة أعلى الدردشة';b.onclick=()=>pinV45(m.id);}
+ p.appendChild(b);
+};
+/* tap user: seat invite/raise/lower + DM effect */
+const _tapUserV45=window.tapUser;
+if(_tapUserV45)window.tapUser=function(socketId,userId,name){
+ _tapUserV45(socketId,userId,name);
+ const p=$('panel');if(!p||p.hidden)return;
+ const d=typeof lastSync!=='undefined'?lastSync:null;
+ const target=d?d.users.find(u=>u.id===socketId):null;
+ if(isMgrV45()&&socketId!==socket.id&&target){
+  const add=(label,fn)=>{const b=document.createElement('button');b.className='btn2';b.textContent=label;b.onclick=fn;p.appendChild(b);};
+  if(target.seat===null||target.seat===undefined){
+   add('🎙️ دعوة للصعود على مقعد',()=>seatInviteV45(socketId));
+   add('⬆️ رفع لمقعد فارغ',()=>seatRaiseV45(socketId));
+  }else add('⬇️ إنزال من المقعد',()=>seatLowerV45(socketId));
+ }
+ if(userId&&me&&userId!==me.id){
+  const row=document.createElement('div');row.className='emojiRow';
+  row.innerHTML=['❤️','⭐','😂','👏','🔥'].map(e=>
+   '<button title="مؤثر بالخاص" onclick="dmEffectV45('+userId+',\''+e+'\')">'+e+'</button>').join('');
+  const lbl=document.createElement('p');lbl.className='mut';lbl.textContent='✨ إرسال مؤثر بالخاص:';
+  p.appendChild(lbl);p.appendChild(row);
+ }
+};
+/* emoji button -> quick reactions */
+const eb=$('emojiBtn');
+if(eb)eb.onclick=()=>panel('<h3>✨ تفاعلات سريعة</h3><div class="emojiRow">'+
+ ['❤️','⭐','😂','👏','🔥','😍','🥳','👍','🌹','💎','🎉','😎'].map(e=>
+ '<button onclick="quickReactV45(\''+e+'\')">'+e+'</button>').join('')+
+ '</div><p class="mut">تطير للكل بالغرفة، بحد 5 كل 10 ثواني.</p>');
+/* presence rendering */
+function showPresenceV45(m){
+ if(!curRoom||m.roomId!==curRoom)return;
+ const d=document.createElement('div');
+ d.className='bubble presenceBubble'+(m.isFriend?' friend':'');
+ const av=m.avatar?'<img src="'+m.avatar+'">':'<span style="font-size:24px">'+esc(m.avatarEmoji||(m.kind==='join'?'👋':'🚪'))+'</span>';
+ d.innerHTML=av+'<span>'+(m.isFriend?'⭐ صديقك ':'')+'<b>'+esc(m.name)+'</b> '+
+  (m.kind==='join'?'دخل الغرفة':'غادر الغرفة')+
+  (m.isNew&&m.kind==='join'?' <span class="lvl">عضو جديد 🌟</span>':'')+
+  (m.entrance&&m.kind==='join'?' • '+esc(m.entrance.icon)+' '+esc(m.entrance.name):'')+'</span>';
+ $('chatBox').appendChild(d);
+ $('roomView').scrollTop=$('roomView').scrollHeight;
+ if(m.isFriend)toast((m.kind==='join'?'⭐ صديقك ':'👋 صديقك ')+m.name+(m.kind==='join'?' دخل الغرفة':' غادر الغرفة'));
+}
+/* socket hooks */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket||socket._s3hooked)return;
+ socket._s3hooked=true;
+ socket.on('pinnedMsg',m=>{if(m.roomId===curRoom){pinnedV45=m.pinned;renderPinnedV45();}});
+ socket.on('micQueue',m=>{if(m.roomId===curRoom){queueV45=m;renderQueueV45();}});
+ socket.on('roomPresence',showPresenceV45);
+ socket.on('seatInvite',m=>{
+  if(confirm('🎙️ '+m.fromName+' دعاك تصعد على مقعد بغرفة '+m.roomName+'، تقبل؟'))
+   socket.emit('seatInviteRespond',{accept:true},res=>{
+    if(res&&!res.ok)toast(res.error||'ما صعدت على المقعد');});
+  else socket.emit('seatInviteRespond',{accept:false});
+ });
+ socket.on('seatInviteDeclined',m=>toast('👋 '+m.name+' رفض دعوة المقعد'));
+ socket.on('dmEffect',m=>{fly(m.emoji);fly(m.emoji);fly(m.emoji);
+  toast('✨ '+m.name+' أرسل لك مؤثر '+m.emoji+' بالخاص');});
+},700);
+/* re-render pinned/queue on sync (role may change) */
+const _onSyncV45=onSync;
+onSync=function(d){_onSyncV45(d);if(d.roomId===curRoom){renderPinnedV45();renderQueueV45();}};
+/* DM effect row inside open DM */
+setInterval(()=>{
+ const b=$('dmBox');
+ if(!b||!dmTarget||!dmTarget.id)return;
+ if($('dmEffectRow')&&$('dmEffectRow').dataset.tid==String(dmTarget.id))return;
+ const old=$('dmEffectRow');if(old)old.remove();
+ const row=document.createElement('div');row.id='dmEffectRow';row.dataset.tid=dmTarget.id;
+ row.innerHTML='<span class="mut">✨ مؤثر: </span>'+['❤️','⭐','😂','👏','🔥'].map(e=>
+  '<button class="small2" onclick="dmEffectV45('+dmTarget.id+',\''+e+'\')">'+e+'</button>').join(' ');
+ b.parentNode.insertBefore(row,b);
+},900);
+/* notification settings card (all types + presence privacy) */
+const NOTIF_LABELS_V45={roomJoin:'دخول عضو للغرفة',roomLeave:'خروج عضو من الغرفة',friendRoom:'دخول/خروج صديق من غرفة',
+ dm:'الرسائل الخاصة',follow:'المتابعة',friend:'الصداقة',invite:'دعوات الغرف والمقاعد',gift:'الهدايا والدعم',
+ vip:'ترقية VIP',grant:'منح إطار/دخولية/منتج من المالك',event:'الفعاليات',announce:'إعلانات الإدارة',
+ security:'التنبيهات الأمنية',payment:'عمليات الشراء والدفع',support:'الدعم',badge:'الشارات',level:'المستوى'};
+window.saveNotifPrefsV45=async function(){
+ const prefs={};
+ document.querySelectorAll('.notifPrefV45').forEach(c=>prefs[c.dataset.k]=c.checked);
+ const sp=$('showRoomPresenceV45');
+ try{const j=await api('/api/notif-prefs',{notifPrefs:prefs,showRoomPresence:sp?sp.checked:true});
+  if(me){me.notifPrefs=j.prefs;me.privacy=j.privacy;}
+  toast('انحفظت إعدادات الإشعارات 🔔');
+ }catch(e){toast(e.message);}
+};
+setInterval(()=>{
+ const box=$('meBox');
+ if(!box||!me||$('notifPrefsCardV45'))return;
+ const prefs=me.notifPrefs||{};
+ const d=document.createElement('div');d.className='card';d.id='notifPrefsCardV45';
+ d.innerHTML='<b>🔔 إعدادات الإشعارات بالتفصيل</b>'+
+  Object.keys(NOTIF_LABELS_V45).map(k=>
+   '<label class="chk"><input type="checkbox" class="notifPrefV45" data-k="'+k+'" '+
+   (prefs[k]===false?'':'checked')+'><span>'+NOTIF_LABELS_V45[k]+'</span></label>').join('')+
+  '<label class="chk"><input type="checkbox" id="showRoomPresenceV45" '+
+  ((me.privacy&&me.privacy.showRoomPresence===false)?'':'checked')+
+  '><span>إظهار دخولي وخروجي من الغرف للآخرين</span></label>'+
+  '<button class="btn" onclick="saveNotifPrefsV45()">حفظ إعدادات الإشعارات</button>'+
+  '<p class="mut">إشعارات Push عند قفل الجوال تحتاج خدمة خارجية غير مفعّلة بعد؛ الإشعارات داخل التطبيق تعمل حسب اختياراتك.</p>';
+ box.appendChild(d);
+},1200);
+})();
+
+</script>
+<script>
+/* ===== Stage 4.6.0 client audit fixes ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+/* idempotency: same operation double-click reuses one key + one in-flight request */
+const _api46=api;const _flight46=new Map();
+api=function(path,body){
+ const econ=['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift'];
+ if(body&&econ.includes(path)){
+  const stable=Object.assign({},body);delete stable.pin;delete stable.clientRequestId;
+  const key=path+':'+JSON.stringify(stable);
+  if(_flight46.has(key))return _flight46.get(key);
+  const b=Object.assign({},body,{clientRequestId:body.clientRequestId||(Date.now().toString(36)+Math.random().toString(36).slice(2,12))});
+  const pr=_api46(path,b).finally(()=>setTimeout(()=>_flight46.delete(key),800));
+  _flight46.set(key,pr);return pr;}
+ return _api46(path,body);};
+/* auth phone field */
+(function(){
+ const u=$id('authUser');if(!u||$id('authPhone'))return;
+ const inp=document.createElement('input');inp.id='authPhone';inp.className='field';
+ inp.placeholder='رقم الجوال (اختياري) 05xxxxxxxx';inp.autocomplete='tel';inp.inputMode='tel';
+ u.parentNode.insertBefore(inp,u.nextSibling);
+ const orig=$id('authBtn').onclick;
+ $id('authBtn').onclick=async()=>{
+  if(typeof authMode!=='undefined'&&authMode==='register'){
+   try{const j=await api('/api/register',{username:$id('authUser').value,name:$id('authName').value,
+     password:$id('authPass').value,email:($id('authEmail')?$id('authEmail').value:''),
+     phone:inp.value,age:($id('authAge')?+$id('authAge').value:0),
+     terms:($id('authTerms')?$id('authTerms').checked:false),avatar:window._authAvatar||''});
+    token=j.token;localStorage.token=token;me=j.user;following=j.following;blocked=j.blocked;startApp();
+   }catch(e){toast(e.message);}
+   return;}
+  return orig&&orig();};
+})();
+/* account extras: email/phone/interests/showOnline/blocked/sessions/grants */
+window.saveAccount46=async function(){
+ try{let pw='';
+  const _em=$id('pfEmail46').value.trim().toLowerCase(),_ph=$id('pfPhone46').value.trim();
+  const _phNorm=_ph.replace(/[\s\-()]/g,'');
+  if(_em!==(me.email||'')||(_phNorm&&_phNorm!==(me.phone||'')&&'+966'+_phNorm.replace(/^0/,'')!==(me.phone||''))||(!_phNorm&&me.phone)){
+   pw=prompt('تغيير البريد/الجوال يحتاج كلمة السر الحالية 🔐');if(!pw)return;}
+  const j=await api('/api/profile',{email:$id('pfEmail46').value,phone:$id('pfPhone46').value,password:pw,
+   interests:$id('pfInterests46').value,
+   privacy:{showProfile:!(me.privacy&&me.privacy.showProfile===false),
+     dmFrom:(me.privacy&&me.privacy.dmFrom)||'follow',
+     showLastSeen:!(me.privacy&&me.privacy.showLastSeen===false),
+     showRoomPresence:!(me.privacy&&me.privacy.showRoomPresence===false),
+     showOnline:$id('pfShowOnline46').checked}});
+  me=j.user;toast('انحفظت بيانات الحساب ✓');renderMe();}catch(e){toast(e.message);}};
+window.unblock46=async function(id){try{const j=await api('/api/block',{id});blocked=j.blocked;toast('انفك الحظر ✓');renderMe();}catch(e){toast(e.message);}};
+window.revokeSession46=async function(id){try{const j=await api('/api/sessions/revoke-one',{id});
+ toast(j.revoked?'انتهت الجلسة 🔐':'ما لقيت الجلسة');renderMe();}catch(e){toast(e.message);}};
+const _renderMe46=renderMe;
+renderMe=async function(){await _renderMe46();
+ if(!me||$id('account46'))return;const box=$id('meBox');if(!box)return;
+ const d=document.createElement('div');d.id='account46';d.className='card';
+ d.innerHTML='<b>📱 بيانات الحساب والخصوصية</b>'+
+  '<input id="pfEmail46" class="field" placeholder="البريد الإلكتروني" value="'+esc(me.email||'')+'">'+
+  '<input id="pfPhone46" class="field" placeholder="رقم الجوال 05xxxxxxxx" value="'+esc(me.phone||'')+'">'+
+  '<input id="pfInterests46" class="field" placeholder="اهتماماتك (افصل بفاصلة: رياضة، شعر)" value="'+esc((me.interests||[]).join('، '))+'">'+
+  '<label class="chk"><input type="checkbox" id="pfShowOnline46" '+((!me.privacy||me.privacy.showOnline!==false)?'checked':'')+'><span>إظهار أني «متصل الآن»</span></label>'+
+  '<button class="btn" onclick="saveAccount46()">حفظ بيانات الحساب</button>'+
+  '<div id="blocked46"><p class="mut">المحظورون: جاري التحميل...</p></div>'+
+  '<div id="sessions46"><p class="mut">الجلسات: جاري التحميل...</p></div>'+
+  '<div id="grants46"></div>';
+ box.appendChild(d);
+ try{const j=await api('/api/blocked');const el=$id('blocked46');
+  if(el)el.innerHTML='<b>🚫 المحظورون</b>'+(j.blocked.length?j.blocked.map(u=>
+   '<div class="ordRow"><span>'+esc(u.name)+' @'+esc(u.username)+'</span><button class="small2" onclick="unblock46('+u.id+')">فك الحظر</button></div>').join('')
+   :'<p class="mut">لا أحد محظور</p>');}catch(e){}
+ try{const j=await api('/api/sessions');const el=$id('sessions46');
+  if(el)el.innerHTML='<b>🔐 جلساتي</b>'+(j.sessions.length?j.sessions.map(x=>
+   '<div class="ordRow"><span>'+(x.current?'هذه الجلسة':'جلسة')+' • بدأت '+new Date(x.at).toLocaleString('ar')+
+   '<br><span class="mut">آخر نشاط '+new Date(x.lastActivity||x.at).toLocaleString('ar')+'</span></span>'+
+   (x.current?'':'<button class="small2" onclick="revokeSession46(\''+x.id+'\')">إنهاء</button>')+'</div>').join('')
+   :'<p class="mut">لا جلسات</p>');}catch(e){}
+ try{const j=await api('/api/my-grants');const el=$id('grants46');
+  if(el&&j.grants.length)el.innerHTML='<b>🎁 سجل امتيازاتي</b>'+j.grants.slice(0,20).map(g=>
+   '<div class="ordRow"><span>'+(g.action==='revoke'?'سحب':'منح')+': '+esc(g.detail||g.type)+
+   '<br><span class="mut">'+esc(g.reason||'')+'</span></span><span class="mut">'+new Date(g.at).toLocaleDateString('ar')+'</span></div>').join('');}catch(e){}
+};
+/* profile extras for other users */
+const _showProfile46=window.showProfile;
+window.showProfile=async function(id){await _showProfile46(id);
+ const p=$id('panel');if(!p||p.hidden||$id('profile46'))return;
+ try{const j=await api('/api/profile/'+id);if(!j.user||j.user.private)return;
+  const u=j.user;const d=document.createElement('div');d.id='profile46';
+  const list=(title,arr)=>arr&&arr.length?'<b>'+title+'</b>'+arr.slice(0,20).map(x=>
+   '<div class="ordRow"><span>'+(x.online?'🟢 ':'')+esc(x.name)+' @'+esc(x.username)+'</span>'+
+   '<button class="small2" onclick="showProfile('+x.id+')">الملف</button></div>').join(''):'';
+  d.innerHTML=
+   (u.cover?'<div style="height:90px;border-radius:14px;background:url('+esc(u.cover)+') center/cover"></div>':(u.coverBg?'<div style="height:70px;border-radius:14px;background:'+esc(u.coverBg)+'"></div><p class="mut">خلفية ملفه من المتجر 🎨</p>':''))+
+   (u.entrance?'<p>🚪 دخوليته المختارة: '+esc(u.entrance.icon||'')+' '+esc(u.entrance.name||'')+'</p>':'')+
+   '<p class="mut">🎁 هدايا مستلمة إجمالًا: '+(j.giftsReceivedTotal||0)+
+   ((u.interests||[]).length?' • اهتماماته: '+u.interests.map(esc).join('، '):'')+'</p>'+
+   ((u.badgeNames||[]).length?'<p>🏅 شاراته: '+u.badgeNames.map(esc).join(' • ')+'</p>':'')+
+   list('👥 متابِعوه',j.followersList)+list('➕ يتابع',j.followingList)+list('🤝 أصدقاؤه',j.friendsList);
+  p.appendChild(d);}catch(e){}};
+/* shop owned-only filter */
+const _loadShop46=window.loadShopV4;
+window.loadShopV4=async function(boxId){await _loadShop46(boxId);
+ const box=$id(boxId||'shopBox');if(!box||$id('ownedOnly46'))return;
+ const bar=document.createElement('label');bar.className='chk';
+ bar.innerHTML='<input type="checkbox" id="ownedOnly46"><span>المملوك فقط ✓</span>';
+ box.insertBefore(bar,box.firstChild);
+ $id('ownedOnly46').onchange=e=>{
+  box.querySelectorAll('.shopCard').forEach(c=>{
+   c.style.display=(!e.target.checked||c.textContent.includes('✓ مملوك'))?'':'none';});};};
+/* sound settings toggles */
+const _sound46=window.soundSettings;
+window.soundSettings=function(){if(_sound46)_sound46();
+ const p=$id('panel');if(!p||$id('audioToggles46'))return;
+ const d=document.createElement('div');d.id='audioToggles46';
+ const chk=(id,label,key)=>'<label class="chk"><input type="checkbox" id="'+id+'" '+(localStorage[key]!=='0'?'checked':'')+
+  ' onchange="localStorage.'+key+'=this.checked?\'1\':\'0\';applyAudio46()"><span>'+label+'</span></label>';
+ d.innerHTML='<b>🎙️ معالجة الصوت</b>'+chk('echo46','إلغاء الصدى','echoCancel')+
+  chk('noise46','تقليل الضوضاء','noiseSuppress')+chk('gain46','كسب تلقائي للصوت','autoGain')+
+  '<p class="mut">تُطبق عند تشغيل المايك، وفورًا إن كان شغالًا.</p>';
+ p.appendChild(d);};
+window.applyAudio46=async function(){
+ try{if(typeof stream!=='undefined'&&stream){const tr=stream.getAudioTracks()[0];
+  if(tr&&tr.applyConstraints)await tr.applyConstraints({
+   echoCancellation:localStorage.echoCancel!=='0',
+   noiseSuppression:localStorage.noiseSuppress!=='0',
+   autoGainControl:localStorage.autoGain!=='0'});}}catch(e){}};
+/* invite friend from friends list (not only online) */
+const _inviteBtn46=$id('inviteBtn');
+if(_inviteBtn46)_inviteBtn46.onclick=async()=>{
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends||[];}catch(e){}
+ const onlineIds=new Set((typeof activeUsers!=='undefined'?activeUsers:[]).map(u=>u.id));
+ const others=(typeof activeUsers!=='undefined'?activeUsers:[]).filter(u=>!me||u.id!==me.id);
+ let h='<h3>ادع صديق للروم</h3>';
+ if(friends.length)h+='<b>أصدقائي</b>'+friends.map(u=>
+  '<div class="row" style="margin:8px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+vipBadge(u.vip)+esc(u.name)+'</span>'+
+  '<button class="small" onclick="socket.emit(\'invite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة\');closePanel()">دعوة</button></div>').join('');
+ const rest=others.filter(u=>!friends.some(f=>f.id===u.id));
+ if(rest.length)h+='<b>متصلون الآن</b>'+rest.map(u=>
+  '<div class="row" style="margin:8px 0"><span class="grow">🟢 '+vipBadge(u.vip)+esc(u.name)+'</span>'+
+  '<button class="small" onclick="socket.emit(\'invite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة\');closePanel()">دعوة</button></div>').join('');
+ if(!friends.length&&!rest.length)h+='<p class="mut">لا أصدقاء بعد، شارك رابط الروم</p>';
+ panel(h);};
+/* room edit extras: dynamic categories, language/interests, password keep/clear, slow/mute */
+const _editRoom46=window.editRoom;
+window.editRoom=async function(){await _editRoom46();
+ const p=$id('panel');if(!p||p.hidden||$id('erExtra46'))return;
+ try{const c=await api('/api/content');const sel=$id('erCat');
+  if(sel&&c.categories){const cur=sel.value;
+   sel.innerHTML=c.categories.map(x=>'<option '+(x===cur?'selected':'')+'>'+esc(x)+'</option>').join('');}}catch(e){}
+ const pass=$id('erPass');if(pass)pass.placeholder='كلمة سر جديدة (فارغ = تبقى الحالية)';
+ const d=document.createElement('div');d.id='erExtra46';
+ const sync=(typeof lastSync!=='undefined'&&lastSync)?lastSync:{};
+ d.innerHTML='<label class="chk"><input type="checkbox" id="erClearPass46"><span>إزالة كلمة سر الغرفة (تصير عامة)</span></label>'+
+  '<label class="mut">لغة الغرفة</label><select id="erLang46" class="field">'+
+  '<option value="ar" '+(sync.language!=='en'?'selected':'')+'>العربية</option>'+
+  '<option value="en" '+(sync.language==='en'?'selected':'')+'>English</option></select>'+
+  '<input id="erInterests46" class="field" placeholder="اهتمامات الغرفة (افصل بفاصلة)" value="'+esc((sync.interests||[]).join('، '))+'">'+
+  '<label class="mut">الوضع البطيء (ثواني بين الرسائل، 0=إيقاف)</label>'+
+  '<input id="erSlow46" class="field" type="number" min="0" max="120" value="'+(sync.slowSec||0)+'">'+
+  '<div class="row"><button class="small2 grow" onclick="chatMute46(5)">🔇 كتم الشات 5 دقائق</button>'+
+  '<button class="small2 grow" onclick="chatMute46(0)">🔊 فك كتم الشات</button></div>';
+ p.appendChild(d);};
+window.chatMute46=function(mins){if(socket)socket.emit('setChatMute',{minutes:mins},r=>{
+ toast(r&&r.ok?(mins?'انكتم الشات '+mins+' دقائق 🔇':'انفك كتم الشات 🔊'):(r&&r.error)||'صار خطأ');});};
+const _saveRoomEdit46=window.saveRoomEdit;
+window.saveRoomEdit=function(){
+ const extra={};
+ if($id('erLang46'))extra.language=$id('erLang46').value;
+ if($id('erInterests46'))extra.interests=$id('erInterests46').value;
+ if($id('erClearPass46')&&$id('erClearPass46').checked)extra.clearPassword=true;
+ const slow=$id('erSlow46')?+$id('erSlow46').value:null;
+ /* send through the same editRoom event with extras merged */
+ const body={name:$id('erName').value,desc:$id('erDesc').value,
+  category:$id('erCat')?$id('erCat').value:undefined,seatsCount:+$id('erSeats').value,
+  speakMode:$id('erSpeak').value,entryMode:$id('erEntry')?$id('erEntry').value:undefined,
+  password:$id('erPass').value};
+ if(window._erCover!==undefined)body.cover=window._erCover;
+ Object.assign(body,extra);
+ if(socket){socket.emit('editRoom',body);
+  if(slow!==null)socket.emit('setSlowMode',{seconds:slow});}
+ closePanel();toast('انحفظت تعديلات الغرفة ✓');};
+/* create room language/interests */
+const _createRoom46=window.openCreateRoom;
+window.openCreateRoom=async function(){await _createRoom46();
+ const p=$id('panel');if(!p||p.hidden||$id('nrExtra46'))return;
+ const d=document.createElement('div');d.id='nrExtra46';
+ d.innerHTML='<label class="mut">لغة الغرفة</label><select id="nrLang46" class="field">'+
+  '<option value="ar">العربية</option><option value="en">English</option></select>'+
+  '<input id="nrInterests46" class="field" placeholder="اهتمامات الغرفة (افصل بفاصلة)">';
+ p.appendChild(d);
+ /* wrap the create button to include extras */
+ const btns=p.querySelectorAll('button');
+ btns.forEach(b=>{if(b.textContent.includes('إنشاء')&&!b._v46){b._v46=true;const orig=b.onclick;
+  b.onclick=function(){window._nrLang46=$id('nrLang46')?$id('nrLang46').value:'ar';
+   window._nrInterests46=$id('nrInterests46')?$id('nrInterests46').value:'';
+   if(orig)return orig.call(this);};}});};
+/* discover status badges + filter */
+setInterval(()=>{
+ document.querySelectorAll('#discBox .room,#roomsGrid .room').forEach(card=>{
+  if(card._v46)return;card._v46=true;
+  const name=(card.querySelector('b')||{}).textContent||'';
+  const r=(typeof allRooms!=='undefined'?allRooms:[]).find(x=>name.includes(x.name));
+  if(r&&r.status){const sp=document.createElement('span');sp.className='mut';
+   sp.textContent=' • '+r.status+(r.language==='en'?' • EN':'')+
+    ((r.interests||[]).length?' • '+r.interests.join('، '):'');
+   card.appendChild(sp);}});
+ const disc=$id('discBox');
+ if(disc&&!$id('discStatus46')){const sel=document.createElement('select');
+  sel.id='discStatus46';sel.className='field';
+  sel.innerHTML='<option value="">كل الحالات</option><option>مفتوحة</option><option>خاصة</option><option>مقفلة</option>';
+  sel.onchange=()=>{disc.querySelectorAll('.room').forEach(card=>{
+   card.style.display=(!sel.value||card.textContent.includes(sel.value))?'':'none';});};
+  disc.insertBefore(sel,disc.firstChild);}
+},1500);
+/* DM owned stickers picker */
+setInterval(()=>{
+ const p=$id('panel');if(!p||p.hidden||!$id('dmBox')||$id('dmStickers46'))return;
+ api('/api/shop').then(j=>{
+  if($id('dmStickers46')||!$id('dmBox'))return;
+  const owned=(j.items||[]).filter(it=>it.kind==='sticker'&&(j.owned||[]).includes(it.id));
+  if(!owned.length)return;
+  const d=document.createElement('div');d.id='dmStickers46';
+  d.innerHTML='<p class="mut">🧸 ملصقاتي المملوكة:</p><div class="emojiRow">'+
+   owned.flatMap(it=>(it.value||'').split(',').filter(Boolean)).map(st=>
+    '<button onclick="dmStickerV5(\''+st+'\')">'+st+'</button>').join('')+'</div>';
+  const box=$id('dmBox');box.parentNode.insertBefore(d,box);
+ }).catch(()=>{});
+},2000);
+/* gift effect for recipient */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket||socket._gift46)return;socket._gift46=true;
+ socket.on('giftEffect',m=>{if(typeof fly==='function'){fly(m.icon);if(m.animated){fly(m.icon);fly(m.icon);}}
+  if(typeof showGiftBanner==='function')showGiftBanner(m.icon+' وصلتك هدية من '+m.fromName+': '+m.title);});
+ socket.on('ludoInvite',m=>toast('🎲 '+m.from+' دعاك تلعب لودو بغرفة '+m.roomName));
+ socket.on('replaced',m=>toast(m||'تم فتح حسابك من مكان ثاني'));
+},1000);
+/* ludo invite + my matches + quiz sports/rounds */
+window.ludoInvite46=async function(){
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends||[];}catch(e){}
+ if(!friends.length)return toast('لا أصدقاء بعد لدعوتهم 🎲');
+ panel('<h3>🎲 ادع صديق للودو</h3>'+friends.map(u=>
+  '<div class="row" style="margin:8px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+esc(u.name)+'</span>'+
+  '<button class="small" onclick="socket.emit(\'ludoInvite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة 🎲\');closePanel()">دعوة</button></div>').join(''));};
+setInterval(()=>{
+ const ctl=$id('ludoControls');
+ if(ctl&&curRoom&&!$id('ludoInviteBtn46')){const b=document.createElement('button');
+  b.id='ludoInviteBtn46';b.className='ludoBtn';b.textContent='👥 ادع صديق للودو';
+  b.onclick=ludoInvite46;ctl.appendChild(b);}
+},1500);
+const _games46=window.loadGamesCenter;
+window.loadGamesCenter=async function(){await _games46();
+ const box=$id('gamesBox');if(!box||$id('myMatches46'))return;
+ try{const j=await api('/api/matches/mine');const d=document.createElement('div');d.id='myMatches46';
+  d.innerHTML='<h3>🎮 سجل مبارياتي</h3>'+(j.matches.length?j.matches.map(m=>
+   '<div class="card ordRow"><span>'+esc(m.game)+' • فاز <b>'+esc(m.winner||m.winnerName||'')+'</b>'+
+   (m.roomName?' <span class="mut">بغرفة '+esc(m.roomName)+'</span>':'')+'</span>'+
+   '<span class="mut">'+new Date(m.at).toLocaleString('ar')+'</span></div>').join('')
+   :'<p class="mut">لا مباريات مسجلة لك بعد</p>')+
+   '<div class="card"><b>🎮 لعبة أسئلة متعددة الجولات</b>'+
+   '<p class="mut">اختر التصنيف وعدد الجولات (داخل غرفة):</p>'+
+   '<div class="row"><select id="quizCat46" class="field grow"><option value="">الكل</option>'+
+   '<option>رياضة</option><option>ثقافة</option><option>عام</option><option>ألعاب</option></select>'+
+   '<select id="quizRounds46" class="field grow"><option>1</option><option>3</option><option>5</option></select></div>'+
+   '<button class="btn" onclick="quizStart46()">ابدأ الأسئلة 🎮</button></div>';
+  box.appendChild(d);}catch(e){}};
+window.quizStart46=function(){if(!curRoom)return toast('ادخل غرفة أول 🎮');
+ if(socket)socket.emit('quizStart',{category:$id('quizCat46').value||undefined,
+  rounds:+$id('quizRounds46').value},r=>{if(r&&!r.ok)toast(r.error||'صار خطأ');});
+ toast('بدأت لعبة الأسئلة 🎮 شوف شات الغرفة');};
+/* events UI: join/act/details + admin structured form */
+window.eventJoin46=async function(id){try{await api('/api/admin-events/join',{id});
+ toast('انضممت للفعالية 🎉');if(window.loadHome)loadHome();eventDetail46(id);}catch(e){toast(e.message);}};
+window.eventAct46=async function(id){try{const j=await api('/api/admin-events/act',{id});
+ toast('نقاطك بالفعالية: '+j.points+' ⭐');eventDetail46(id);}catch(e){toast(e.message);}};
+window.eventClaim46=async function(id){try{const j=await api('/api/admin-events/claim',{id});
+ toast('استلمت '+j.amount+(j.currency==='diamonds'?' ماسة 💎':' كوينز 🪙'));renderMe();eventDetail46(id);}
+ catch(e){toast(e.message);}};
+window.eventDetail46=async function(id){try{const j=await api('/api/admin-events/'+id);const e=j.event;
+ panel('<h3>🎉 '+esc(e.title)+'</h3><p>'+esc(e.desc||'')+'</p>'+
+  '<p class="mut">'+(e.seasonal?'🌙 موسمية • ':'')+'النطاق: '+({public:'عام',family:'عائلة',room:'غرفة'}[e.scope]||e.scope)+
+  '<br>من '+new Date(e.startsAt).toLocaleString('ar')+' إلى '+new Date(e.endsAt).toLocaleString('ar')+
+  '<br>المكافأة المعلنة: '+(e.rewardAmount?e.rewardAmount+(e.rewardCurrency==='diamonds'?' ماسة 💎':' كوينز 🪙'):'شارة مشارك')+
+  (e.rewardBadge?' + شارة '+esc(e.rewardBadge):'')+
+  (e.requirePoints?'<br>شرط الاستلام: '+e.requirePoints+' نقطة':'')+
+  '<br>المشاركون: '+e.participants+' • نقاطك: '+e.points+'</p>'+
+  (e.ranking&&e.ranking.length?'<b>🏆 الترتيب</b>'+e.ranking.map((x,i)=>
+   '<div class="ordRow"><span>'+(i+1)+'. '+esc(x.name)+'</span><b>'+x.points+'</b></div>').join(''):'')+
+  (e.active&&!e.joined?'<button class="btn" onclick="eventJoin46(\''+e.id+'\')">انضم للفعالية 🎉</button>':'')+
+  (e.active&&e.joined?'<button class="btn2" onclick="eventAct46(\''+e.id+'\')">شارك واكسب نقاط ⭐</button>'+
+   (e.claimed?'<p class="mut">استلمت المكافأة ✓</p>':(e.points>=(e.requirePoints||0)?'<button class="btn" onclick="eventClaim46(\''+e.id+'\')">استلم المكافأة 🎁</button>':'<button class="btn" disabled style="opacity:.5">استلم المكافأة (تحتاج '+(e.requirePoints||0)+' نقطة، عندك '+e.points+')</button>')):'')+
+  '<button class="btn2" onclick="closePanel()">إغلاق</button>');
+ }catch(err){toast(err.message);}};
+/* admin extras panel */
+const _loadAdmin46=window.loadAdmin;
+window.loadAdmin=async function(){await _loadAdmin46();
+ const box=$id('adminBox');if(!box||!me||!me.isAdmin||$id('admin46'))return;
+ const d=document.createElement('div');d.id='admin46';
+ d.innerHTML='<h3>🛡️ إدارة 4.6</h3><div id="adminStats46"><p class="mut">جاري تحميل الإحصائيات...</p></div>'+
+  '<b>🎮 تفعيل/إيقاف الألعاب</b><div id="adminGames46"></div>'+
+  '<b>🌟 مراجعة اللحظات وكلمات ممنوعة</b><div id="adminMod46"></div>'+
+  '<b>🎉 فعالية جديدة (مكافأة ثابتة معلنة)</b>'+
+  '<input id="evTitle46" class="field" placeholder="عنوان الفعالية">'+
+  '<input id="evDesc46" class="field" placeholder="وصف الفعالية">'+
+  '<div class="row"><select id="evScope46" class="field grow"><option value="public">عام</option><option value="family">عائلة</option><option value="room">غرفة</option></select>'+
+  '<input id="evScopeId46" class="field grow" placeholder="معرّف العائلة/الغرفة (إن لزم)"></div>'+
+  '<div class="row"><input id="evAmount46" class="field grow" type="number" placeholder="مبلغ المكافأة">'+
+  '<select id="evCurrency46" class="field grow"><option value="coins">كوينز</option><option value="diamonds">ماسات</option></select></div>'+
+  '<div class="row"><input id="evBadge46" class="field grow" placeholder="شارة (اختياري)">'+
+  '<input id="evReq46" class="field grow" type="number" placeholder="نقاط مطلوبة للاستلام"></div>'+
+  '<label class="chk"><input type="checkbox" id="evSeasonal46"><span>فعالية موسمية 🌙</span></label>'+
+  '<div class="row"><input id="evDays46" class="field grow" type="number" value="7" placeholder="المدة بالأيام">'+
+  '<button class="small grow" onclick="eventSave46()">إنشاء الفعالية</button></div>'+
+  '<div id="adminEvents46"></div>'+
+  (me.isOwner?'<b>💳 الدفع (المالك)</b><div class="row">'+
+   '<button class="small2 grow" onclick="settle46()">تسوية الطلبات المعلقة</button>'+
+   '<button class="small2 grow" onclick="refund46()">استرداد طلب</button></div>'+
+   '<div class="row"><button class="small2 grow" onclick="rollback46()">الرجوع للقطة قبل الاستعادة</button></div>':'');
+ box.appendChild(d);
+ try{const j=await api('/api/admin/stats-extra');const el=$id('adminStats46');
+  if(el)el.innerHTML='<p>متصلون فريدون: '+j.uniqueOnline+' • رسائل كلية: '+j.totalMessages+
+   '<br>الخادم: يعمل منذ '+Math.floor(j.server.uptimeSec/60)+' دقيقة • ذاكرة '+j.server.memoryMB+
+   'MB • Supabase: '+esc(j.server.supabase)+' • إصدار '+esc(j.server.version)+'</p>';}catch(e){}
+ try{const j=await api('/api/admin/games');const el=$id('adminGames46');
+  if(el)el.innerHTML=Object.entries(j.games).map(([g,on])=>
+   '<label class="chk"><input type="checkbox" '+(on?'checked':'')+
+   ' onchange="gameToggle46(\''+g+'\',this.checked)"><span>'+g+'</span></label>').join('');}catch(e){}
+ try{const j=await api('/api/admin/moderation-settings');const el=$id('adminMod46');
+  if(el)el.innerHTML='<label class="chk"><input type="checkbox" id="momReview46" '+(j.momentsReview?'checked':'')+
+   '><span>مراجعة اللحظات قبل النشر (معلّقة: '+j.pendingMoments+')</span></label>'+
+   '<input id="bannedWords46" class="field" placeholder="كلمات ممنوعة إضافية (افصل بفاصلة)" value="'+esc((j.bannedWords||[]).join('، '))+'">'+
+   '<button class="btn2" onclick="modSave46()">حفظ إعدادات المراجعة</button>';}catch(e){}
+ try{const j=await api('/api/admin-events');window._adminEvents47=j.events;const el=$id('adminEvents46');
+  if(el)el.innerHTML='<b>الفعاليات</b>'+(j.events.length?j.events.map(e=>
+   '<div class="ordRow"><span>'+esc(e.title)+' <span class="mut">'+(e.paused?'موقوفة':e.active?'نشطة':'غير نشطة')+
+   ' • مشاركون '+e.participants+'</span></span><span>'+
+   '<button class="small2" onclick="eventDetail46(\''+e.id+'\')">تفاصيل</button> '+
+   '<button class="small2" onclick="eventEdit47(\''+e.id+'\')">✏️ تعديل</button> '+
+   '<button class="small2" onclick="eventPause46(\''+e.id+'\','+(!e.paused)+')">'+(e.paused?'استئناف':'إيقاف')+'</button></span></div>').join('')
+   :'<p class="mut">لا فعاليات</p>');}catch(e){}
+};
+window.gameToggle46=async function(id,enabled){try{await api('/api/admin/games',{id,enabled});
+ toast('تم تحديث اللعبة 🎮');}catch(e){toast(e.message);}};
+window.modSave46=async function(){try{await api('/api/admin/moderation-settings',{
+ momentsReview:$id('momReview46').checked,
+ bannedWords:$id('bannedWords46').value.split(/[,،]/).map(x=>x.trim()).filter(Boolean)});
+ toast('انحفظت إعدادات المراجعة 🛡️');}catch(e){toast(e.message);}};
+window.eventSave46=async function(){try{const days=Math.max(1,+$id('evDays46').value||7);
+ await api('/api/admin/event-save',{title:$id('evTitle46').value,desc:$id('evDesc46').value,
+  scope:$id('evScope46').value,scopeId:$id('evScopeId46').value,
+  rewardAmount:+$id('evAmount46').value||0,rewardCurrency:$id('evCurrency46').value,
+  rewardBadge:$id('evBadge46').value,requirePoints:+$id('evReq46').value||0,
+  seasonal:$id('evSeasonal46').checked,period:$id('evSeasonal46').checked?'seasonal':'weekly',
+  startsAt:Date.now(),endsAt:Date.now()+days*86400000});
+ toast('انشئت الفعالية 🎉');loadAdmin();}catch(e){toast(e.message);}};
+window.eventPause46=async function(id,paused){try{await api('/api/admin/event-pause',{id,paused});
+ toast(paused?'أُوقفت الفعالية':'استُؤنفت الفعالية');loadAdmin();}catch(e){toast(e.message);}};
+window.settle46=async function(){try{const j=await api('/api/admin/store/settle-pending',{});
+ toast('تم فحص '+j.checked+' طلب معلق 💳');}catch(e){toast(e.message);}};
+window.refund46=async function(){const orderId=prompt('رقم الطلب للاسترداد');if(!orderId)return;
+ const reason=prompt('سبب الاسترداد')||'';if(!confirm('تأكيد استرداد الطلب '+orderId+'؟'))return;
+ try{await api('/api/admin/store/refund',{orderId,reason});toast('تم الاسترداد ↩️');}
+ catch(e){toast(e.message);}};
+window.rollback46=async function(){try{const j=await api('/api/admin/restore-snapshot');
+ if(!j.available)return toast('لا توجد لقطة قبل الاستعادة');
+ if(!confirm('الرجوع للقطة بتاريخ '+new Date(j.at).toLocaleString('ar')+'؟'))return;
+ await api('/api/admin/restore-rollback',{});toast('تم الرجوع للقطة ✓');loadAdmin();}
+ catch(e){toast(e.message);}};
+setInterval(()=>{const n=$id('famEditName');if(n&&!$id('famCoverFile46')){
+ const inp=document.createElement('input');inp.type='file';inp.id='famCoverFile46';inp.accept='image/*';inp.className='field';
+ inp.onchange=()=>{const file=inp.files[0];if(file)compressImg(file,900,url=>{window._famEditCover=url;toast('انحفظ غلاف العائلة 🖼️ اضغط حفظ');});};
+ const lbl=document.createElement('p');lbl.className='mut';lbl.textContent='🖼️ غلاف العائلة (مستقل عن الشعار):';
+ n.parentNode.insertBefore(lbl,n);n.parentNode.insertBefore(inp,n);}},1500);
+/* moments admin approve/reject buttons */
+const _adminMoments46=window.adminMoments;
+if(_adminMoments46)window.adminMoments=async function(){await _adminMoments46();
+ const box=$id('adminMomBox');if(!box)return;
+ box.querySelectorAll('.card').forEach(card=>{
+  if(card._v46)return;card._v46=true;
+  const m=(card.innerHTML.match(/adminMomMod\('([^']+)'/)||[])[1];if(!m)return;
+  const row=document.createElement('div');row.className='row';
+  row.innerHTML='<button class="small grow" onclick="adminMomMod(\''+m+'\',\'approve\')">✅ اعتماد</button>'+
+   '<button class="small2 grow" onclick="adminMomMod(\''+m+'\',\'reject\')">⛔ رفض</button>';
+  card.appendChild(row);});};
+})();
+</script>
+<script>
+/* 4.6.0 admin extras: report update + suspend reason/days */
+setInterval(()=>{const card=document.getElementById('admin46card');
+ if(card&&!document.getElementById('repUpd46')){
+  const d=document.createElement('div');d.id='repUpd46';
+  d.innerHTML='<h4>🚩 تحديث بلاغ</h4>'+
+  '<div class="row"><input id="repId46" class="field grow" placeholder="رقم البلاغ">'+
+  '<select id="repStatus46" class="field"><option>جديد</option><option>قيد المراجعة</option><option>تم الإجراء</option><option>مرفوض</option></select></div>'+
+  '<div class="row"><input id="repAssignee46" class="field grow" placeholder="المسؤول (رقم المستخدم)">'+
+  '<input id="repAction46" class="field grow" placeholder="الإجراء المتخذ"></div>'+
+  '<button class="small" onclick="repUpdate46()">حفظ تحديث البلاغ</button>'+
+  '<h4>⛔ إيقاف مستخدم بسبب ومدة</h4>'+
+  '<div class="row"><input id="susId46" class="field grow" placeholder="رقم المستخدم">'+
+  '<input id="susDays46" class="field" type="number" min="0" placeholder="أيام (0=دائم)" style="max-width:130px"></div>'+
+  '<input id="susReason46" class="field" placeholder="سبب الإيقاف">'+
+  '<div class="row"><button class="small" onclick="suspend46(true)">إيقاف</button>'+
+  '<button class="small2" onclick="suspend46(false)">فك الإيقاف</button></div>';
+  card.appendChild(d);}},1500);
+window.repUpdate46=async function(){try{
+ const j=await api('/api/admin/report-update',{id:document.getElementById('repId46').value,
+  status:document.getElementById('repStatus46').value,
+  assignee:+document.getElementById('repAssignee46').value||undefined,
+  action:document.getElementById('repAction46').value});
+ toast('انحدّث البلاغ ✓');}catch(e){toast(e.message);}};
+window.suspend46=async function(on){try{
+ await api('/api/admin/suspend-user',{id:+document.getElementById('susId46').value,suspended:on,
+  days:+document.getElementById('susDays46').value||0,
+  reason:document.getElementById('susReason46').value});
+ toast(on?'انوقف المستخدم ⛔':'انفك الإيقاف ✓');}catch(e){toast(e.message);}};
+</script>
+<script>
+/* ===== Stage 4.8.0 client (incl. 4.7.0) audit fixes ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+/* --- helpers --- */
+window.copyId47=async function(id){
+ try{await navigator.clipboard.writeText(String(id));toast('اننسخ ID: '+id+' 📋');}
+ catch(e){prompt('انسخ ID:',String(id));}};
+window.dmReport47=async function(msgId,otherId){
+ const reason=prompt('سبب البلاغ عن هذه الرسالة الخاصة؟');if(reason===null)return;
+ try{await api('/api/report',{id:otherId,dmMessageId:msgId,reason,category:'تحرش'});
+  toast('وصل البلاغ مرتبطًا بالرسالة 🚩');}catch(e){toast(e.message);}};
+window.refundOrder47=async function(orderId){
+ const reason=prompt('سبب استرداد الطلب '+orderId)||'';
+ if(!confirm('تأكيد استرداد الطلب '+orderId+' عبر Moyasar؟'))return;
+ try{await api('/api/admin/store/refund',{orderId,reason});toast('تم الاسترداد ↩️');loadAdmin();}
+ catch(e){toast(e.message);}};
+window.favPerson47=async function(id,btn){
+ try{const j=await api('/api/fav-person',{id});
+  if(me)me.favPeople=j.favPeople;
+  toast(j.favorite?'انضاف لأشخاصك المفضلين ⭐':'انشال من المفضلين');
+  if(btn)btn.textContent=j.favorite?'⭐ مفضل (إزالة)':'⭐ إضافة للمفضلين';
+  const el=$id('favPeople47');if(el)loadFavPeople47();
+ }catch(e){toast(e.message);}};
+window.loadFavPeople47=async function(){
+ const el=$id('favPeople47');if(!el)return;
+ try{const j=await api('/api/fav-people');
+  el.innerHTML=j.people.length?j.people.map(u=>'<div class="ordRow"><span>'+(u.online?'🟢 ':'')+vipBadge(u.vip)+esc(u.name)+' <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></span><span>'+
+   '<button class="small2" onclick="openDmRead('+u.id+',\''+dmArg(u.name)+'\')">خاص</button> '+
+   '<button class="small2" onclick="showProfile('+u.id+')">الملف</button> '+
+   '<button class="small2" onclick="favPerson47('+u.id+')">إزالة ⭐</button></span></div>').join('')
+   :'<p class="mut">لا أشخاص مفضلين بعد — أضف من ملف أي شخص ⭐</p>';
+ }catch(e){}};
+/* --- owner shop item edit fill --- */
+window.ownerItemEdit47=function(id){
+ const it=(window._ownerItems47||[]).find(x=>x.id===id);
+ if(!it)return toast('ما لقيت المنتج، حدّث اللوحة');
+ const set=(fid,v)=>{const e=$id(fid);if(e)e.value=(v===undefined||v===null?'':v);};
+ set('ownItId',it.id);set('ownItName',it.name);set('ownItKind',it.kind);set('ownItIcon',it.icon);
+ set('ownItDesc',it.desc);set('ownItPrice',it.price);set('ownItCur',it.currency);
+ set('ownItDur',it.durationDays);set('ownItAccess',it.access||'paid');set('ownItMinVip',it.minVip||0);
+ set('ownItCss',it.css);set('ownItValue',it.value);set('ownItAnim',it.anim||'zoom');
+ set('ownItStock',it.stock===null||it.stock===undefined?'':it.stock);
+ const h=$id('ownItHidden');if(h)h.checked=!!it.hidden;
+ window._ownItImage=undefined;
+ const prev=$id('ownItImgPrev');
+ if(prev)prev.innerHTML=it.image?'<img src="'+it.image+'" style="width:90px;height:90px;object-fit:cover;border-radius:12px"><p class="mut">الصورة الحالية — ارفع جديدة لاستبدالها</p>':'';
+ const el=$id('ownItId');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});
+ toast('تعبّت بيانات المنتج ✏️ عدّل ثم احفظ (الفارغ يبقى كما هو)');};
+/* --- event edit fill + save with id --- */
+window.eventEdit47=function(id){
+ const e=(window._adminEvents47||[]).find(x=>x.id===id);
+ if(!e)return toast('ما لقيت الفعالية، حدّث اللوحة');
+ window._evEdit47={id:e.id,startsAt:e.startsAt,endsAt:e.endsAt};
+ const set=(fid,v)=>{const el=$id(fid);if(el)el.value=(v===undefined||v===null?'':v);};
+ set('evTitle46',e.title);set('evDesc46',e.desc);set('evScope46',e.scope||'public');
+ set('evScopeId46',e.scopeId);set('evAmount46',e.rewardAmount||0);set('evCurrency46',e.rewardCurrency||'coins');
+ set('evBadge46',e.rewardBadge);set('evReq46',e.requirePoints||0);
+ const days=Math.max(1,Math.ceil((e.endsAt-Date.now())/86400000));set('evDays46',days);
+ const sea=$id('evSeasonal46');if(sea)sea.checked=!!e.seasonal;
+ const el=$id('evTitle46');if(el)el.scrollIntoView({behavior:'smooth',block:'center'});
+ toast('تعبّت بيانات الفعالية ✏️ عدّل ثم اضغط إنشاء/حفظ');};
+const _eventSave46=window.eventSave46;
+if(_eventSave46)window.eventSave46=async function(){
+ if(!window._evEdit47)return _eventSave46();
+ try{const days=Math.max(1,+$id('evDays46').value||7);
+  const orig=window._evEdit47;
+  await api('/api/admin/event-save',{id:orig.id,title:$id('evTitle46').value,desc:$id('evDesc46').value,
+   scope:$id('evScope46').value,scopeId:$id('evScopeId46').value,
+   rewardAmount:+$id('evAmount46').value||0,rewardCurrency:$id('evCurrency46').value,
+   rewardBadge:$id('evBadge46').value,requirePoints:+$id('evReq46').value||0,
+   seasonal:$id('evSeasonal46').checked,period:$id('evSeasonal46').checked?'seasonal':'weekly',
+   startsAt:orig.startsAt,endsAt:Math.max(orig.endsAt,Date.now()+days*86400000)});
+  window._evEdit47=null;toast('انحفظ تعديل الفعالية 🎉');loadAdmin();
+ }catch(e){toast(e.message);}};
+/* --- moderator panel --- */
+window.repStatus47=async function(id,status){
+ try{await api('/api/admin/report-update',{id,status});toast('انحدّث البلاغ ✓');loadModerator47();}
+ catch(e){toast(e.message);}};
+window.momMod47=async function(id,action){
+ try{await api('/api/admin/moments/moderate',{id,action});toast('تم 🛡️');loadModerator47();
+  if($id('adminMomBox')&&window.adminMoments)adminMoments();}
+ catch(e){toast(e.message);}};
+window.modSettings47=async function(){
+ try{await api('/api/admin/moderation-settings',{momentsReview:$id('modReview47').checked});
+  toast('انحفظت إعدادات الإشراف 🛡️');}catch(e){toast(e.message);}};
+window.loadModerator47=async function(){
+ const box=$id('moderatorBox47');if(!box)return;
+ box.innerHTML='<p class="mut">جاري التحميل...</p>';
+ try{
+  const [rep,mom,sett]=await Promise.all([
+   api('/api/admin/reports'),api('/api/admin/moments'),api('/api/admin/moderation-settings')]);
+  const pending=mom.moments.filter(m=>m.status==='pending');
+  box.innerHTML=
+   '<label class="chk"><input type="checkbox" id="modReview47" '+(sett.momentsReview?'checked':'')+
+   '><span>مراجعة اللحظات قبل النشر (معلّقة الآن: '+sett.pendingMoments+')</span></label>'+
+   '<button class="btn2" onclick="modSettings47()">حفظ إعدادات الإشراف</button>'+
+   '<h4>🚩 البلاغات ('+rep.reports.length+')</h4>'+
+   (rep.reports.length?rep.reports.map(r=>'<div class="card"><b>'+esc(r.fromName||'')+'</b> '+
+    '<span class="mut">'+esc(r.category||'')+' • '+esc(r.status||(r.done?'تم الإجراء':'جديد'))+' • '+new Date(r.at).toLocaleString('ar')+'</span>'+
+    '<p>'+esc(r.reason||'')+'</p>'+
+    (r.dmMessageId?'<p class="mut">💬 رسالة خاصة مبلّغ عنها: «'+esc(r.dmText||'')+'»</p>':'')+
+    (r.momentId?'<p class="mut">🌟 منشور لحظات: '+esc(r.momentId)+'</p>':'')+
+    '<div class="row"><button class="small2 grow" onclick="repStatus47(\''+r.id+'\',\'قيد المراجعة\')">قيد المراجعة</button>'+
+    '<button class="small grow" onclick="repStatus47(\''+r.id+'\',\'تم الإجراء\')">تم الإجراء ✓</button>'+
+    '<button class="small2 grow" onclick="repStatus47(\''+r.id+'\',\'مغلق\')">إغلاق</button></div></div>').join('')
+    :'<p class="mut">لا بلاغات</p>')+
+   '<h4>🌟 لحظات قيد المراجعة ('+pending.length+')</h4>'+
+   (pending.length?pending.map(m=>'<div class="card"><b>'+esc((m.author||{}).name||'')+'</b> '+
+    '<span class="mut">⏳ pending • '+new Date(m.createdAt).toLocaleString('ar')+'</span>'+
+    '<p>'+esc(m.text||(m.image?'📷 صورة':m.audio?'🎤 لحظة صوتية':''))+'</p>'+
+    (m.image?'<img src="'+m.image+'" style="width:100%;border-radius:12px">':'')+
+    '<div class="row"><button class="small grow" onclick="momMod47(\''+m.id+'\',\'approve\')">✅ اعتماد</button>'+
+    '<button class="small2 grow" onclick="momMod47(\''+m.id+'\',\'reject\')">⛔ رفض</button>'+
+    '<button class="small2 grow" onclick="momMod47(\''+m.id+'\',\'hide\')">🙈 إخفاء</button></div></div>').join('')
+    :'<p class="mut">لا لحظات معلّقة</p>');
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}};
+/* --- profile fields save --- */
+window.saveProfile47=async function(){
+ try{const j=await api('/api/profile',{
+   gender:$id('pfGender47').value,country:$id('pfCountry47').value,city:$id('pfCity47').value,
+   birthdate:$id('pfBirth47').value,
+   age:$id('pfBirth47').value?undefined:(+$id('pfAge47').value||undefined),
+   privacy:{showProfile:!(me.privacy&&me.privacy.showProfile===false),
+    dmFrom:(me.privacy&&me.privacy.dmFrom)||'follow',
+    showLastSeen:!(me.privacy&&me.privacy.showLastSeen===false),
+    showRoomPresence:!(me.privacy&&me.privacy.showRoomPresence===false),
+    showOnline:!(me.privacy&&me.privacy.showOnline===false),
+    showDetails:$id('pfShowDetails47').checked}});
+  me=j.user;toast('انحفظت بيانات الملف ✓');renderMe();
+ }catch(e){toast(e.message);}};
+/* --- renderMe extras: verify, profile fields, fav people, moderator --- */
+const _renderMe47=renderMe;
+renderMe=async function(){await _renderMe47();
+ if(!me)return;const box=$id('meBox');if(!box)return;
+ if(!$id('verifyCard47')){
+  const d=document.createElement('div');d.className='card';d.id='verifyCard47';
+  d.innerHTML='<b>☑️ توثيق الحساب</b><div id="verifyStatus47"><p class="mut">جاري التحميل...</p></div>';
+  box.appendChild(d);
+  api('/api/verify/status').then(j=>{
+   const el=$id('verifyStatus47');if(!el)return;
+   if(j.verified)el.innerHTML='<p>حسابك موثّق ☑️</p>';
+   else if(j.request&&j.request.status==='pending')
+    el.innerHTML='<p class="mut">طلب التوثيق قيد المراجعة ⏳ (أُرسل '+new Date(j.request.at).toLocaleDateString('ar')+')</p>';
+   else el.innerHTML=(j.request&&j.request.status==='rejected'?'<p class="mut">طلبك السابق ما انقبل، تقدر ترسل طلب جديد.</p>':'')+
+    '<button class="btn" onclick="verifyRequestV5().then(()=>renderMe())">طلب توثيق الحساب ☑️</button>';
+  }).catch(()=>{});
+ }
+ if(!$id('profileFields47')){
+  const d=document.createElement('div');d.className='card';d.id='profileFields47';
+  d.innerHTML='<b>🧑 بيانات ملفي</b>'+
+   '<p class="mut">ID حسابك: '+me.id+' <button class="small2" onclick="copyId47('+me.id+')">📋 نسخ ID</button>'+
+   ' • 👁️ زوار ملفك: '+(me.profileViews||0)+'</p>'+
+   '<select id="pfGender47" class="field"><option value="">الجنس (اختياري)</option>'+
+   '<option '+(me.gender==='ذكر'?'selected':'')+'>ذكر</option>'+
+   '<option '+(me.gender==='أنثى'?'selected':'')+'>أنثى</option></select>'+
+   '<div class="row"><input id="pfCountry47" class="field grow" placeholder="الدولة" value="'+esc(me.country||'')+'">'+
+   '<input id="pfCity47" class="field grow" placeholder="المدينة" value="'+esc(me.city||'')+'"></div>'+
+   '<label class="mut">تاريخ الميلاد (اختياري)</label>'+
+   '<input id="pfBirth47" class="field" type="date" value="'+esc(me.birthdate||'')+'">'+
+   '<input id="pfAge47" class="field" type="number" min="13" max="120" placeholder="العمر" value="'+(me.age||'')+'">'+
+   '<label class="chk"><input type="checkbox" id="pfShowDetails47" '+
+   ((!me.privacy||me.privacy.showDetails!==false)?'checked':'')+
+   '><span>إظهار الجنس/الدولة/المدينة/العمر في ملفي للآخرين</span></label>'+
+   '<button class="btn" onclick="saveProfile47()">حفظ بيانات الملف</button>';
+  box.appendChild(d);
+ }
+ if(!$id('favCard47')){
+  const d=document.createElement('div');d.className='card';d.id='favCard47';
+  d.innerHTML='<b>⭐ أشخاصي المفضلون</b><div id="favPeople47"><p class="mut">جاري التحميل...</p></div>';
+  box.appendChild(d);loadFavPeople47();
+ }
+ if(me.staffRole==='moderator'&&!me.isAdmin&&!$id('moderatorCard47')){
+  const d=document.createElement('div');d.className='card';d.id='moderatorCard47';
+  d.innerHTML='<b>🛡️ لوحة الإشراف (مشرف)</b>'+
+   '<p class="mut">البلاغات ومراجعة اللحظات وإعدادات الإشراف. صلاحيات المالك (VIP/رصيد/نسخة/أسعار/طاقم) للمالك فقط.</p>'+
+   '<button class="btn" onclick="loadModerator47()">فتح لوحة الإشراف</button>'+
+   '<div id="moderatorBox47"></div>';
+  box.appendChild(d);
+ }
+};
+/* --- showProfile extras: fav, copy ID, fields, visitors --- */
+const _showProfile47=window.showProfile;
+window.showProfile=async function(id){await _showProfile47(id);
+ const p=$id('panel');if(!p||p.hidden||$id('profile47'))return;
+ try{const j=await api('/api/profile/'+id);if(!j.user)return;
+  const u=j.user;const d=document.createElement('div');d.id='profile47';
+  const details=[];
+  if(u.gender)details.push('🧑 '+esc(u.gender));
+  if(u.country||u.city)details.push('📍 '+esc([u.country,u.city].filter(Boolean).join(' - ')));
+  const age=u.agePublic!==undefined?u.agePublic:u.age;
+  if(age)details.push('🎂 العمر '+age);
+  d.innerHTML=(details.length?'<p class="mut">'+details.join(' • ')+'</p>':'')+
+   '<p class="mut">👁️ زوار الملف: '+(j.profileViews!==undefined?j.profileViews:(u.profileViews||0))+'</p>'+
+   '<div class="row"><button class="small2 grow" onclick="copyId47('+u.id+')">📋 نسخ ID ('+u.id+')</button>'+
+   (me&&u.id!==me.id?'<button class="small grow" onclick="favPerson47('+u.id+',this)">'+
+    (j.isFavorite?'⭐ مفضل (إزالة)':'⭐ إضافة للمفضلين')+'</button>':'')+'</div>';
+  p.appendChild(d);
+ }catch(e){}};
+/* --- discover via /api/rooms/search with filters --- */
+let discT47=null,discSeq47=0;
+window.loadDiscover=function(){
+ clearTimeout(discT47);const seq=++discSeq47;
+ discT47=setTimeout(async()=>{
+  if(seq!==discSeq47)return;
+  const box=$id('discBox');if(!box)return;
+  const q=($id('discSearch')?$id('discSearch').value:'').trim();
+  let cats=['الكل','عام','سوالف','ألعاب','مسابقات','ثقافة','شعر وأدب','تقنية','رياضة','عائلي'];
+  try{const c=await api('/api/content');if(c.categories)cats=['الكل'].concat(c.categories);}catch(e){}
+  const dc=$id('discCats');
+  if(dc)dc.innerHTML=cats.map(c=>'<button class="small2" onclick="discCatGo(\''+esc(c)+'\')">'+esc(c)+'</button>').join('');
+  const cat=(typeof discCat!=='undefined'&&discCat&&discCat!=='الكل')?discCat:'';
+  const params=new URLSearchParams({limit:'50'});
+  if(q)params.set('q',q);
+  if(cat)params.set('category',cat);
+  const lang=$id('discLang47')?$id('discLang47').value:'';
+  const interest=$id('discInterest47')?$id('discInterest47').value.trim():'';
+  const status=$id('discStatus47')?$id('discStatus47').value:'';
+  const active=$id('discActive47')?$id('discActive47').checked:false;
+  if(lang)params.set('language',lang);
+  if(interest)params.set('interest',interest);
+  if(status)params.set('status',status);
+  if(active)params.set('active','1');
+  let rs=[],total=0;
+  try{const j=await api('/api/rooms/search?'+params.toString());rs=j.rooms||[];total=j.total||rs.length;}
+  catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';return;}
+  if(seq!==discSeq47)return;
+  let html='<h3>الرومات ('+total+')</h3><div class="grid">'+rs.map(r=>
+   '<div class="room"><div class="cover">'+(r.cover?'<img src="'+r.cover+'" style="width:100%;height:100%;object-fit:cover;border-radius:13px">':'🎙️')+'</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+(r.speakers||0)+' متحدث • المضيف '+esc(r.ownerName||'')+((r.ownerVip||0)>=5?' 👑 VIP'+r.ownerVip:'')+'<br>'+esc(r.category||'عام')+' • '+esc(r.status||'')+' • '+(r.language==='en'?'English':'عربي')+((r.interests||[]).length?' • '+r.interests.map(esc).join('، '):'')+'<br>'+esc(r.desc||'')+'</span>'+
+   '<button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button>'+
+   '<button class="small2" style="width:100%;margin-top:6px" onclick="favRoomV4(\''+r.id+'\')">⭐ مفضلة</button>'+
+   '<button class="small2" style="width:100%;margin-top:6px" onclick="shareRoomV4(\''+r.id+'\',\''+esc(r.name)+'\')">🔗 مشاركة</button></div>').join('')+'</div>';
+  if(me){try{const v=await api('/api/visited');
+    if(v.visited.length)html+='<h3>رومات زرتها</h3>'+v.visited.map(r=>'<div class="card row"><span class="grow"><b>'+esc(r.name)+'</b> <span class="mut">'+r.count+' موجود</span></span><button class="small" onclick="joinRoom(\''+r.id+'\')">دخول</button></div>').join('');
+   }catch(e){}}
+  if(q&&me){
+   try{const us=await api('/api/users?q='+encodeURIComponent(q));
+    if(us.length)html+='<h3>مستخدمون</h3>'+us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></div><button class="small2" onclick="openDmRead('+u.id+',\''+dmArg(u.name)+'\')">خاص</button><button class="small" onclick="showProfile('+u.id+')">ملف</button></div>').join('');
+   }catch(e){}
+   try{const ms=await api('/api/messages/search?q='+encodeURIComponent(q));
+    if(ms.results.length)html+='<h3>رسائل</h3>'+ms.results.map(m=>'<div class="card"><b>'+esc(m.fromName)+'</b> '+esc(m.text)+'<div class="mut">'+new Date(m.at).toLocaleString('ar')+'</div></div>').join('');
+   }catch(e){}
+  }
+  if(seq===discSeq47)box.innerHTML=html||'<p class="mut">لا نتائج</p>';
+ },200);};
+setInterval(()=>{
+ const disc=$id('v-discover');
+ if(disc&&!$id('discFilters47')){
+  const d=document.createElement('div');d.id='discFilters47';d.className='card';
+  d.innerHTML='<b>🔎 فلاتر الاكتشاف</b>'+
+   '<div class="row"><select id="discLang47" class="field grow"><option value="">كل اللغات</option><option value="ar">عربي</option><option value="en">English</option></select>'+
+   '<select id="discStatus47" class="field grow"><option value="">كل الحالات</option><option>مفتوحة</option><option>خاصة</option><option>مقفلة</option><option>مغلقة</option><option>موقوفة</option></select></div>'+
+   '<input id="discInterest47" class="field" placeholder="اهتمام (مثال: رياضة)">'+
+   '<label class="chk"><input type="checkbox" id="discActive47"><span>النشطة الآن فقط (فيها موجودون)</span></label>';
+  const box=$id('discBox');
+  if(box)disc.insertBefore(d,box);else disc.appendChild(d);
+  ['discLang47','discStatus47','discActive47'].forEach(fid=>{
+   const el=$id(fid);if(el)el.onchange=()=>loadDiscover();});
+  const inp=$id('discInterest47');if(inp)inp.oninput=()=>loadDiscover();
+ }
+},1200);
+/* --- presence: frame + no duplicate entrance bubble --- */
+const _showEntrance47=showEntrance;
+showEntrance=function(m){
+ window._lastEntrance47={userId:m&&m.userId,roomId:m&&m.roomId,at:Date.now()};
+ _showEntrance47(m);
+ /* remove the chat bubble added by entrance; roomPresence bubble is the one kept */
+ const cb=$id('chatBox');
+ if(cb&&m&&m.text){
+  const bubbles=cb.querySelectorAll('.bubble');
+  for(let i=bubbles.length-1;i>=0;i--){
+   if(bubbles[i].textContent===m.text){bubbles[i].remove();break;}}}
+};
+const _presenceSeen47={};
+function showPresence47(m){
+ if(!curRoom||m.roomId!==curRoom)return;
+ const key=m.roomId+':'+(m.userId||m.name)+':'+m.kind;
+ const now=Date.now();
+ if(now-(_presenceSeen47[key]||0)<2500)return;
+ _presenceSeen47[key]=now;
+ const d=document.createElement('div');
+ d.className='bubble presenceBubble'+(m.isFriend?' friend':'');
+ const frameStyle=m.frameCss?' style="box-shadow:'+esc(m.frameCss)+';border-radius:50%"':'';
+ const av=m.avatar?'<img src="'+m.avatar+'"'+frameStyle+'>'
+  :'<span style="font-size:24px;display:inline-flex;width:30px;height:30px;align-items:center;justify-content:center"'+frameStyle+'>'+esc(m.avatarEmoji||(m.kind==='join'?'👋':'🚪'))+'</span>';
+ d.innerHTML=av+'<span>'+(m.isFriend?'⭐ صديقك ':'')+(m.vip>=1?vipBadge(m.vip):'')+'<b>'+esc(m.name)+'</b> '+
+  (m.kind==='join'?'دخل الغرفة':'غادر الغرفة')+
+  (m.isNew&&m.kind==='join'?' <span class="lvl">عضو جديد 🌟</span>':'')+
+  (m.entrance&&m.kind==='join'?' • '+esc(m.entrance.icon)+' '+esc(m.entrance.name):'')+'</span>';
+ $('chatBox').appendChild(d);
+ $('roomView').scrollTop=$('roomView').scrollHeight;
+ if(m.isFriend)toast((m.kind==='join'?'⭐ صديقك ':'👋 صديقك ')+m.name+(m.kind==='join'?' دخل الغرفة':' غادر الغرفة'));
+}
+/* --- socket listeners: presence replace, gamesSettings, gameInvite --- */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket)return;
+ if(socket._s3hooked&&!socket._v47presence){
+  socket._v47presence=true;
+  socket.off('roomPresence');
+  socket.on('roomPresence',showPresence47);
+ }
+ if(!socket._v47sock){
+  socket._v47sock=true;
+  socket.on('gamesSettings',g=>{
+   window._gamesSettings47=g;
+   toast('🎮 تحدثت إعدادات الألعاب من الإدارة');
+   const gb=$id('gamesBox');
+   if(gb&&gb.offsetParent!==null&&window.loadGamesCenter)loadGamesCenter();
+  });
+  socket.on('gameInvite',m=>{
+   const gname={quiz:'لعبة الأسئلة 🎮',word:'تخمين الكلمة 🔤',ludo:'لودو 🎲',domino:'دومينو 🁢'}[m.game]||m.game;
+   toast('🎮 '+m.from+' دعاك تلعب '+gname+' بغرفة '+m.roomName);
+   if(confirm(m.from+' دعاك تلعب '+gname+' بغرفة '+m.roomName+'، تدخل الغرفة؟'))joinRoom(m.roomId);
+  });
+ }
+},600);
+/* --- invite friend to quiz/word --- */
+window.gameInvite47=async function(game){
+ if(!curRoom)return toast('ادخل غرفة أول 🎮');
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends||[];}catch(e){}
+ if(!friends.length)return toast('لا أصدقاء بعد لدعوتهم 🎮');
+ const gname=game==='quiz'?'لعبة الأسئلة 🎮':'تخمين الكلمة 🔤';
+ panel('<h3>👥 ادع صديقًا لـ'+gname+'</h3>'+friends.map(u=>
+  '<div class="row" style="margin:8px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+esc(u.name)+'</span>'+
+  '<button class="small" onclick="socket.emit(\'gameInvite\',{userId:'+u.id+',game:\''+game+'\'});toast(\'انرسلت الدعوة 🎮\');closePanel()">دعوة</button></div>').join(''));};
+const _loadGames47=window.loadGamesCenter;
+if(_loadGames47)window.loadGamesCenter=async function(){await _loadGames47();
+ const box=$id('gamesBox');if(!box||$id('gameInvite47'))return;
+ const d=document.createElement('div');d.className='card';d.id='gameInvite47';
+ d.innerHTML='<b>👥 دعوة صديق للعبة بالغرفة</b>'+
+  '<div class="row"><button class="small grow" onclick="gameInvite47(\'quiz\')">🎮 دعوة للأسئلة</button>'+
+  '<button class="small grow" onclick="gameInvite47(\'word\')">🔤 دعوة للكلمات</button></div>'+
+  '<p class="mut">سجل الألعاب يسجل كل المشاركين، مو الفائز بس.</p>';
+ box.appendChild(d);};
+/* --- owner: set/revoke admin form --- */
+window.setAdmin47=async function(make){
+ const id=+$id('setAdminId47').value;
+ if(!id)return toast('اكتب ID المستخدم');
+ if(!confirm((make?'تعيين':'سحب')+' إدارة المستخدم '+id+'؟'))return;
+ try{const j=await api('/api/admin/set-admin',{id,isAdmin:make});
+  toast(make?'صار مديرًا 👑':'انسحبت الإدارة ✓');loadAdmin();
+ }catch(e){toast(e.message);}};
+setInterval(()=>{
+ const box=$id('ownerBoxV43');
+ if(box&&me&&me.isOwner&&!$id('setAdmin47')){
+  const d=document.createElement('div');d.id='setAdmin47';
+  d.innerHTML='<h4>👑 تعيين / سحب مدير (isAdmin)</h4>'+
+   '<p class="mut">بيد المالك فقط. المدير الأول محمي ولا تُسحب إدارته.</p>'+
+   '<div class="row"><input id="setAdminId47" class="field grow" type="number" placeholder="ID المستخدم">'+
+   '<button class="small grow" onclick="setAdmin47(true)">تعيين مدير 👑</button>'+
+   '<button class="small2 grow" onclick="setAdmin47(false)">سحب الإدارة</button></div>';
+  box.appendChild(d);
+ }
+ /* owner shop image file */
+ const f=$id('ownItImgFile');
+ if(f&&!f._v47){f._v47=true;
+  f.onchange=()=>{const file=f.files[0];if(!file)return;
+   compressImg(file,600,url=>{window._ownItImage=url;
+    const prev=$id('ownItImgPrev');
+    if(prev)prev.innerHTML='<img src="'+url+'" style="width:90px;height:90px;object-fit:cover;border-radius:12px"><p class="mut">صورة جديدة جاهزة — اضغط حفظ المنتج 📷</p>';
+    toast('انحفظت صورة المنتج، اضغط حفظ 🖼️');});};}
+ /* auth phone only in register mode */
+ const ph=$id('authPhone');
+ if(ph&&typeof authMode!=='undefined')ph.hidden=authMode!=='register';
+},1200);
+/* --- hide owner-only controls from non-owner admins --- */
+setInterval(()=>{
+ if(!me||!me.isAdmin||me.isOwner)return;
+ const box=$id('adminBox');if(!box)return;
+ box.querySelectorAll('.vipSel').forEach(el=>el.style.display='none');
+ const ownerFns=['adminBackup','adminRestore','adminGiftSave','adminGiftDelete','adminGiftEdit',
+  'adminContentSave','adminCatsSave','adminContentDelete','vipGrant','staffRoleGo','shopSave','shopDelete',
+  'adminPackagePriceV5','settle46','refund46','rollback46','adminBalance','ownerGrant','ownerRevoke',
+  'ownerItemSave','ownerItemVis','refundOrder47'];
+ box.querySelectorAll('button').forEach(b=>{
+  const oc=b.getAttribute('onclick')||'';
+  if(ownerFns.some(fn=>oc.includes(fn+'(')))b.style.display='none';});
+ ['vgId','vgLevel','vgDays','staffId','staffRole','staffList','shopId','shopName','shopPrice','shopStock',
+  'shopCur','shopKind','agIcon','agTitle','agCost','agCat','ctKind','ctName','ctCss','ctCats',
+  'pkgId','pkgAmount','balCoins','balDia','restoreFile','egId','egIcon','egTitle','egCost','egCat',
+  'evAmount46','evCurrency46','evReward'].forEach(fid=>{
+   const el=$id(fid);if(el)el.style.display='none';});
+ if(!$id('ownerOnlyNote47')){
+  const n=document.createElement('p');n.id='ownerOnlyNote47';n.className='mut';
+  n.textContent='👑 أزرار المالك (VIP/رصيد/نسخة احتياطية/أسعار/طاقم/مكافأة فعالية) مخفية لأنها صلاحية المالك (المدير الأول) فقط.';
+  box.insertBefore(n,box.firstChild);}
+},1200);
+})();
+</script>
+<script>
+/* ===== Stage 4.8.0 client: presence, progress, export, backup codes, dm typing ===== */
+(function(){
+ const $id=id=>document.getElementById(id);
+ window.setPresence48=async v=>{try{await api('/api/me/presence',{method:'POST',body:{status:v}});toast('حالتك: '+({available:'متاح 🟢',busy:'مشغول 🔴',away:'بعيد 🟡',invisible:'مخفي ⚫'}[v]||v));}catch(e){toast(e.message);}};
+ window.showProgress48=async()=>{try{const j=await api('/api/me/progress');
+  panel('<h3>📈 تقدمي</h3><p>المستوى '+j.level+' • '+j.xp+' XP • باقي '+j.remaining+' XP للمستوى الجاي</p>'+
+  '<div style="height:12px;background:#0004;border-radius:8px"><div style="height:12px;width:'+j.pct+'%;background:linear-gradient(90deg,#7c3aed,#f5c518);border-radius:8px"></div></div>'+
+  j.badges.map(b=>'<p>'+b.icon+' '+esc(b.name)+' — '+b.cur+'/'+b.goal+' ('+b.pct+'%) '+(b.earned?'✅':'')+'</p>').join('')+
+  '<button class="btn2" onclick="closePanel()">إغلاق</button>');}catch(e){toast(e.message);}};
+ window.exportData48=async()=>{try{const j=await api('/api/me/export');
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
+  a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك 📥');}catch(e){toast(e.message);}};
+ window.backupCodes48=async()=>{const pw=prompt('اكتب كلمة سرك لتوليد رموز استعادة احتياطية:');if(!pw)return;
+  try{const j=await api('/api/me/backup-codes',{method:'POST',body:{password:pw}});
+   panel('<h3>🔐 رموز الاستعادة</h3><p class="mut">احفظها بمكان آمن، ما تظهر مرة ثانية. كل رمز مرة واحدة.</p>'+
+   j.codes.map(c=>'<p dir="ltr" style="font-family:monospace;font-size:18px;text-align:center">'+esc(c)+'</p>').join('')+
+   '<button class="btn2" onclick="closePanel()">حفظتها، إغلاق</button>');}catch(e){toast(e.message);}};
+ window.recoverCode48=async()=>{const idf=prompt('اسم المستخدم أو البريد أو الجوال أو ID:');if(!idf)return;
+  const code=prompt('رمز الاستعادة الاحتياطي:');if(!code)return;
+  const np=prompt('كلمة السر الجديدة (6 أحرف على الأقل):');if(!np)return;
+  try{const j=await api('/api/recover/code',{method:'POST',body:{identifier:idf,code,newPassword:np}});
+   toast('تمت الاستعادة ✅ باقي رموز: '+j.remaining+'. سجل دخولك بكلمة السر الجديدة');}catch(e){toast(e.message);}};
+ /* inject into account panel when it opens */
+ setInterval(()=>{const p=$id('panel');if(!p||p.hidden||$id('v48Box'))return;
+  if(!/حسابي|الملف الشخصي|تعديل/.test(p.textContent||''))return;
+  const d=document.createElement('div');d.id='v48Box';
+  d.innerHTML='<hr><h4>⚙️ حالتي وبياناتي</h4><div class="row">'+
+   '<button class="small" onclick="setPresence48(\'available\')">🟢 متاح</button>'+
+   '<button class="small" onclick="setPresence48(\'busy\')">🔴 مشغول</button>'+
+   '<button class="small" onclick="setPresence48(\'away\')">🟡 بعيد</button>'+
+   '<button class="small" onclick="setPresence48(\'invisible\')">⚫ مخفي</button></div>'+
+   '<div class="row"><button class="small2" onclick="showProgress48()">📈 تقدمي وشاراتي</button>'+
+   '<button class="small2" onclick="exportData48()">📥 تصدير بياناتي</button>'+
+   '<button class="small2" onclick="backupCodes48()">🔐 رموز استعادة</button></div>';
+  p.appendChild(d);},900);
+ /* recover-by-code link on login screen */
+ setInterval(()=>{if($id('recoverCode48Btn'))return;
+  const anchor=[...document.querySelectorAll('button')].find(b=>/استعادة|نسيت/.test(b.textContent||''));
+  if(!anchor)return;const b=document.createElement('button');b.id='recoverCode48Btn';b.className=anchor.className;
+  b.textContent='🔐 استعادة برمز احتياطي';b.onclick=()=>recoverCode48();
+  anchor.parentNode.insertBefore(b,anchor.nextSibling);},900);
+ /* dm typing indicator */
+ if(window.socket&&socket.on){socket.on('dmTyping',d=>{const b=$id('dmBox');if(!b)return;
+   let t=$id('dmTyping48');if(!t){t=document.createElement('div');t.id='dmTyping48';t.className='mut';b.appendChild(t);}
+   t.textContent=(d.name||'')+' يكتب الآن…';clearTimeout(t._h);t._h=setTimeout(()=>t.remove(),2500);});
+  document.addEventListener('input',e=>{if(e.target&&e.target.id==='dmInput'&&window.dmTarget&&dmTarget.id)
+   socket.emit('dmTyping',{toUserId:dmTarget.id});});}
+})();
+</script>
 </body></html>
+
