@@ -158,6 +158,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 <input type="file" id="bgFile" accept="image/*" hidden>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
 let token=localStorage.token||'',me=null,following=[],blocked=[],socket=null,allRooms=[],activeUsers=[],roomTab='pop';
 let curRoom=null,mySeat=null,muted=false,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
 if(localStorage.theme==='dark')document.body.classList.add('dark');
@@ -224,7 +225,7 @@ function renderRooms(){let rs=allRooms.filter(r=>r.name.includes($('roomSearch')
  if(roomTab==='mine')rs=rs.filter(r=>me&&r.ownerId===me.id);
  $('roomsGrid').innerHTML=rs.length?rs.map((r,i)=>'<div class="room"><div class="cover" style="background:'+COVERS[i%4]+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • المضيف '+esc(r.ownerName||'')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')
  :'<p class="mut">'+(roomTab==='mine'?'ما عندك رومات، اضغط + وسو رومك':'لا رومات')+'</p>';}
-function renderActive(){$('activeList').innerHTML=activeUsers.length?activeUsers.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0]||'؟')+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b><div class="mut">متصل الآن • ID '+u.id+'</div></div>'+(me&&u.id!==me.id?'<button class="small" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button>':'')+'</div>').join(''):'<p class="mut">لا أحد متصل</p>';}
+function renderActive(){$('activeList').innerHTML=activeUsers.length?activeUsers.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0]||'؟')+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b><div class="mut">متصل الآن • ID '+u.id+'</div></div>'+(me&&u.id!==me.id?'<button class="small" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button>':'')+'</div>').join(''):'<p class="mut">لا أحد متصل</p>';}
 $('plusBtn').onclick=()=>{if(!me)return toast('سجل دخولك لإنشاء روم');
  panel('<h3>إنشاء روم</h3><input id="nrName" class="field" placeholder="اسم الروم"><input id="nrPass" class="field" placeholder="كلمة سر (اختياري = روم خاص)"><button class="btn" onclick="createRoom()">إنشاء ودخول</button>');};
 window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,password:$('nrPass').value},r=>{if(!r.ok)return toast(r.error);closePanel();joinRoom(r.room.id);});};
@@ -275,7 +276,7 @@ function claimFreeSeat(){const d=lastSync;if(!d)return false;
 $('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
- (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>')+
+ (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+dmArg(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>')+
  (isHost&&socketId!==socket.id?'<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button><button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>':''));};
 /* chat */
 function bubble(html){const d=document.createElement('div');d.className='bubble';d.innerHTML=html;$('chatBox').appendChild(d);$('roomView').scrollTop=$('roomView').scrollHeight;}
@@ -399,7 +400,7 @@ window.reportUser=async id=>{const reason=prompt('سبب الإبلاغ؟');if(r
 $('peopleSearch').oninput=()=>loadPeople();
 async function loadPeople(){if(!me){$('peopleList').innerHTML='<p class="mut">سجل دخولك عشان تشوف الناس وتتابعهم</p>';return;}
  try{const us=await api('/api/users?q='+encodeURIComponent($('peopleSearch').value.trim()));
- $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span><div class="mut">'+esc(u.bio||'')+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد، ادع أصدقاءك بالرابط</p>';}catch(e){}}
+ $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span><div class="mut">'+esc(u.bio||'')+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div><button class="small2" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button><button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد، ادع أصدقاءك بالرابط</p>';}catch(e){}}
 $('inviteBtn').onclick=()=>{const others=activeUsers.filter(u=>!me||u.id!==me.id);
  panel('<h3>ادع صديق للروم</h3>'+(others.length?others.map(u=>'<div class="row" style="margin:8px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+'</span><button class="small" onclick="socket.emit(\'invite\',{userId:'+u.id+'});toast(\'انرسلت الدعوة\');closePanel()">دعوة</button></div>').join(''):'<p class="mut">لا أحد متصل الآن، شارك رابط الروم</p>'));};
 /* room background (host) */
@@ -747,14 +748,14 @@ window.tapUser=(socketId,userId,name)=>{const d=lastSync;const meRole=d&&me?((d.
  const target=d?d.users.find(u=>u.id===socketId):null;
  let h='<h3>'+esc(name)+(target&&target.title?' <span class="ttl">'+esc(target.title)+'</span>':'')+'</h3>';
  if(userId)h+='<button class="btn2" onclick="showProfile('+userId+')">👤 الملف الشخصي</button>';
- if(userId&&(!me||userId!==me.id))h+='<button class="btn" onclick="openDm('+userId+',\''+esc(name)+'\')">💬 خاص</button>'+
+ if(userId&&(!me||userId!==me.id))h+='<button class="btn" onclick="openDm('+userId+',\''+dmArg(name)+'\')">💬 خاص</button>'+
   '<button class="btn2" onclick="friendRequest('+userId+')">👥 طلب صداقة</button>'+
   '<button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button>'+
   '<button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button>'+
   '<button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button>'+
   '<button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button>'+
   '<button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>';
- else if(!userId)h+='<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+esc(name)+'\')">💬 خاص</button>';
+ else if(!userId)h+='<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>';
  if(canManage&&socketId!==socket.id){
   h+='<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button>'+
   '<button class="btn2" onclick="socket.emit(\'removeSeat\',\''+socketId+'\');closePanel()">إنزال من المقعد</button>'+
@@ -821,7 +822,7 @@ window.deleteDm=async()=>{if(!confirm('حذف المحادثة من واجهتك
 loadPeople=async function(){if(!me){$('peopleList').innerHTML='<p class="mut">سجل دخولك عشان تشوف الناس</p>';return;}
  try{const us=await api('/api/users?q='+encodeURIComponent($('peopleSearch').value.trim()));
  $('peopleList').innerHTML=us.length?us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div><div class="grow"><b>'+vipBadge(u.vip)+esc(u.name)+'</b> <span class="lvl">مستوى '+u.level+'</span><div class="mut">@'+esc(u.username)+' • ID '+u.id+' • '+u.followers+' متابع • ⭐'+u.points+'</div></div>'+
- '<button class="small2" onclick="showProfile('+u.id+')">ملف</button><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button>'+
+ '<button class="small2" onclick="showProfile('+u.id+')">ملف</button><button class="small2" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button>'+
  '<button class="small2" onclick="friendRequest('+u.id+')">صداقة</button>'+
  '<button class="small" onclick="followUser('+u.id+')">'+(following.includes(u.id)?'تتابعه ✓':'متابعة')+'</button></div>').join(''):'<p class="mut">لا أحد بعد</p>';}catch(e){}};
 /* me extras: level, badges, friends, wallet, privacy, prefs, frame/title/avatar */
@@ -843,7 +844,7 @@ renderMe=async function(){await _renderMe();refreshTop();if(!me)return;
  '<label class="chk"><input type="checkbox" id="reduceMotion" '+(localStorage.reduceMotion==='1'?'checked':'')+' onchange="toggleMotion(this.checked)"><span>تقليل الحركة والمؤثرات</span></label></div>'+
  '<div class="card"><b>👥 أصدقائي</b>'+
  (fr.requestsIn.length?'<p class="mut">طلبات صداقة واردة:</p>'+fr.requestsIn.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(u.name)+'</span><button class="small" onclick="friendRespond('+u.id+',true)">قبول</button><button class="small2" onclick="friendRespond('+u.id+',false)">رفض</button></div>').join(''):'')+
- (fr.friends.length?fr.friends.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+esc(u.name)+'</span><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small2" onclick="friendRemove('+u.id+')">إزالة</button></div>').join(''):'<p class="mut">لا أصدقاء بعد</p>')+'</div>'+
+ (fr.friends.length?fr.friends.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+(u.online?'🟢 ':'⚪ ')+esc(u.name)+'</span><button class="small2" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button><button class="small2" onclick="friendRemove('+u.id+')">إزالة</button></div>').join(''):'<p class="mut">لا أصدقاء بعد</p>')+'</div>'+
  (wal?'<div class="card"><b>👛 محفظتي</b><p>الرصيد: 🪙 <b>'+wal.coins+'</b> كوينز</p><p class="mut">'+esc(wal.note)+'</p>'+
   wal.tx.slice(0,20).map(t=>'<div class="ordRow"><span>'+esc(t.kind)+'<br><span class="mut">'+esc(t.label)+' • '+new Date(t.at).toLocaleString('ar')+'</span></span><span>'+(t.amount>0?'+':'')+t.amount+'</span></div>').join('')+'</div>':'')+
  '<div class="card"><b>🔒 الخصوصية والإشعارات</b>'+
@@ -1403,7 +1404,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.2.4';
+const APP_VERSION='4.2.5';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1522,7 +1523,7 @@ window.loadDiscover=async function(){
   }catch(e){}}
  if(q&&me){
   try{const us=await api('/api/users?q='+encodeURIComponent(q));
-   if(us.length)html+='<h3>مستخدمون</h3>'+us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></div><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small" onclick="showProfile('+u.id+')">ملف</button></div>').join('');
+   if(us.length)html+='<h3>مستخدمون</h3>'+us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></div><button class="small2" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button><button class="small" onclick="showProfile('+u.id+')">ملف</button></div>').join('');
   }catch(e){}
   try{const ms=await api('/api/messages/search?q='+encodeURIComponent(q));
    if(ms.results.length)html+='<h3>رسائل</h3>'+ms.results.map(m=>'<div class="card"><b>'+esc(m.fromName)+'</b> '+esc(m.text)+'<div class="mut">'+new Date(m.at).toLocaleString('ar')+'</div></div>').join('');
@@ -1542,7 +1543,7 @@ window.loadConversations=async function(){
  if(!me){box.innerHTML='<p class="mut">سجل دخولك</p>';return;}
  try{const j=await api('/api/conversations');
   box.innerHTML=(j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div><div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+'<div class="mut">'+esc(g.last||'')+'</div></div><button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\''+g.groupId+'\')">'+(g.muted?'🔔':'🔕')+'</button></div>').join('')+
-   j.conversations.map(c=>'<div class="card row"><div class="avatar" style="background:#341c63">'+esc((c.name||'?')[0])+'</div><div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+'<div class="mut">'+esc(c.last||'')+'</div></div><button class="small" onclick="openDmRead('+c.userId+',\''+esc(c.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button></div>').join(''))
+   j.conversations.map(c=>'<div class="card row"><div class="avatar" style="background:#341c63">'+esc((c.name||'?')[0])+'</div><div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+'<div class="mut">'+esc(c.last||'')+'</div></div><button class="small" onclick="openDmRead('+c.userId+',\''+dmArg(c.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button></div>').join(''))
    ||'<p class="mut">لا محادثات بعد</p>';
  }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
 };
@@ -1590,7 +1591,7 @@ window.loadFriendsV4=async function(){
  try{const j=await api('/api/friends');const fl=await api('/api/follow-lists');
   const row=(u,btns)=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> '+(u.online?'🟢':'⚪')+'<div class="mut">@'+esc(u.username)+' • ID '+u.id+'</div></div>'+btns+'</div>';
   box.innerHTML='<h3>طلبات واردة</h3>'+(j.requestsIn.length?j.requestsIn.map(u=>row(u,'<button class="small" onclick="friendResp('+u.id+',true)">قبول</button><button class="small2" onclick="friendResp('+u.id+',false)">رفض</button>')).join(''):'<p class="mut">لا طلبات</p>')+
-   '<h3>أصدقائي</h3>'+(j.friends.length?j.friends.map(u=>row(u,'<button class="small2" onclick="openDmRead('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small2" onclick="shareProfileV4('+u.id+')">مشاركة</button><button class="small2" onclick="removeFriendV4('+u.id+')">حذف</button>')).join(''):'<p class="mut">لا أصدقاء بعد</p>')+
+   '<h3>أصدقائي</h3>'+(j.friends.length?j.friends.map(u=>row(u,'<button class="small2" onclick="openDmRead('+u.id+',\''+dmArg(u.name)+'\')">خاص</button><button class="small2" onclick="shareProfileV4('+u.id+')">مشاركة</button><button class="small2" onclick="removeFriendV4('+u.id+')">حذف</button>')).join(''):'<p class="mut">لا أصدقاء بعد</p>')+
    '<h3>أتابعهم ('+fl.following.length+')</h3>'+fl.following.map(u=>row(u,'<button class="small" onclick="showProfile('+u.id+')">ملف</button>')).join('')+
    '<h3>متابعوني ('+fl.followers.length+')</h3>'+fl.followers.map(u=>row(u,'<button class="small" onclick="showProfile('+u.id+')">ملف</button>')).join('');
  }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
@@ -1958,7 +1959,7 @@ async function loadHomeExtraV5(){
  try{const j=await api('/api/home-extra');
   box.innerHTML=
    (j.events&&j.events.length?j.events.map(e=>'<div class="card"><b>🎉 '+esc(e.title)+'</b><p class="mut">'+esc(e.desc||'')+'<br>الجائزة: '+esc(e.reward||'')+'</p>'+(e.claimed?'<p class="mut">استلمت الجائزة ✓</p>':'<button class="btn" onclick="claimEventV5(\''+e.id+'\')">استلم الجائزة 🎁</button>')+'</div>').join(''):'')+
-   (j.friendsOnline&&j.friendsOnline.length?'<h3 class="secTitle">🟢 أصدقاء متصلون</h3>'+j.friendsOnline.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">ID '+u.id+'</span></div><button class="small" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button></div>').join(''):'')+
+   (j.friendsOnline&&j.friendsOnline.length?'<h3 class="secTitle">🟢 أصدقاء متصلون</h3>'+j.friendsOnline.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">ID '+u.id+'</span></div><button class="small" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button></div>').join(''):'')+
    (j.featured&&j.featured.length?'<h3 class="secTitle">🌟 رومات مميزة الآن</h3><div class="hscroll">'+j.featured.map(roomCard).join('')+'</div>':'')+
    (j.privateRooms&&j.privateRooms.length?'<h3 class="secTitle">🔒 رومات خاصة</h3><div class="hscroll">'+j.privateRooms.map(roomCard).join('')+'</div>':'')+
    (j.giftRanking&&j.giftRanking.length?'<div class="card"><b>🎁 ترتيب المهدين</b>'+j.giftRanking.map((u,i)=>'<div class="ordRow"><span>'+(i+1)+'. '+esc(u.name)+'</span><span>'+u.total+' كوينز</span></div>').join('')+'</div>':'')+
@@ -2041,7 +2042,7 @@ window.openDmRead=async function(id,name){await _openDmReadV5(id,name);
    esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+
    (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
    '<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+
-   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+esc(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
+   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+dmArg(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
    (m.mine&&m.id?' <button class="small2" onclick="dmDeleteOneV5(\''+m.id+'\')">حذف</button>':'')+'</div></div>').join('');
   const row=b.parentNode?b.parentNode.querySelector('.row'):null;
   if(row&&!$id('dmStickers')){const d=document.createElement('div');d.id='dmStickers';
@@ -2297,7 +2298,7 @@ window.openDmRead=async function(id,name){
    (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
    '<div class="mut" style="font-size:10px" data-dmid="'+(m.id||'')+'">'+
    new Date(m.at).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+dmStatusText(m)+
-   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+esc(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
+   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+dmArg(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
    (m.mine&&m.id?' <button class="small2" onclick="dmDeleteOneV5(\''+m.id+'\')">حذف</button>':'')+'</div></div>').join('')
    ||'<p class="mut">ابدأ المحادثة 💬</p>';
   b.scrollTop=b.scrollHeight;
@@ -2342,7 +2343,7 @@ window.loadConversations=async function(){
     (c.avatar?'<img src="'+esc(c.avatar)+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc((c.name||'?')[0]))+'</div>'+
     '<div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+
     '<div class="mut">'+esc(c.last||'')+'</div><div class="mut" style="font-size:11px">'+when(c.at)+'</div></div>'+
-    '<button class="small" onclick="openDmRead('+c.userId+',\''+esc(c.name)+'\')">فتح</button>'+
+    '<button class="small" onclick="openDmRead('+c.userId+',\''+dmArg(c.name)+'\')">فتح</button>'+
     '<button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button>'+
     '<button class="small2" onclick="deleteConvV6('+c.userId+')">🗑️</button></div>').join(''))
    ||'<p class="mut">لا محادثات بعد — تابع شخصًا وراسله من ملفه 💬</p>';
@@ -2361,7 +2362,7 @@ window.showProfile=async function(id){
  const p=$id('panel');if(!p||p.hidden||!me||id===me.id||$id('profileDmBtns'))return;
  try{const j=await api('/api/profile/'+id);if(!j.user)return;
   const d=document.createElement('div');d.id='profileDmBtns';
-  d.innerHTML='<button class="btn" onclick="openDmRead('+id+',\''+esc(j.user.name)+'\')">💬 رسالة خاصة</button>'+
+  d.innerHTML='<button class="btn" onclick="openDmRead('+id+',\''+dmArg(j.user.name)+'\')">💬 رسالة خاصة</button>'+
    '<button class="btn2" onclick="followUser('+id+')">'+(following.includes(id)?'إلغاء المتابعة':'➕ متابعة')+'</button>'+
    '<button class="btn2" onclick="blockUser('+id+')">'+(blocked.includes(id)?'فك الحظر':'🚫 حظر')+'</button>'+
    '<button class="btn2" onclick="reportUser('+id+')">🚩 إبلاغ</button>';
@@ -2400,6 +2401,89 @@ window.loadFriendsV4=async function(){
   row.appendChild(b);
  });
 };
+})();
+</script>
+
+<script>
+/* v7: DM clarity — clear deny reason, follow/friend action in panel, guest explanation, text preserved on failure */
+(function(){
+const $id=id=>document.getElementById(id);
+const DENY={guest:'سجّل دخولك أول عشان ترسل رسالة خاصة',blocked:'فيه حظر بينكم، ما تقدر تراسل هذا الشخص 🚫',none:'هذا الشخص مقفل الرسائل الخاصة 🔒',age:'ما تقدر تراسل هذا الشخص بسبب اختلاف الفئة العمرية',follow:'هذا الشخص يستقبل الخاص من المتابِعين فقط — تابعه أول ثم أرسل له',friends:'هذا الشخص يستقبل الخاص من الأصدقاء فقط — أرسل له طلب صداقة أول',self:'ما تقدر تراسل نفسك'};
+function dmBanner(html){
+ const b=$id('dmBox');if(!b)return;
+ let d=$id('dmHintV7');
+ if(!d){d=document.createElement('div');d.id='dmHintV7';d.className='card';d.style.marginBottom='8px';b.parentNode.insertBefore(d,b);}
+ d.innerHTML=html;
+}
+window.dmFollowV7=async function(id){
+ try{const j=await api('/api/follow',{id});following=j.following;
+  const d=$id('dmHintV7');if(d)d.remove();
+  toast('صرت تتابعه ✓ الحين تقدر تراسله 💬');
+  const inp=$id('dmInput');if(inp)inp.focus();
+ }catch(e){toast(e.message);}
+};
+window.dmFriendReqV7=async function(id){
+ try{await api('/api/friends/request',{id});toast('انرسل طلب الصداقة 👥 إذا قبله تقدر تراسله');}
+ catch(e){toast(e.message);}
+};
+/* decode encoded names from entry buttons */
+const _openDmReadV7=window.openDmRead;
+window.openDmRead=async function(id,name){
+ name=dmDec(name);
+ await _openDmReadV7(id,name);
+ if(!me){dmBanner('🔒 <b>أنت ضيف.</b> سجّل دخولك أول عشان ترسل رسالة خاصة.');return;}
+ try{
+  const j=await api('/api/profile/'+id);
+  const st=j&&j.dmState;
+  if(st&&!st.allowed){
+   let act='';
+   if(st.reason==='follow')act=' <button class="small" onclick="dmFollowV7('+id+')">➕ تابع '+esc(name)+'</button>';
+   else if(st.reason==='friends')act=' <button class="small" onclick="dmFriendReqV7('+id+')">👥 طلب صداقة</button>';
+   dmBanner('ℹ️ '+(DENY[st.reason]||'ما تقدر تراسل هذا الشخص حاليًا')+act);
+  }
+ }catch(e){}
+};
+const _openDmSocketV7=window.openDmSocket;
+window.openDmSocket=function(socketId,name){
+ _openDmSocketV7(socketId,dmDec(name));
+ dmBanner('ℹ️ هذا الشخص <b>ضيف بدون حساب</b>، والخاص للمسجلين فقط. اطلب منه يسجّل حساب ثم راسله 💬');
+};
+/* send: preserve text on failure, clear reason toast, follow action */
+window.sendDm=function(){
+ const inp=$id('dmInput');if(!inp)return;
+ const t=inp.value.trim();if(!t)return;
+ if(!me){toast(DENY.guest);return;}
+ if(!dmTarget||!dmTarget.id){toast('هذا الشخص ضيف بدون حساب، الخاص للمسجلين فقط');return;}
+ if(typeof socket==='undefined'||!socket||!socket.connected){toast('الاتصال مقطوع 📶 انتظر يعيد الاتصال ثم أرسل');return;}
+ inp.value='';
+ const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);
+ dmBubble(esc(t)+'<div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);
+ let done=false;
+ const fail=(msg,reason)=>{
+  const el=document.getElementById(sid);if(el)el.textContent='❌ لم تُرسل — '+msg;
+  if(!inp.value)inp.value=t;
+  toast('❌ '+msg);
+  if(reason==='follow')dmBanner('ℹ️ '+DENY.follow+' <button class="small" onclick="dmFollowV7('+dmTarget.id+')">➕ تابع '+esc(dmTarget.name||'')+'</button>');
+  else if(reason==='friends')dmBanner('ℹ️ '+DENY.friends+' <button class="small" onclick="dmFriendReqV7('+dmTarget.id+')">👥 طلب صداقة</button>');
+ };
+ const timer=setTimeout(()=>{if(!done){done=true;fail('ما وصل تأكيد من الخادم، تحقق من اتصالك وحاول مرة ثانية');}},8000);
+ socket.emit('dm',{toUserId:dmTarget.id,text:t,replyTo:window._dmReply||null},res=>{
+  if(done)return;done=true;clearTimeout(timer);
+  const el=document.getElementById(sid);
+  if(res&&res.ok){if(el){el.textContent=res.delivered?'✓✓ مستلمة':'✓ مرسلة';el.dataset.dmid=res.id;}}
+  else fail((res&&res.error)||'صار خطأ، حاول مرة ثانية',res&&res.reason);
+ });
+ window._dmReply=null;
+};
+const _dmReplyV7=window.dmReplyV5;
+if(_dmReplyV7)window.dmReplyV5=function(id,name,text){_dmReplyV7(id,dmDec(name),dmDec(text));};
+/* sticker/image failures: clear toast too */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket||socket._dmV7)return;
+ socket._dmV7=true;
+ socket.off('dmBlocked');
+ socket.on('dmBlocked',()=>toast('❌ ما انرسلت الرسالة — شوف السبب تحت رسالتك'));
+},1000);
 })();
 </script>
 </body></html>
