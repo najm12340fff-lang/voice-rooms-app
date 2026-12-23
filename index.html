@@ -157,7 +157,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="bgFile" accept="image/*" hidden>
 <script>
-const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,"\\'");
 const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
 let token=localStorage.token||'',me=null,following=[],blocked=[],socket=null,allRooms=[],activeUsers=[],roomTab='pop';
 let curRoom=null,mySeat=null,muted=false,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
@@ -168,12 +168,21 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
-async function api(path,body){let r;const ctl=('AbortController' in window)?new AbortController():null;
+const _FIN418=['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
+async function api(path,body,_retry418){
+ if(body&&_FIN418.includes(path)&&!body.clientRequestId)
+  body=Object.assign({},body,{clientRequestId:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)});
+ let r;const ctl=('AbortController' in window)?new AbortController():null;
  const timer=ctl?setTimeout(()=>ctl.abort(),20000):null;
  try{r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined});}
  catch(e){if(timer)clearTimeout(timer);const er=new Error(e&&e.name==='AbortError'?'انتهت مهلة الاتصال، تحقق من الشبكة وحاول مرة ثانية':'تعذر الاتصال بالشبكة، تحقق من الإنترنت وحاول مرة ثانية');er.status=0;throw er;}
  if(timer)clearTimeout(timer);
- const j=await r.json().catch(()=>({}));if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;throw er;}return j;}
+ const j=await r.json().catch(()=>({}));
+ if(!r.ok&&j.needStepUp&&!_retry418&&body){
+  const v=prompt(j.needTotp?'عملية حساسة: اكتب رمز التحقق بخطوتين 🔐':'عملية حساسة: أكّد بكلمة سر حسابك 🔐');
+  if(v){const b2=Object.assign({},body);if(j.needTotp)b2.totp=v.trim();else b2.confirmPassword=v;
+   return api(path,b2,true);}}
+ if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;er.data=j;throw er;}return j;}
 let _panelGen=0,_clickPanelGen=0;
 function panel(html){$('panel').innerHTML=html;$('panel').hidden=false;_panelGen++;}
 function closePanel(){$('panel').hidden=true;}
@@ -183,7 +192,9 @@ document.addEventListener('click',e=>{if(_panelGen!==_clickPanelGen)return;if(!$
 /* auth */
 $('tabLogin').onclick=()=>{authMode='login';$('tabLogin').classList.add('on');$('tabReg').classList.remove('on');$('authName').hidden=true;$('authBtn').textContent='دخول';};
 $('tabReg').onclick=()=>{authMode='register';$('tabReg').classList.add('on');$('tabLogin').classList.remove('on');$('authName').hidden=false;$('authBtn').textContent='إنشاء حساب';};
-$('authBtn').onclick=async()=>{try{const j=await api('/api/'+authMode,{username:$('authUser').value,name:$('authName').value,password:$('authPass').value,email:($('authEmail')?$('authEmail').value:''),age:($('authAge')?+$('authAge').value:0),terms:($('authTerms')?$('authTerms').checked:false),avatar:window._authAvatar||''});
+$('authBtn').onclick=async()=>{const _body={username:$('authUser').value,name:$('authName').value,password:$('authPass').value,email:($('authEmail')?$('authEmail').value:''),age:($('authAge')?+$('authAge').value:0),terms:($('authTerms')?$('authTerms').checked:false),avatar:window._authAvatar||''};
+ try{let j;try{j=await api('/api/'+authMode,_body);}
+ catch(e){if(e&&e.data&&e.data.needTotp){const code=prompt('اكتب رمز التحقق بخطوتين من تطبيق المصادقة 🔐');if(!code)throw e;_body.totp=code.trim();j=await api('/api/'+authMode,_body);}else throw e;}
  token=j.token;localStorage.token=token;me=j.user;following=j.following||[];blocked=j.blocked||[];startApp();}catch(e){toast(e.message);}};
 $('guestBtn').onclick=()=>{me=null;token='';startApp();};
 async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}else toast('تعذر الاتصال، جلستك محفوظة — حدّث الصفحة لما ترجع الشبكة');}}}
@@ -307,9 +318,9 @@ let iceLoaded=false;
 async function loadIce(){if(iceLoaded)return;iceLoaded=true;
  try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
 loadIce();
-async function startMic(){if(stream){applyMute();attachMicTrack();return;}
+async function startMic(){if(stream){applyMute();attachMicTrack();return true;}
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
-  applyMute();attachMicTrack();}catch(e){toast('اسمح بالمايك عشان تتكلم');}}
+  applyMute();attachMicTrack();return true;}catch(e){toast('اسمح بالمايك عشان تتكلم');return false;}}
 function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
 function requestReneg(id){negotiate(id);}
@@ -4629,40 +4640,41 @@ setInterval(()=>{
 <script>
 /* ===== Stage 4.10.0: professional coin wallet (original dark + gold design) ===== */
 (function(){
+ const $id=id=>document.getElementById(id);
  const st=document.createElement('style');st.id='v410style';
  st.textContent=
- '.walletPro{background:linear-gradient(160deg,#1b1035 0%,#2a1454 55%,#12082b 100%);border:1px solid rgba(245,197,24,.45);border-radius:22px;padding:18px 16px;color:#fff;margin:0 0 14px;box-shadow:0 14px 34px rgba(10,4,32,.45),inset 0 1px 0 rgba(255,255,255,.14);animation:walletIn .45s ease both;overflow:hidden;position:relative}'+
+ '.walletPro{background:linear-gradient(160deg,#1b1035 0%,#2a1454 55%,#12082b 100%);border:1px solid rgba(245,197,24,.45);border-radius:22px;padding:18px 16px;color:#fff;margin:0 0 14px;box-shadow:0 14px 34px rgba(10,4,32,.45),inset 0 1px 0 rgba(255,255,255,.14);animation:walletIn .45s ease both;overflow:hidden;position:relative;scroll-margin-top:155px}'+
  '@keyframes walletIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}'+
  '.walletPro:before{content:"";position:absolute;inset:-40% -20% auto;height:220px;background:radial-gradient(closest-side,rgba(245,197,24,.28),transparent);pointer-events:none}'+
- '.walletHead{display:flex;align-items:center;gap:14px;position:relative;flex-wrap:wrap}'+
+ '.walletHead{display:flex;align-items:center;gap:10px;position:relative;flex-wrap:nowrap}'+
  '.coin3d{width:74px;height:74px;flex:0 0 74px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;color:#7a5200;background:radial-gradient(circle at 32% 28%,#fff3b0 0%,#ffd95e 34%,#f5c518 58%,#c9930a 82%,#8a6200 100%);box-shadow:inset 0 -8px 14px rgba(122,82,0,.55),inset 0 6px 10px rgba(255,255,255,.65),0 10px 22px rgba(0,0,0,.45);border:3px solid #ffe27a;position:relative;animation:coinFloat 3.2s ease-in-out infinite}'+
  '.coin3d:after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px dashed rgba(122,82,0,.55)}'+
  '.coin3d span{transform:translateY(-1px);text-shadow:0 1px 0 rgba(255,255,255,.7)}'+
  '@keyframes coinFloat{0%,100%{transform:translateY(0) rotateY(0)}50%{transform:translateY(-5px) rotateY(14deg)}}'+
  'body.reduceMotion .coin3d,body.reduceMotion .walletPro{animation:none}'+
- '.walletTitle{font-size:21px;font-weight:900}.walletSub{color:#d9c8ff;font-size:13px;margin-top:2px}'+
+ '.walletTitle{font-size:clamp(15px,4.2vw,18px);font-weight:900;white-space:nowrap}.walletSub{color:#d9c8ff;font-size:10.5px;margin-top:2px;line-height:1.45}'+
  '.walletBal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 10px;position:relative}'+
- '.balCard{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:12px;text-align:center}'+
+ '.balCard{background:rgba(82,58,139,.42);border:1px solid rgba(255,255,255,.14);border-radius:16px;padding:13px 8px;text-align:center}'+
  '.balCard .n{font-size:30px;font-weight:900;color:#ffd95e;line-height:1.15;overflow-wrap:anywhere}'+
  '.balCard.dia .n{color:#9be7ff}.balCard .l{font-size:13px;color:#e7dcff}'+
  '.walletMeta{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:13px;position:relative}'+
- '.walletMeta div{background:rgba(0,0,0,.22);border-radius:12px;padding:9px 11px;color:#efe8ff}'+
+ '.walletMeta div{background:rgba(8,3,24,.38);border-radius:12px;padding:9px 11px;color:#efe8ff;line-height:1.55;min-width:0;overflow-wrap:anywhere}'+
  '.walletMeta b{color:#ffd95e}'+
- '.walletRefresh{background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;border:0;border-radius:12px;padding:9px 16px;font-weight:900;cursor:pointer}'+
- '.pkgGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}'+
- '.pkgCard{border-radius:18px;padding:14px 12px;color:#fff;text-align:center;border:1px solid rgba(255,255,255,.2);cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;position:relative}'+
+ '.walletRefresh{background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;border:0;border-radius:12px;padding:10px 12px;font-weight:900;cursor:pointer;margin-inline-start:auto;white-space:nowrap;font-size:13px;box-shadow:0 5px 14px rgba(0,0,0,.25)}'+
+ '.pkgGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:10px}'+
+ '.pkgCard{border-radius:17px;padding:15px 7px 10px;color:#fff;text-align:center;border:1px solid rgba(255,255,255,.2);cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;position:relative;min-width:0;display:flex;flex-direction:column;align-items:stretch;min-height:218px;box-sizing:border-box}'+
  '.pkgCard:hover{transform:translateY(-2px)}'+
  '.pkgCard.sel{outline:3px solid #ffd95e;box-shadow:0 0 0 4px rgba(245,197,24,.25),0 12px 24px rgba(0,0,0,.35)}'+
- '.pkgCard .pi{font-size:38px;filter:drop-shadow(0 5px 7px rgba(0,0,0,.4))}'+
- '.pkgCard .pt{font-weight:900;font-size:16px;margin:4px 0}.pkgCard .pd{font-size:12px;opacity:.88;min-height:30px}'+
- '.pkgBonus{display:inline-block;background:rgba(255,217,94,.22);border:1px solid rgba(255,217,94,.65);color:#ffe9a3;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:4px 0}'+
- '.pkgCard .pp{font-size:19px;font-weight:900;color:#ffd95e;margin:6px 0}'+
- '.pkgCard button{width:100%;border:0;border-radius:12px;padding:10px;font-weight:900;background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;cursor:pointer}'+
+ '.pkgCard .pi{font-size:34px;line-height:1.25;min-height:44px;filter:drop-shadow(0 5px 7px rgba(0,0,0,.4))}'+
+ '.pkgCard .pt{font-weight:900;font-size:14px;margin:4px 0;line-height:1.35;overflow-wrap:anywhere}.pkgCard .pd{font-size:10.5px;opacity:.88;min-height:30px;line-height:1.45}'+
+ '.pkgBonus{display:block;background:rgba(255,217,94,.18);border:1px solid rgba(255,217,94,.55);color:#ffe9a3;border-radius:999px;padding:3px 5px;font-size:10.5px;font-weight:800;margin:5px 1px;line-height:1.35}'+
+ '.pkgCard .pp{font-size:17px;font-weight:900;color:#ffd95e;margin:auto 0 7px;padding-top:8px}'+
+ '.pkgCard button{width:100%;border:0;border-radius:11px;padding:9px 2px;font-weight:900;font-size:12px;background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;cursor:pointer}'+
  '.pkgCard button:disabled{opacity:.45;cursor:not-allowed}'+
- '.txChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.txChips button{border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:6px 13px;font-weight:700;cursor:pointer}.txChips button.on{background:#341c63;color:#ffd95e}'+
+ '.txChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.txChips button{border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:5px 9px;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap}.txChips button.on{background:#341c63;color:#ffd95e}'+
  '.txRow{display:flex;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);font-size:13.5px}'+
  '.txRow .amt{font-weight:900;white-space:nowrap}.amtPlus{color:#1a9e54}.amtMinus{color:#d64545}'+
- '@media(max-width:420px){.walletBal{grid-template-columns:1fr 1fr}.balCard .n{font-size:24px}.coin3d{width:62px;height:62px;flex-basis:62px;font-size:28px}.pkgGrid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}}'+'@media(max-width:360px){.walletMeta{grid-template-columns:1fr}.walletRefresh{width:100%}}'+'@media(prefers-reduced-motion:reduce){.coin3d,.walletPro{animation:none!important}}'+'.pkgCard:focus-visible,.walletRefresh:focus-visible,.txChips button:focus-visible{outline:3px solid #ffd95e;outline-offset:2px}'+'.txChips button{min-height:38px}'+'.crownS{position:relative;display:inline-block;line-height:1}.crownS .sTop{position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#ffd95e;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 8px rgba(245,197,24,.8);font-family:Georgia,serif}';
+ '@media(max-width:520px){.walletPro{padding:16px 11px;border-radius:20px}.walletBal{gap:8px}.balCard .n{font-size:25px}.coin3d{width:58px;height:58px;flex-basis:58px;font-size:27px}.walletRefresh{padding:9px 7px;font-size:11.5px}.walletMeta{font-size:10.5px;gap:7px}.pkgGrid{gap:7px}.pkgCard{min-height:205px;padding:13px 5px 8px;border-radius:15px}.pkgCard .pi{font-size:30px;min-height:40px}.pkgCard .pt{font-size:12.5px}.pkgCard .pd{font-size:9.5px}.pkgCard .pp{font-size:15px}}'+'@media(max-width:350px){.walletSub{display:none}.walletTitle{font-size:16px}.walletRefresh{font-size:11px;padding:8px 6px}.coin3d{width:52px;height:52px;flex-basis:52px}.pkgCard .pt{font-size:11.5px}.pkgCard button{font-size:10.5px}}'+'@media(prefers-reduced-motion:reduce){.coin3d,.walletPro{animation:none!important}}'+'.pkgCard:focus-visible,.walletRefresh:focus-visible,.txChips button:focus-visible{outline:3px solid #ffd95e;outline-offset:2px}'+'.txChips button{min-height:38px}'+'.crownS{position:relative;display:inline-block;line-height:1}.crownS .sTop{position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#ffd95e;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 8px rgba(245,197,24,.8);font-family:Georgia,serif}';
  document.head.appendChild(st);
  const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
  const pkgGrad=['linear-gradient(160deg,#3b2a6b,#1d1140)','linear-gradient(160deg,#6b4e00,#3a2a00)','linear-gradient(160deg,#123a5c,#0a1f38)','linear-gradient(160deg,#5c1240,#330a24)','linear-gradient(160deg,#0f4d3a,#07301f)','linear-gradient(160deg,#7a2d00,#421900)'];
@@ -4744,7 +4756,7 @@ setInterval(()=>{
  function walletHtml(w){
   const lc=w.lastCharge;
   return '<div class="walletHead"><div class="coin3d"><span>م</span></div>'+
-   '<div class="grow"><div class="walletTitle">محفظة ملتقى الأحبة 👛</div>'+
+   '<div class="grow"><div class="walletTitle">👛 محفظة ملتقى الأحبة</div>'+
    '<div class="walletSub">عملاتك وماساتك للهدايا والدعم والمظاهر داخل التطبيق</div></div>'+
    '<button class="walletRefresh" data-wallet-refresh="1">🔄 تحديث الرصيد</button></div>'+
    (w.testMode?'<p style="display:inline-block;background:#b45309;color:#fff;border-radius:999px;padding:2px 12px;font-weight:900;margin:8px 0 0">⚠️ وضع اختبار — دفع تجريبي</p>':'')+
@@ -4754,10 +4766,10 @@ setInterval(()=>{
    '<div>آخر عملية شحن: <b>'+(lc?esc(lc.title)+' • '+(lc.amount/100).toFixed(2)+' ر.س'+(lc.coins?' • 🪙 '+fmt(lc.coins):'')+(lc.diamonds?' • 💎 '+fmt(lc.diamonds):'')+(lc.vip?' • 👑 VIP'+lc.vip:'')+((lc.bonusCoins||lc.bonusDiamonds)?' (منها مكافأة'+(lc.bonusCoins?' +'+fmt(lc.bonusCoins)+' كوينز':'')+(lc.bonusDiamonds?' +'+fmt(lc.bonusDiamonds)+' ماسة':'')+')':'')+'<br>'+new Date(lc.paidAt||lc.created).toLocaleString('ar')+(lc.status==='refunded'?' • مستردة ↩️':lc.partialRefund?' • استرداد جزئي ↩️':''):'لا شحن بعد')+'</b></div>'+
    '<div>إجمالي المكتسب: <b>🪙 '+fmt(w.totals.coinsEarned)+' • 💎 '+fmt(w.totals.diamondsEarned)+'</b></div>'+
    '<div>إجمالي المستخدم: <b>🪙 '+fmt(w.totals.coinsSpent)+' • 💎 '+fmt(w.totals.diamondsSpent)+'</b></div>'+
-   '<div>الاستردادات: <b>🪙 '+fmt(w.totals.refundedCoins||0)+' • 💎 '+fmt(w.totals.refundedDiamonds||0)+'</b>'+((w.totals.duplicatePayments||0)?'<br>دفعات مكررة مسجلة: <b>'+fmt(w.totals.duplicatePayments)+' ('+((w.totals.duplicateAmount||0)/100).toFixed(2)+' ر.س)</b>':'')+'</div>'+
-   '<div>الدفع: <b>'+(w.paymentEnabled?('مفعّل عبر Moyasar 💳'+(w.testMode?' — وضع اختبار':'')):'غير مفعّل بعد')+'</b><br>مدى • Apple Pay • Visa • Mastercard</div></div>'+
+   '<div>الدفع: <b>'+(w.paymentEnabled?('مفعّل عبر Moyasar 💳'+(w.testMode?' — وضع اختبار':'')):'غير مفعّل بعد')+'</b>'+(((w.totals.refundedCoins||0)||(w.totals.refundedDiamonds||0))?'<br>الاستردادات: <b>🪙 '+fmt(w.totals.refundedCoins||0)+' • 💎 '+fmt(w.totals.refundedDiamonds||0)+'</b>':'')+((w.totals.duplicatePayments||0)?'<br>دفعات مكررة مسجلة: <b>'+fmt(w.totals.duplicatePayments)+' ('+((w.totals.duplicateAmount||0)/100).toFixed(2)+' ر.س)</b>':'')+'</div></div>'+
+   '<p style="color:#d9c8ff;font-size:12px;margin:10px 0 0">مدى - Apple Pay - Visa - Mastercard</p>'+
    (w.paymentEnabled?'':'<p style="color:#ffb3b3;font-weight:800;margin:10px 0 0">الدفع غير مفعّل بعد — الباقات للعرض، ولا تُضاف عملات إلا بعد تأكيد الدفع من الخادم.</p>')+
-   '<h3 style="margin:16px 0 4px">باقات الشحن 🪙</h3>'+
+   '<h3 style="margin:15px 0 4px;font-size:19px">🪙 باقات الشحن</h3>'+
    ((w.packages||[]).length?'<div class="pkgGrid">'+w.packages.map((p,i)=>pkgCard(p,i,w.paymentEnabled)).join('')+'</div>':'<p style="color:#e7dcff">لا باقات شحن متاحة حاليًا</p>')+
    '<p class="mut" style="color:#cbbcf5;font-size:12px">'+esc(w.note||'')+'</p>';}
  const _loadStore410=loadStore;
@@ -4785,8 +4797,8 @@ setInterval(()=>{
   const d=document.createElement('div');d.className='walletPro';d.id='walletPro410';
   d.innerHTML=walletHtml(w);box.prepend(d);
   const hist=document.createElement('div');hist.className='card';hist.id='walletHist410';
-  hist.innerHTML='<b style="font-size:17px">🧾 سجل المحفظة</b>'+
-   '<div class="txChips">'+[['all','الكل'],['charge','الشحن'],['earned','المستلمة'],['spent','المستخدمة'],['gift-sent','هدايا ودعم مرسلة'],['gift-received','هدايا ودعم مستلمة'],['convert','التحويل'],['shop','المتجر'],['owner','المالك'],['rewards','المكافآت'],['refund','الاسترداد']]
+  hist.innerHTML='<b style="font-size:19px">🧾 سجل المحفظة</b>'+
+   '<div class="txChips">'+[['all','الكل'],['charge','الشحن'],['gift-sent','الهدايا'],['earned','المستلمة'],['spent','المستخدمة'],['gift-received','هدايا مستلمة'],['convert','التحويل'],['shop','المتجر'],['owner','المالك'],['rewards','المكافآت'],['refund','الاسترداد']]
     .map(x=>'<button data-wfilter="'+x[0]+'" class="'+(window._walletTxFilter===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
    '<input id="walletSearch410" class="field" placeholder="بحث برقم عملية / طرف / سبب" value="'+esc(window._walletTxSearch||'')+'">'+
    '<div id="walletTx410">'+txHtml(w)+'</div>';
@@ -5083,7 +5095,290 @@ setInterval(()=>{
   if(pb)pb.onclick=function(){
    const w=window.open('','_blank');
    if(!w)return toast('اسمح بالنوافذ المنبثقة لطباعة الإيصال');
-   w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إيصال</title><style>body{font-family:sans-serif;text-align:center;padding:24px}.mut{color:#555}.coin3d{display:none}</style></head><body>'+inner+'</body></html>');
+   w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إيصال</title><style>body{font-family:sans-serif;text-align:center;padding:24px}.mut{color:#555}.coin3d{display:none}</style></head><body>'+inner+'<script>
+/* ===== 4.17.0 security + mic control UI ===== */
+(function(){
+ function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ window.secStatus417=async function(){
+  try{var j=await api('/api/security/status');
+   panel('<h3>🛡️ الأمان والخصوصية</h3>'
+   +'<p class="mut">التحقق بخطوتين: '+(j.totpEnabled?'مفعّل ✅':'غير مفعّل')+' • الجلسات: '+j.sessions+' • رموز الاستعادة: '+j.backupCodes+'</p>'
+   +(j.totpEnabled?'<button class="btn2" onclick="sec2faDisable417()">إيقاف التحقق بخطوتين</button>'
+     :'<button class="btn" onclick="sec2faSetup417()">تفعيل التحقق بخطوتين 🔐</button>')
+   +'<button class="btn2" onclick="secDevices417()">📱 الأجهزة المتصلة</button>'
+   +'<button class="btn2" onclick="secPrivacy417()">🔒 مركز الخصوصية</button>'
+   +'<button class="btn2" onclick="secRequests417()">✉️ طلبات المراسلة والمتابعة</button>'
+   +'<button class="btn2" onclick="secHistory417()">🧾 سجل تسجيل الدخول</button>'
+   +(j.isOwner?'<button class="btn" onclick="secCenter417()">🚨 مركز الأمان للمالك</button>':'')
+   +'<p class="mut">البصمة وSMS والبريد وPush غير مفعّلة بعد — تحتاج إعدادًا خارجيًا.</p>');
+  }catch(e){toast(e.message);}};
+ window.sec2faSetup417=async function(){
+  var pw=prompt('اكتب كلمة سرك لتفعيل التحقق بخطوتين');if(!pw)return;
+  try{var j=await api('/api/security/2fa/setup',{password:pw});
+   panel('<h3>🔐 التحقق بخطوتين</h3><p>اكتب هذا السر في تطبيق مصادقة (Google Authenticator):</p>'
+   +'<p style="word-break:break-all;background:#eee;padding:10px;border-radius:10px"><b>'+esc417(j.secret)+'</b></p>'
+   +'<p class="mut">'+esc417(j.note)+'</p>'
+   +'<input id="totpCode417" inputmode="numeric" maxlength="6" placeholder="الرمز من 6 أرقام" style="width:100%;padding:12px;border-radius:10px;border:1px solid #ccc">'
+   +'<button class="btn" onclick="sec2faEnable417()">تأكيد التفعيل ✅</button>');
+  }catch(e){toast(e.message);}};
+ window.sec2faEnable417=async function(){
+  try{await api('/api/security/2fa/enable',{code:document.getElementById('totpCode417').value.trim()});
+   toast('تم تفعيل التحقق بخطوتين 🔐');secStatus417();}catch(e){toast(e.message);}};
+ window.sec2faDisable417=async function(){
+  var pw=prompt('كلمة السر');if(!pw)return;var code=prompt('رمز التحقق الحالي');if(!code)return;
+  try{await api('/api/security/2fa/disable',{password:pw,code:code.trim()});
+   toast('تم إيقاف التحقق بخطوتين');secStatus417();}catch(e){toast(e.message);}};
+ window.secDevices417=async function(){
+  try{var j=await api('/api/security/devices');
+   panel('<h3>📱 الأجهزة المتصلة</h3>'+(j.devices.length?j.devices.map(function(d){
+    return '<div class="card"><b>'+(d.current?'هذا الجهاز ✅':'جهاز آخر')+'</b><br><span class="mut">'
+    +esc417(d.ua||'جهاز')+'<br>IP: '+esc417(d.ip||'—')+' • دخول: '+new Date(d.at).toLocaleString('ar')
+    +' • آخر نشاط: '+new Date(d.lastActivity).toLocaleString('ar')+'</span>'
+    +(d.current?'':'<br><button class="btnR" onclick="secRevokeOne417(\''+d.id+'\')">إنهاء هذه الجلسة</button>')+'</div>';}).join('')
+    :'<p class="mut">لا جلسات</p>')
+   +'<button class="btnR" onclick="secRevokeAll417()">إنهاء كل الجلسات (بما فيها هذا الجهاز)</button>');
+  }catch(e){toast(e.message);}};
+ window.secRevokeOne417=async function(id){
+  try{await api('/api/sessions/revoke-one',{id:id});toast('أُنهيت الجلسة');secDevices417();}catch(e){toast(e.message);}};
+ window.secRevokeAll417=async function(){
+  var pw=prompt('كلمة السر لإنهاء كل الجلسات');if(!pw)return;
+  try{await api('/api/security/sessions/revoke-all',{password:pw});toast('أُنهيت كل الجلسات');setTimeout(function(){location.reload();},800);}
+  catch(e){toast(e.message);}};
+ window.secPrivacy417=async function(){
+  try{var j=await api('/api/security/privacy');var p=j.privacy;
+   function chk(k,label){return '<label style="display:block;padding:8px 0"><input type="checkbox" id="pv_'+k+'" '+(p[k]?'checked':'')+'> '+label+'</label>';}
+   function sel(k,label){return '<label style="display:block;padding:8px 0">'+label+' <select id="pv_'+k+'">'
+    +[['all','الكل'],['follow','المتابِعون'],['friends','الأصدقاء'],['none','لا أحد']].map(function(o){
+      return '<option value="'+o[0]+'"'+(p[k]===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
+   panel('<h3>🔒 مركز الخصوصية</h3>'
+   +chk('accountPrivate','حساب خاص (المتابعة بموافقة)')
+   +chk('showProfile','إظهار ملفي الشخصي')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
+   +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
+   +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
+   +sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
+   +sel('mentionFrom','من يشير لحسابي')+sel('commentFrom','من يعلّق على منشوراتي')
+   +'<button class="btn" onclick="secPrivacySave417()">حفظ الخصوصية ✅</button>'
+   +'<h4>المحظورون</h4>'+(j.blocked.length?j.blocked.map(function(b){
+      return '<div class="card row"><span class="grow">'+esc417(b.name||b.id)+'</span>'
+      +'<button class="small" onclick="secUnblock418('+b.id+')">فك الحظر</button></div>';}).join(''):'<p class="mut">لا أحد</p>')
+   +'<h4>بياناتك</h4><p class="mut">نجمع: '+esc417(j.dataInfo.collected.join('، '))
+   +'<br>السبب: '+esc417(j.dataInfo.why)+'<br>الاحتفاظ: '+esc417(j.dataInfo.retention)
+   +'<br>جهات خارجية: '+esc417(j.dataInfo.external.join('، '))
+   +'<br>لا نجمع: '+esc417(j.dataInfo.notCollected.join('، '))+'<br>'+esc417(j.dataInfo.deletion||'')+'</p>'
+   +'<button class="btn2" onclick="secExport417()">تنزيل بياناتي (بكلمة السر)</button>');
+  }catch(e){toast(e.message);}};
+ window.secUnblock418=async function(id){
+  try{await api('/api/security/unblock',{id:id});toast('انفك الحظر ✅');secPrivacy417();}catch(e){toast(e.message);}};
+ window.secPrivacySave417=async function(){
+  var p={};['accountPrivate','showProfile','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
+   .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
+  ['dmFrom','roomInviteFrom','mentionFrom','commentFrom']
+   .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
+  try{await api('/api/security/privacy',{privacy:p});toast('انحفظت الخصوصية ✅');}catch(e){toast(e.message);}};
+ window.secExport417=async function(){
+  var pw=prompt('كلمة السر لتصدير بياناتك');if(!pw)return;
+  try{var j=await api('/api/me/export',{password:pw});
+   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
+   a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك ✅');}catch(e){toast(e.message);}};
+ window.secRequests417=async function(){
+  try{var a=await api('/api/dm-requests'),b=await api('/api/follow-requests');
+   panel('<h3>✉️ الطلبات</h3><h4>طلبات مراسلة</h4>'
+   +(a.requests.length?a.requests.map(function(x){
+     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
+     +(x.text?'<br>'+esc417(x.text):'')
+     +'<br><button class="small" onclick="secDmDecide417(\''+x.id+'\',1,0)">قبول</button> '
+     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,0)">رفض</button> '
+     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,1)">حظر</button></div>';}).join('')
+     :'<p class="mut">لا طلبات مراسلة</p>')
+   +'<h4>طلبات متابعة</h4>'
+   +(b.requests.length?b.requests.map(function(x){
+     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
+     +'<br><button class="small" onclick="secFollowDecide417(\''+x.id+'\',1)">قبول</button> '
+     +'<button class="small2" onclick="secFollowDecide417(\''+x.id+'\',0)">رفض</button></div>';}).join('')
+     :'<p class="mut">لا طلبات متابعة</p>'));
+  }catch(e){toast(e.message);}};
+ window.secDmDecide417=async function(id,accept,block){
+  try{await api('/api/dm-requests/decide',{id:id,accept:!!accept,block:!!block});secRequests417();}catch(e){toast(e.message);}};
+ window.secFollowDecide417=async function(id,accept){
+  try{await api('/api/follow-requests/decide',{id:id,accept:!!accept});secRequests417();}catch(e){toast(e.message);}};
+ window.secHistory417=async function(){
+  try{var j=await api('/api/security/login-history');
+   panel('<h3>🧾 سجل تسجيل الدخول والأمان</h3>'+(j.history.length?j.history.map(function(h){
+    return '<div class="card">'+esc417(h.detail)+'<br><span class="mut">'
+    +new Date(h.at).toLocaleString('ar')+' • IP: '+esc417(h.ip||'—')+'</span></div>';}).join('')
+    :'<p class="mut">لا سجل بعد</p>'));
+  }catch(e){toast(e.message);}};
+ window.secCenter417=async function(){
+  try{var j=await api('/api/owner/security-center');
+   function rows(list,fn){return list&&list.length?list.map(fn).join(''):'<p class="mut">لا شيء</p>';}
+   panel('<h3>🚨 مركز الأمان ومراقبة النظام</h3>'
+   +'<p class="mut">الإصدار '+esc417(j.version)+' • سلسلة سجل الأمان: '+(j.chainOk?'سليمة ✅':'فيها عبث ⚠️')
+   +'<br>قاعدة البيانات: '+esc417(j.server.supabase)+' • الحجم '+Math.round(j.server.dbBytes/1024)+'KB'
+   +'<br>المستخدمون '+j.counts.users+' • متصلون '+j.counts.online
+   +' • دخول فاشل 24س: '+j.counts.failedLogins24h+' • بلاغات مفتوحة '+j.counts.openReports+'</p>'
+   +'<h4>مفاتيح الإيقاف الطارئ</h4>'
+   +[['registration','إيقاف التسجيل'],['manualTopup','إيقاف الشحن اليدوي'],['gifts','إيقاف الهدايا']].map(function(k){
+     return '<button class="btn2" onclick="secKill417(\''+k[0]+'\','+(!(j.killSwitches&&j.killSwitches[k[0]]))+')">'
+     +k[1]+': '+((j.killSwitches&&j.killSwitches[k[0]])?'موقوف 🔴':'شغال 🟢')+'</button>';}).join('')
+   +'<h4>تنبيهات عالية</h4>'+rows(j.alerts,function(e){
+     return '<div class="card">'+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>عمليات محفظة كبيرة (24 ساعة)</h4>'+rows(j.largeWalletOps24h,function(x){
+     return '<div class="card">'+esc417(x.kind||'')+' 🪙 '+(x.coinsDelta||0)+' <span class="mut">مستخدم '+x.userId+'</span></div>';})
+   +'<h4>حسابات مشبوهة (بلاغات)</h4>'+rows(j.suspiciousAccounts,function(x){
+     return '<div class="card">'+esc417(x.name)+' — '+x.reports+' بلاغ</div>';})
+   +'<h4>دخول فاشل مفصل</h4>'+rows(j.failedLogins,function(e){
+     return '<div class="card">'+esc417(e.detail)+' <span class="mut">'+esc417(e.username||'')+' IP '+esc417(e.ip||'—')+'<br>'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>محاولات صلاحيات واطلاع حساس</h4>'+rows(j.permissionAttempts,function(e){
+     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>هدايا مشبوهة/معكوسة</h4>'+rows(j.suspiciousGifts,function(g){
+     return '<div class="card">'+esc417(g.fromName||'')+' ← '+esc417(g.toName||'')+' 🪙 '+(g.cost||0)+' '+esc417(g.status||'')+'</div>';})
+   +'<p class="mut">النسخ الاحتياطي: مشفر فقط (النصي معطّل) • آخر نسخة: '+(j.backup&&j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')
+   +'<br>الخدمات: قاعدة البيانات '+esc417(j.services?j.services.supabase:'')+' • TURN '+esc417(j.services?j.services.turn:'')+' • الدفع '+esc417(j.services?j.services.moyasar:'')
+   +'<br>سلسلة السجل: '+esc417(j.chain?j.chain.note:'')+'</p>'
+   +'<h4>سجل إداري</h4>'+rows(j.adminLog,function(e){
+     return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
+   +'<h4>سجل الأمان الأخير</h4>'+rows(j.securityLog.slice(0,20),function(e){
+     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'
+     +new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>الخدمات الخارجية</h4><p class="mut">الدفع: '+esc417(j.external.moyasar)
+   +'<br>'+esc417(j.external.smsEmail)+'<br>'+esc417(j.external.push)+'<br>'+esc417(j.external.biometric)+'</p>'
+   +'<button class="btn2" onclick="secReconcile417()">تسوية المحفظة 🧮</button>'
+   +'<button class="btn2" onclick="secBackupEnc417()">نسخة احتياطية مشفرة 🔐</button>'
+   +'<button class="btn2" onclick="secBackupRestore418()">استعادة نسخة مشفرة ↩️</button>');
+  }catch(e){toast(e.message);}};
+ window.secKill417=async function(key,on){
+  var pw=prompt('كلمة السر أو اتركها واكتب رمز التحقق في الخطوة التالية');var totp='';
+  if(!pw)totp=prompt('رمز التحقق بخطوتين')||'';
+  try{await api('/api/owner/security/kill',{key:key,on:on,password:pw||'',totp:totp});
+   toast('تم');secCenter417();}catch(e){toast(e.message);}};
+ window.secReconcile417=async function(){
+  try{var j=await api('/api/owner/wallet-reconcile');
+   panel('<h3>🧮 تسوية المحفظة</h3><p>المستخدمون '+j.users+'<br>إجمالي الكوينز 🪙 '+j.totalCoins
+   +'<br>إجمالي الماسات 💎 '+j.totalDiamonds+'<br>قيود السجل '+j.ledgerEntries
+   +'<br>أرقام عمليات مكررة: '+j.duplicateOpIds+'<br>أرصدة فاسدة: '+j.badBalances.length
+   +'<br>مستخدمون بفروق: '+(j.diffUsers||0)+' • مجموع الفروق: '+(j.totalAbsDiff||0)
+   +(j.giftsAutoStopped?'<br>🚨 أُوقفت الهدايا تلقائيًا لنمط خطر — شغّلها من مفاتيح الإيقاف بعد المراجعة':'')+'</p>'
+   +((j.diffs||[]).map(function(d){return '<div class="card">@'+esc417(d.username)+' فعلي 🪙 '+d.actualCoins+' متوقع '+d.expectedCoins+' فرق '+d.diffCoins+' • 💎 فرق '+d.diffDiamonds+'</div>';}).join(''))
+   +'<p class="mut">'+esc417(j.note)+'</p>');
+  }catch(e){toast(e.message);}};
+ window.secBackupEnc417=async function(){
+  var pw=prompt('عبارة تشفير النسخة (8 أحرف على الأقل) — احفظها، بدونها ما تنفتح النسخة');if(!pw)return;
+  try{var j=await api('/api/owner/backup-encrypted',{password:pw});
+   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));
+   a.download='multaqa-backup-encrypted.json';a.click();toast('نزّلت النسخة المشفرة 🔐');}catch(e){toast(e.message);}};
+ window.secBackupRestore418=function(){
+  var inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';
+  inp.onchange=async function(){var f=inp.files[0];if(!f)return;
+   try{var j=JSON.parse(await f.text());
+    var pw=prompt('عبارة تشفير النسخة');if(!pw)return;
+    var reason=prompt('سبب الاستعادة');if(!reason)return;
+    if(!confirm('استعادة النسخة تستبدل البيانات الحالية. متأكد؟'))return;
+    var out=await api('/api/owner/backup-restore',{password:pw,salt:j.salt,iv:j.iv,tag:j.tag,data:j.data,reason:reason,confirm:true});
+    toast('انستعادت النسخة: '+out.users+' مستخدم ✅');}catch(e){toast(e.message);}};
+  inp.click();};
+ /* account card */
+ var _renderMe417=(typeof renderMe==='function')?renderMe:null;
+ if(_renderMe417){renderMe=async function(){await _renderMe417();if(!me)return;
+  var box=document.getElementById('meBox');if(!box||document.getElementById('secMe417'))return;
+  var d=document.createElement('div');d.id='secMe417';d.className='card';
+  d.innerHTML='<h3>🛡️ الأمان والخصوصية</h3>'
+   +'<p class="mut">التحقق بخطوتين، الأجهزة المتصلة، مركز الخصوصية، طلبات المراسلة والمتابعة</p>'
+   +'<button class="btn" onclick="secStatus417()">فتح الأمان والخصوصية 🛡️</button>';
+  box.appendChild(d);};}
+ /* --- mic control UI --- */
+ window.micLock417=function(socketId,locked){
+  socket.emit('micLock',{socketId:socketId,locked:!!locked,reason:locked?(prompt('سبب قفل المايك (اختياري)')||''):''},
+   function(r){toast(r&&r.ok?(locked?'انقفل المايك 🔒':'انفك القفل 🔓 (ما يفتح تلقائيًا)'):((r&&r.error)||'ما صار'));closePanel();});};
+ window.micManageGrant418=function(userId,grant){
+  socket.emit('micManageGrant',{userId:userId,grant:!!grant},function(r){
+   toast(r&&r.ok?(grant?'انمنحت صلاحية المايك 🎙️':'انسحبت صلاحية المايك'):((r&&r.error)||'ما صار'));closePanel();});};
+ window.micAskOpen417=function(socketId){
+  socket.emit('micAskOpen',{socketId:socketId},function(r){
+   toast(r&&r.ok?'أرسلت طلب فتح المايك، بانتظار موافقة العضو 🎙️':((r&&r.error)||'ما صار'));closePanel();});};
+ var _tapUser417=window.tapUser;
+ if(typeof _tapUser417==='function'){window.tapUser=function(socketId,userId,name){
+  _tapUser417(socketId,userId,name);
+  try{var mgr=me&&lastSync&&(['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.hostId===me.id);
+   if(mgr&&socketId!==socket.id){var p=document.getElementById('panel');if(!p)return;
+    var u=(lastSync.users||[]).find(function(x){return x.id===socketId;});
+    var locked=u&&u.micLocked;
+    var d=document.createElement('div');
+    d.innerHTML='<h4>🎙️ التحكم بالمايك</h4>'
+     +(locked?'<button class="btn" onclick="micLock417(\''+socketId+'\',0)">🔓 فك قفل المايك</button>'
+             :'<button class="btnR" onclick="micLock417(\''+socketId+'\',1)">🔒 قفل المايك إداريًا</button>')
+     +'<button class="btn2" onclick="micAskOpen417(\''+socketId+'\')">🎙️ طلب فتح المايك (بموافقته)</button>'
+     +((['owner','admin'].includes(myRoomRole())||(me&&lastSync.ownerId===me.id))&&u&&u.userId&&(lastSync.mods&&lastSync.mods[u.userId])
+       ?'<button class="btn2" onclick="micManageGrant418('+u.userId+','+(!(lastSync.micManage&&lastSync.micManage[u.userId]))+')">'
+        +((lastSync.micManage&&lastSync.micManage[u.userId])?'سحب صلاحية المايك 🎙️':'منح صلاحية المايك 🎙️')+'</button>':'')
+     +'<p class="mut">حالة المايك: '+({open:'مفتوح 🎙️',self:'مغلق من العضو 🔇','admin-muted':'مكتوم من المضيف 🔇','locked-owner':'مقفل من صاحب الغرفة 🔒','locked-admin':'مقفل من مدير 🔒','locked-mod':'مقفل من مشرف 🔒',denied:'ممنوع الفتح حاليًا 🚫'}[(u&&u.micState)||'open']||'—')
+     +(u&&u.lockedBy?' — قفله '+esc417(u.lockedBy):'')+'</p>';
+    p.appendChild(d);}}catch(e){}};}
+ var _micBtn417=document.getElementById('micBtn');
+ if(_micBtn417){var _oldMicClick=_micBtn417.onclick;
+  _micBtn417.onclick=async function(){
+   if(mySeat!==null&&forceMuted){toast('مايكك مقفل إداريًا 🔒 ما تقدر تفتحه بنفسك');return;}
+   if(_oldMicClick)await _oldMicClick();
+   if(socket&&mySeat!==null)socket.emit('micSelf',{muted:!!muted},function(r){
+    if(r&&!r.ok){muted=true;applyMute();toast(r.error||'ما تقدر تفتح المايك');}});};}
+ function bindMicSocket417(){
+  if(!socket||socket._mic417)return;socket._mic417=true;
+  socket.on('micState',function(v){
+   if(v&&(v.locked||v.denied||v.adminMuted)){forceMuted=true;muted=true;applyMute();
+    toast(v.locked?('انقفل مايكك إداريًا 🔒'+(v.reason?' — '+v.reason:'')):(v.denied?'فتح المايك ممنوع حاليًا 🔇':'كتمك المضيف 🔇'));}
+   else{forceMuted=false;muted=true;applyMute();toast('انفك القفل/الكتم 🔓 افتح مايكك بنفسك لما تجهز');}});
+  socket.on('micPolicy',function(v){toast(v.allowed?'سمحت الإدارة بفتح المايكات 🎙️':'منعت الإدارة فتح المايكات 🔇');});
+  socket.on('micOpenRequest',function(v){
+   panel('<h3>🎙️ طلب فتح مايكك</h3><p>'+esc417(v.fromName||'المشرف')+' يطلب فتح مايكك. توافق؟</p>'
+   +'<button class="btn" onclick="micOpenRespond417(1)">أوافق، افتح 🎙️</button>'
+   +'<button class="btn2" onclick="micOpenRespond417(0)">لا، خله مغلق</button>');});
+  socket.on('micOpenResult',function(v){toast(v.name+(v.accept?' وافق وفتح مايكه 🎙️':' رفض فتح المايك'));});
+  socket.on('micSessionRevoked',function(v){forceMuted=true;applyMute();toast(v.reason||'أُلغيت جلسة مايكك');});
+  socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');localStorage.removeItem('token');
+   setTimeout(function(){location.reload();},900);});}
+ window.micOpenRespond417=function(accept){
+  socket.emit('micOpenRespond',{accept:!!accept},async function(r){
+   if(r&&r.ok&&accept){
+    var okMic=await startMic();
+    if(okMic&&stream){forceMuted=false;muted=false;applyMute();
+     socket.emit('micSelf',{muted:false},function(r2){
+      if(!r2||!r2.ok){muted=true;applyMute();toast((r2&&r2.error)||'ما انفتح المايك');}
+      else toast('فتحت مايكك 🎙️');});}
+    else{muted=true;applyMute();toast('ما اشتغل المايك، ما انعلن مفتوح');}}
+   else toast(r&&r.ok?'رفضت الطلب':((r&&r.error)||'انتهى الطلب'));
+   closePanel();});};
+ window.micLockAll417=function(locked){
+  socket.emit('micLockAll',{locked:!!locked,reason:locked?'قفل جماعي':''},function(r){
+   toast(r&&r.ok?(locked?'انقفلت مايكات '+r.count+' عضو 🔒':'انفتح قفل '+r.count+' مايك 🔓'):((r&&r.error)||'ما صار'));});};
+ window.micPolicy417=function(){
+  var allowed=!(lastSync&&lastSync.micOpenAllowed===false);
+  socket.emit('micOpenPolicy',{allowed:!allowed},function(r){
+   toast(r&&r.ok?(r.allowed?'سمحت بفتح المايكات 🎙️':'منعت فتح المايكات 🔇'):((r&&r.error)||'ما صار'));});};
+ window.micLog417=async function(){
+  try{var j=await api('/api/rooms/mic-log?roomId='+encodeURIComponent(curRoom));
+   panel('<h3>🎙️ سجل عمليات المايك</h3><p class="mut">فتح المايك: '+(j.micOpenAllowed?'مسموح':'ممنوع')+'</p>'
+   +(j.log.length?j.log.slice(0,50).map(function(x){
+     return '<div class="card">'+esc417(x.action)+' — '+esc417(x.byName)
+     +(x.targetName?' ← '+esc417(x.targetName):'')+(x.reason?' ('+esc417(x.reason)+')':'')
+     +'<br><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>';}).join('')
+     :'<p class="mut">لا عمليات بعد</p>'));
+  }catch(e){toast(e.message);}};
+ setInterval(function(){
+  bindMicSocket417();
+  var tools=document.getElementById('roomTools');
+  if(tools&&me&&lastSync&&!document.getElementById('micTools417')){
+   var mgr=(['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.hostId===me.id);
+   if(mgr){var d=document.createElement('span');d.id='micTools417';
+    d.innerHTML='<button onclick="micLockAll417(1)">🔒 قفل كل المايكات</button>'
+     +'<button onclick="micLockAll417(0)">🔓 فتح كل المايكات</button>'
+     +'<button onclick="micPolicy417()">'+((lastSync&&lastSync.micOpenAllowed===false)?'🎙️ إعادة السماح بالفتح':'🔇 منع فتح المايكات')+'</button>'
+     +'<button onclick="micLog417()">🧾 سجل المايك</button>';
+    tools.appendChild(d);}}
+  if(tools&&document.getElementById('micTools417')&&(!me||!lastSync)){
+   document.getElementById('micTools417').remove();}
+ },1500);
+})();
+</script>
+</body></html>');
    w.document.close();w.focus();setTimeout(()=>w.print(),300);};
  }catch(e){toast(e.message);}};
  /* owner payment issues list */
@@ -5105,11 +5400,11 @@ setInterval(()=>{
 /* ===== Stage 4.14.0: manual top-up (bank transfer, owner-approved) ===== */
 (function(){
  const st=document.createElement('style');
- st.textContent='.manual414{background:linear-gradient(160deg,#241243,#150a30);border:1px solid rgba(245,197,24,.45);border-radius:22px;padding:16px;color:#fff;margin:0 0 14px}'
- +'.manual414 h3{margin:0 0 6px}.manual414 .mut{color:#cbbcf5}'
- +'.manual414 .acct{background:rgba(0,0,0,.28);border:1px dashed rgba(245,197,24,.6);border-radius:14px;padding:12px;margin:10px 0;line-height:1.9}'
- +'.manual414 .acct b{color:#ffd95e}.manual414 .field{width:100%;box-sizing:border-box;margin:5px 0}'
- +'.manual414 select.field{color:inherit}.manual414 .reqRow{border-top:1px solid rgba(255,255,255,.14);padding:9px 0;font-size:14px;line-height:1.7}'
+ st.textContent='.manual414{background:linear-gradient(160deg,#1b1035 0%,#2a1454 55%,#12082b 100%);border:1px solid rgba(245,197,24,.55);border-radius:22px;padding:17px 15px;color:#fff;margin:0 0 14px;box-shadow:0 14px 34px rgba(10,4,32,.4),inset 0 1px 0 rgba(255,255,255,.13);scroll-margin-top:155px}'
+ +'.manual414 h3{margin:0 0 6px;font-size:19px}.manual414 .mut{color:#d9c8ff;line-height:1.6}.manual414 .btn{background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;font-weight:900}.manual414 .btn:disabled{opacity:.55}'
+ +'.manual414 .acct{background:rgba(82,58,139,.42);border:1px dashed rgba(245,197,24,.65);border-radius:15px;padding:12px;margin:11px 0;line-height:1.9}'
+ +'.manual414 .acct b{color:#ffd95e}.manual414 .field{width:100%;box-sizing:border-box;margin:5px 0;background:rgba(255,255,255,.96);border:1px solid rgba(245,197,24,.45);border-radius:12px;padding:11px;color:#241243}'
+ +'.manual414 select.field{color:#241243}.manual414 .reqRow{border-top:1px solid rgba(255,255,255,.14);padding:9px 0;font-size:14px;line-height:1.7}'
  +'.stPending{color:#ffd95e;font-weight:900}.stApproved{color:#7ee2a0;font-weight:900}.stRejected{color:#ff9c9c;font-weight:900}.stCancelled{color:#b9a8e8;font-weight:900}';
  document.head.appendChild(st);
  const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
@@ -5134,13 +5429,13 @@ setInterval(()=>{
    +'</div>';}
  window._manual414=null;
  window.renderManual414=async function(){
-  const anchor=document.getElementById('walletHist410')||document.getElementById('walletPro410');
+  const anchor=document.getElementById('walletPro410')||document.getElementById('walletHist410');
   if(!anchor||!me)return;
   let j;try{j=await api('/api/manual-topup');}catch(e){return;}
   window._manual414=j;
   let box=document.getElementById('manualTopup414');
-  if(!box){box=document.createElement('div');box.id='manualTopup414';box.className='manual414';
-   anchor.after(box);}
+  if(!box){box=document.createElement('div');box.id='manualTopup414';box.className='manual414';}
+  anchor.after(box); /* manual payment sits inside wallet flow: packages -> manual -> history */
   const s=j.settings||{};
   const ready=s.configured&&s.enabled;
   const opts=(j.packages||[]).map(p=>{
@@ -5149,7 +5444,7 @@ setInterval(()=>{
    if(p.vip)t.push('👑 VIP'+p.vip);
    return '<option value="'+esc(p.id)+'">'+esc(p.title)+' — '+t.join(' • ')
     +' — '+(p.amount/100).toFixed(2)+' ر.س</option>';}).join('');
-  box.innerHTML='<h3>🏦 شحن يدوي (تحويل بنكي)</h3>'
+  box.innerHTML='<h3>🏦 الدفع اليدوي (شحن بتحويل بنكي)</h3>'
    +'<p class="mut">حوّل على حساب المالك، ثم أرسل طلب الشحن هنا. ما تُضاف العملات إلا بعد ما يؤكد المالك وصول التحويل ويقبل الطلب.</p>'
    +(s.configured
      ?'<div class="acct">وسيلة التحويل: <b>'+esc(s.methodName)+'</b><br>'
@@ -5316,7 +5611,7 @@ setInterval(()=>{
    if(!document.getElementById('walletMe415')){
     var d=document.createElement('div');
     d.id='walletMe415';d.className='walletMe415';
-    d.innerHTML='<div class="wmTitle">👛 المحفظة</div>'
+    d.innerHTML='<div class="wmTitle">👛 محفظة ملتقى الأحبة</div>'
      +'<div class="wmBal">'
      +'<div><div class="n">🪙 '+fmt415(me.coins||0)+'</div><div class="l">رصيد العملات</div></div>'
      +'<div><div class="n">💎 '+fmt415(me.diamonds||0)+'</div><div class="l">رصيد الألماس</div></div>'
