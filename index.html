@@ -283,7 +283,7 @@ function claimFreeSeat(){const d=lastSync;if(!d)return false;
 $('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
- (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+dmArg(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+esc(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+esc(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>')+
+ (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+dmArg(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+dmArg(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+dmArg(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>')+
  (isHost&&socketId!==socket.id?'<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button><button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>':''));};
 /* chat */
 function bubble(html){const d=document.createElement('div');d.className='bubble';d.innerHTML=html;$('chatBox').appendChild(d);$('roomView').scrollTop=$('roomView').scrollHeight;}
@@ -465,7 +465,7 @@ function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة �
 function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
 async function loadStore(){
  if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
- try{storeData=await api('/api/store');}catch(e){toast(e.message);return;}
+ try{storeData=await api('/api/store');}catch(e){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">تعذر تحميل المتجر: '+esc(e.message)+'</p><button class="btn" data-retry-store="1">إعادة المحاولة</button></div>';return;}
  const d=storeData;
  $('storeBox').innerHTML='<div class="card" style="text-align:center"><b style="font-size:19px">المتجر 🛒</b><div style="font-size:17px;margin-top:6px">رصيدك: 🪙 <b>'+(d.coins||0)+'</b> كوينز • 💎 <b>'+(d.diamonds||0)+'</b> ماسة '+(d.vip?vipBadge(d.vip):'')+'</div>'
   +(d.enabled?'':'<p class="stFailed">الدفع غير مفعّل بعد</p>')
@@ -477,12 +477,14 @@ async function loadStore(){
 }
 window.buyPackage=async id=>{
  if(!me)return toast('سجل دخولك أول');
+ if(window._buyingPkg)return toast('طلبك جارٍ، انتظر لحظة');
+ if(!window.Moyasar)return toast('تعذر تحميل نموذج الدفع، تحقق من الاتصال — ما انشأ طلب');
+ window._buyingPkg=true;
  try{
   const j=await api('/api/store/order',{packageId:id});
   const f=j.form;
   $('payBox').innerHTML='<div class="card"><b>إتمام الدفع 💳</b><p class="mut">'+esc(j.order.title)+' — '+(j.order.amount/100).toFixed(2)+' ر.س</p><div class="mysr-form"></div></div>';
   $('payBox').scrollIntoView({behavior:'smooth'});
-  if(!window.Moyasar)return toast('تعذر تحميل نموذج الدفع، تحقق من الاتصال');
   Moyasar.init({
    element:'.mysr-form',
    amount:f.amount,
@@ -495,17 +497,19 @@ window.buyPackage=async id=>{
    apple_pay:{country:'SA',label:'ملتقى الأحبة',validate_merchant_url:'https://api.moyasar.com/v1/applepay/initiate'},
    metadata:f.metadata,
    on_completed:async function(payment){
-     try{await api('/api/store/attach',{orderId:j.order.id,paymentId:payment.id});}catch(e){}
+     try{await api('/api/store/attach',{orderId:j.order.id,paymentId:payment.id});}
+     catch(e){toast('تنبيه ربط العملية: '+e.message);}
      if(payment.status==='paid')verifyPayment(payment.id);
+     else toast('حالة الدفع: '+({initiated:'بدأت',authorized:'مفوّضة',failed:'فاشلة',expired:'منتهية',refunded:'مستردة',voided:'ملغاة'}[payment.status]||payment.status)+' — ما انضافت عملات. تقدر تتحقق من سجل المحفظة بزر «تحقق الآن».');
    }
   });
- }catch(e){toast(e.message);}
+ }catch(e){toast(e.message);}finally{window._buyingPkg=false;}
 };
 async function verifyPayment(pid){
  try{
   const j=await api('/api/store/verify',{paymentId:pid});
-  me=j.user;
-  panel('<div style="text-align:center"><div style="font-size:56px">✅</div><h3>تم الدفع بنجاح</h3><p>'+esc(j.order.title)+'</p><p class="mut">رصيدك الآن 🪙 '+(me.coins||0)+' كوينز</p><button class="btn" onclick="closePanel();loadStore();renderMe()">تمام</button></div>');
+  me=j.user;sessionStorage.removeItem('pendingPaymentId');
+  panel('<div style="text-align:center"><div style="font-size:56px">✅</div><h3>تم الدفع بنجاح</h3><p>'+esc(j.order.title)+'</p><p class="mut">رصيدك الآن 🪙 '+(me.coins||0)+' كوينز • 💎 '+(me.diamonds||0)+' ماسة<br>رقم الطلب: '+esc(j.order.id)+'</p><button class="btn2" onclick="showReceipt(\''+esc(j.order.id)+'\')">🧾 عرض الإيصال</button><button class="btn" onclick="closePanel();loadStore();renderMe()">تمام</button></div>');
   loadStore();
  }catch(e){
   panel('<div style="text-align:center"><div style="font-size:56px">❌</div><h3>لم يكتمل الدفع</h3><p class="mut">'+esc(e.message)+'</p><button class="btn" onclick="closePanel();loadStore()">رجوع للمتجر</button></div>');
@@ -518,7 +522,6 @@ async function checkPaymentReturn(){
  else pid=sessionStorage.pendingPaymentId||null;
  if(!pid)return;
  if(!me){toast('سجل دخولك عشان نتحقق من دفعتك');return;}
- sessionStorage.removeItem('pendingPaymentId');
  history.replaceState(null,'','/');
  document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));$('v-store').classList.add('on');
  document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='store'));
@@ -561,7 +564,7 @@ window.sendGift=async(giftId,cost,label,toId)=>{
 };
 window.sendSupport=async(toId,amount)=>{
  const to=toId||+($('supportTo')?$('supportTo').value:0);
- const amt=amount||Math.floor(+($('supportAmount')?$('supportAmount').value:0));
+ const amt=amount!==undefined&&amount!==null?Number(amount):Number($('supportAmount')?$('supportAmount').value:0);if(!Number.isInteger(amt))return toast('مبلغ الدعم عدد صحيح — الكسور مرفوضة');
  if(!to)return toast('اختر العضو أول');
  if(!(amt>=1))return toast('اكتب قيمة الدعم');
  if(!confirm('تأكيد: دعم العضو بـ '+amt+' كوينز وخصمها من رصيدك؟'))return;
@@ -911,7 +914,11 @@ window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:
  }catch(e){toast(e.message);}};
 window.adminSuspend=async(id,v)=>{try{await api('/api/admin/suspend-user',{id,suspended:v});toast(v?'أُوقف الحساب':'انفك الإيقاف');loadAdmin();}catch(e){toast(e.message);}};
 window.adminEditUser=async id=>{const name=prompt('الاسم الجديد (فارغ = بدون تغيير)');const coins=prompt('الرصيد بالكوينز (فارغ = بدون تغيير)');
- const body={id};if(name)body.name=name;if(coins!==null&&coins!=='')body.coins=+coins;
+ const body={id};if(name)body.name=name;
+ if(coins!==null&&coins!==''){body.coins=+coins;
+  const reason=prompt('سبب تعديل الرصيد (إلزامي)');if(!reason||reason.trim().length<2)return toast('اكتب سبب تعديل الرصيد');
+  if(!confirm('تأكيد تعيين رصيد ID '+id+' إلى '+coins+' كوينز؟\nالسبب: '+reason))return;
+  body.reason=reason.trim();body.confirm=true;body.clientRequestId='adm'+Date.now()+Math.random().toString(36).slice(2,8);}
  try{await api('/api/admin/edit-user',body);toast('انحفظ ✓');loadAdmin();}catch(e){toast(e.message);}};
 window.adminStopRoom=async(id,v)=>{try{await api('/api/admin/stop-room',{id,suspended:v});toast(v?'أُوقفت الغرفة':'اشتغلت الغرفة');loadAdmin();}catch(e){toast(e.message);}};
 window.adminGiftSave=async()=>{try{await api('/api/admin/gift-save',{icon:$('agIcon').value,title:$('agTitle').value,cost:+$('agCost').value,cat:$('agCat').value,animated:$('agCat').value==='animated'});toast('انضافت الهدية 🎁');loadAdmin();}catch(e){toast(e.message);}};
@@ -1137,10 +1144,11 @@ window.loadAdmin=async function(){await _loadAdmin();const box=$('adminBox');if(
   window._egImage=url;toast('انحفظت صورة الهدية، اضغط حفظ 🖼️');});};};
 window.adminRestore=function(){const f=$('restoreFile').files[0];
  if(!f)return toast('اختر ملف النسخة الاحتياطية أول');
- if(!confirm('الاستعادة تستبدل البيانات الحالية. متأكد؟'))return;
+ const reason=prompt('سبب الاستعادة (إلزامي ويُسجّل):');if(!reason||reason.trim().length<2)return toast('اكتب سبب الاستعادة');
+ if(!confirm('الاستعادة تستبدل البيانات الحالية والأرصدة. متأكد؟'))return;
  const rd=new FileReader();
  rd.onload=async()=>{try{const j=JSON.parse(rd.result);
-  const r=await api('/api/admin/restore',{data:j.data||j});
+  const r=await api('/api/admin/restore',{data:j.data||j,confirm:true,reason:reason.trim()});
   toast('تمت الاستعادة ✓ المستخدمون '+r.users);loadAdmin();}
   catch(e){toast('ملف غير صالح: '+e.message);}};
  rd.readAsText(f);};
@@ -1235,7 +1243,7 @@ loadStore=async function(){await _loadStore3();if(!me)return;
  '<button class="btn2" onclick="convertWallet(\'dia2coins\')">حوّل ماسات إلى كوينز</button>'+
  '<button class="btn2" onclick="convertWallet(\'coins2dia\')">اشترِ ماسات بالكوينز</button>';
  $('storeBox').appendChild(div);};
-window.convertWallet=async function(dir){const amt=Math.floor(+$('convAmt').value||0);
+window.convertWallet=async function(dir){const amt=Number($('convAmt').value);if(!Number.isInteger(amt)||amt<1)return toast('كمية التحويل عدد صحيح — الكسور مرفوضة');
  if(!(amt>=1))return toast('اكتب المبلغ');
  if(me.pinSet){const p=prompt('اكتب رمز PIN للمحفظة 🔐');if(!p)return;
   window._walletPin=p;setTimeout(()=>window._walletPin='',15000);}
@@ -1264,17 +1272,25 @@ window.loadAdmin=async function(){await _loadAdmin3();const box=$('adminBox');
  const div=document.createElement('div');
  div.innerHTML='<b>💰 إدارة الرصيد والتوثيق</b>'+
  '<select id="balUser" class="field">'+full.users.map(u=>'<option value="'+u.id+'">'+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+(u.verified?' ☑️':'')+' • 🪙 '+(u.coins||0)+'</option>').join('')+'</select>'+
- '<div class="row"><input id="balCoins" class="field grow" type="number" placeholder="كوينز (+منح / -خصم)">'+
- '<input id="balDia" class="field grow" type="number" placeholder="ماسات (+منح / -خصم)"></div>'+
- '<button class="btn" onclick="adminBalance()">تنفيذ المنح/الخصم</button>'+
+ (me.isOwner?'<div class="row"><input id="balCoins" class="field grow" type="number" step="1" placeholder="كوينز (+منح / -خصم)">'+
+ '<input id="balDia" class="field grow" type="number" step="1" placeholder="ماسات (+منح / -خصم)"></div>'+
+ '<input id="balReason" class="field" placeholder="سبب المنح/الخصم (إلزامي)">'+
+ '<button class="btn" id="balBtn" onclick="adminBalance()">تنفيذ المنح/الخصم 👑</button>'
+ :'<p class="mut">منح/خصم العملات صلاحية المالك فقط 👑</p>')+
  '<button class="btn2" onclick="adminVerified(true)">منح شارة التوثيق ☑️</button>'+
  '<button class="btn2" onclick="adminVerified(false)">سحب شارة التوثيق</button>'+
  '<p class="mut">حساب المدير الأول محمي: لا يُحذف ولا يُوقف ولا تُسحب إدارته أو توثيقه، ولا يحصل أي مستخدم جديد على إدارة تلقائيًا.</p>';
  box.appendChild(div);};
-window.adminBalance=async function(){try{const j=await api('/api/admin/balance',
- {id:+$('balUser').value,coins:+$('balCoins').value||0,diamonds:+$('balDia').value||0});
+window.adminBalance=async function(){const id=+$('balUser').value,coins=+$('balCoins').value||0,dia=+$('balDia').value||0;
+ const reason=$('balReason').value.trim();
+ if(!coins&&!dia)return toast('اكتب كمية (+منح / -خصم)');
+ if(reason.length<2)return toast('اكتب سبب المنح/الخصم');
+ if(!confirm('تنفيذ على ID '+id+': كوينز '+(coins>=0?'+':'')+coins+' • ماسات '+(dia>=0?'+':'')+dia+'\nالسبب: '+reason+'\nتأكيد؟'))return;
+ const btn=$('balBtn');if(btn)btn.disabled=true;
+ try{const j=await api('/api/admin/balance',
+ {id,coins,diamonds:dia,reason,confirm:true,clientRequestId:'bal'+Date.now()+Math.random().toString(36).slice(2,8)});
  toast('تم ✓ رصيده 🪙 '+j.user.coins+' • 💎 '+j.user.diamonds);loadAdmin();}
- catch(e){toast(e.message);}};
+ catch(e){toast(e.message);if(btn)btn.disabled=false;}};
 window.adminVerified=async function(v){try{await api('/api/admin/set-verified',
  {id:+$('balUser').value,verified:v});toast(v?'انمنح التوثيق ☑️':'انسحب التوثيق');loadAdmin();}
  catch(e){toast(e.message);}};
@@ -2125,7 +2141,7 @@ setInterval(()=>{
   b.onclick=async()=>{try{await api('/api/admin/app-settings',{bg:i.value});toast('انحفظت الخلفية ✓');loadAppSettings();}catch(e){toast(e.message);}};
   i.parentNode.insertBefore(b,i.nextSibling);}
  const adminBox=$id('adminBox')||document.querySelector('#v-me .card');
- if(me&&me.isAdmin&&asName&&!$id('adminV5Box')){
+ if(me&&me.isOwner&&asName&&!$id('adminV5Box')){
   const d=document.createElement('div');d.id='adminV5Box';
   d.innerHTML='<h3>💰 أسعار باقات الشحن</h3><input id="pkgId" class="field" placeholder="معرف الباقة (coins100...)">'+
    '<input id="pkgAmount" class="field" type="number" placeholder="السعر بالهللات (1000 = 10 ريال)">'+
@@ -2635,17 +2651,17 @@ window.loadShopV4=async function(boxId){
      '<div class="mut">المدة: فورية (لا تُملك)</div><div class="mut">الحالة: جاهزة للإرسال</div>'+
      '<button class="small2" onclick="openGiftPanel()">🎁 إرسال هدية</button></div>').join('')+'</div>';
    }else if(s.id==='vip'){
-    h+=(j.vipLevels||[]).map(l=>'<div class="card"><b>👑 VIP'+l.level+'</b><ul style="margin:6px 0;padding-inline-start:18px">'+
+    h+=(j.vipLevels||[]).map(l=>'<div class="card"><b><span style="position:relative;display:inline-block"><span style="position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#b8860b;font-family:Georgia,serif">S</span>👑</span> VIP'+l.level+'</b><ul style="margin:6px 0;padding-inline-start:18px">'+
      l.benefits.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul></div>').join('');
-    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>p.vip>0).map(p=>'<div class="shopCard"><div class="si">'+p.icon+'</div><b>'+esc(p.title)+'</b>'+
+    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>p.vip>0).map(p=>'<div class="shopCard"><div class="si"><span style="position:relative;display:inline-block"><span style="position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#b8860b;font-family:Georgia,serif">S</span>👑</span></div><b>'+esc(p.title)+'</b>'+
      '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
-     '<div class="mut">المدة: 30 يوم</div><div class="mut">حالتك: '+(j.vip>=p.vip?'عندك VIP'+j.vip:'ما عندك هذا المستوى')+'</div>'+
+     '<div class="mut">المدة: '+(p.durationDays||30)+' يوم'+(p.totalCoins?' • 🪙 '+p.totalCoins+' كوينز':'')+(p.bonusCoins?' (منها +'+p.bonusCoins+' هدية)':'')+'</div><div class="mut">حالتك: '+(j.vip>=p.vip?'عندك VIP'+j.vip:'ما عندك هذا المستوى')+'</div>'+
      '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
     h+='<p class="mut">تجديد VIP بالماسات: 7 أيام (10 💎) • 30 يوم (30 💎) • 90 يوم (75 💎) من بطاقة VIP بحسابك.</p>';
    }else if(s.id==='currency'){
-    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>!p.vip).map(p=>'<div class="shopCard"><div class="si">'+p.icon+'</div><b>'+esc(p.title)+'</b>'+
+    if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>!p.vip).map(p=>'<div class="shopCard"><div class="si">'+esc(p.icon||'🪙')+'</div><b>'+esc(p.title)+'</b>'+
      '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
-     '<div class="mut">المدة: رصيد دائم</div><div class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة</div>'+
+     '<div class="mut">المدة: رصيد دائم'+(p.totalCoins?' • 🪙 '+p.totalCoins+' كوينز':'')+(p.totalDiamonds?' • 💎 '+p.totalDiamonds+' ماسة':'')+((p.bonusCoins||p.bonusDiamonds)?' (منها مكافأة +'+(p.bonusCoins||0)+' كوينز +'+(p.bonusDiamonds||0)+' ماسة)':'')+'</div><div class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة</div>'+
      '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
    }else{
     const kinds=s.id==='background'?['background','appearance']:[s.id];
@@ -2777,7 +2793,7 @@ function ownerForm(action){
  if(!ownerTargetUser)return toast('ابحث واختر مستخدم أول');
  const type=$id('ownType').value,reason=$id('ownReason').value.trim();
  if(reason.length<2)return toast('اكتب سبب '+(action==='grant'?'المنح':'السحب'));
- const body={userId:ownerTargetUser.id,type,reason,confirm:false,
+ const body={userId:ownerTargetUser.id,type,reason,confirm:false,clientRequestId:'own'+Date.now().toString(36)+Math.random().toString(36).slice(2,10),
   itemId:$id('ownItem').value,vip:+$id('ownVip').value,
   duration:$id('ownDur').value,days:+$id('ownDays').value,
   coins:+$id('ownCoins').value||0,diamonds:+$id('ownDia').value||0};
@@ -2786,9 +2802,11 @@ function ownerForm(action){
   :type==='host'?'شارة مضيف 🎙️':(body.coins+' كوينز + '+body.diamonds+' ماسة');
  if(!confirm('تأكيد '+(action==='grant'?'منح':'سحب')+' '+what+'\nلـ '+ownerTargetUser.name+' (ID '+ownerTargetUser.id+')\nالسبب: '+reason))return;
  body.confirm=true;
+ const _btns=document.querySelectorAll('[onclick="ownerGrant()"],[onclick="ownerRevoke()"]');
+ _btns.forEach(b=>b.disabled=true);
  api('/api/owner/'+action,body).then(j=>{
   toast('تم '+(action==='grant'?'المنح':'السحب')+': '+j.detail+' ✓');ownerOverview();ownerSearch();
- }).catch(e=>toast(e.message));}
+ }).catch(e=>toast(e.message)).finally(()=>_btns.forEach(b=>b.disabled=false));}
 window.ownerGrant=function(){ownerForm('grant');};
 window.ownerRevoke=function(){ownerForm('revoke');};
 window.ownerItemSave=async function(){
@@ -4606,6 +4624,642 @@ setInterval(()=>{
  /* rebind room sound button to latest settings (with quality selector) */
  document.querySelectorAll('.rbar .ic').forEach(b=>{
   if(b.title==='إعدادات الصوت')b.onclick=()=>window.soundSettings();});
+})();
+</script>
+<script>
+/* ===== Stage 4.10.0: professional coin wallet (original dark + gold design) ===== */
+(function(){
+ const st=document.createElement('style');st.id='v410style';
+ st.textContent=
+ '.walletPro{background:linear-gradient(160deg,#1b1035 0%,#2a1454 55%,#12082b 100%);border:1px solid rgba(245,197,24,.45);border-radius:22px;padding:18px 16px;color:#fff;margin:0 0 14px;box-shadow:0 14px 34px rgba(10,4,32,.45),inset 0 1px 0 rgba(255,255,255,.14);animation:walletIn .45s ease both;overflow:hidden;position:relative}'+
+ '@keyframes walletIn{from{opacity:0;transform:translateY(14px) scale(.985)}to{opacity:1;transform:none}}'+
+ '.walletPro:before{content:"";position:absolute;inset:-40% -20% auto;height:220px;background:radial-gradient(closest-side,rgba(245,197,24,.28),transparent);pointer-events:none}'+
+ '.walletHead{display:flex;align-items:center;gap:14px;position:relative;flex-wrap:wrap}'+
+ '.coin3d{width:74px;height:74px;flex:0 0 74px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:900;color:#7a5200;background:radial-gradient(circle at 32% 28%,#fff3b0 0%,#ffd95e 34%,#f5c518 58%,#c9930a 82%,#8a6200 100%);box-shadow:inset 0 -8px 14px rgba(122,82,0,.55),inset 0 6px 10px rgba(255,255,255,.65),0 10px 22px rgba(0,0,0,.45);border:3px solid #ffe27a;position:relative;animation:coinFloat 3.2s ease-in-out infinite}'+
+ '.coin3d:after{content:"";position:absolute;inset:7px;border-radius:50%;border:2px dashed rgba(122,82,0,.55)}'+
+ '.coin3d span{transform:translateY(-1px);text-shadow:0 1px 0 rgba(255,255,255,.7)}'+
+ '@keyframes coinFloat{0%,100%{transform:translateY(0) rotateY(0)}50%{transform:translateY(-5px) rotateY(14deg)}}'+
+ 'body.reduceMotion .coin3d,body.reduceMotion .walletPro{animation:none}'+
+ '.walletTitle{font-size:21px;font-weight:900}.walletSub{color:#d9c8ff;font-size:13px;margin-top:2px}'+
+ '.walletBal{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:16px 0 10px;position:relative}'+
+ '.balCard{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.16);border-radius:16px;padding:12px;text-align:center}'+
+ '.balCard .n{font-size:30px;font-weight:900;color:#ffd95e;line-height:1.15;overflow-wrap:anywhere}'+
+ '.balCard.dia .n{color:#9be7ff}.balCard .l{font-size:13px;color:#e7dcff}'+
+ '.walletMeta{display:grid;grid-template-columns:repeat(2,1fr);gap:8px;font-size:13px;position:relative}'+
+ '.walletMeta div{background:rgba(0,0,0,.22);border-radius:12px;padding:9px 11px;color:#efe8ff}'+
+ '.walletMeta b{color:#ffd95e}'+
+ '.walletRefresh{background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;border:0;border-radius:12px;padding:9px 16px;font-weight:900;cursor:pointer}'+
+ '.pkgGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:10px}'+
+ '.pkgCard{border-radius:18px;padding:14px 12px;color:#fff;text-align:center;border:1px solid rgba(255,255,255,.2);cursor:pointer;transition:transform .15s ease,box-shadow .15s ease;position:relative}'+
+ '.pkgCard:hover{transform:translateY(-2px)}'+
+ '.pkgCard.sel{outline:3px solid #ffd95e;box-shadow:0 0 0 4px rgba(245,197,24,.25),0 12px 24px rgba(0,0,0,.35)}'+
+ '.pkgCard .pi{font-size:38px;filter:drop-shadow(0 5px 7px rgba(0,0,0,.4))}'+
+ '.pkgCard .pt{font-weight:900;font-size:16px;margin:4px 0}.pkgCard .pd{font-size:12px;opacity:.88;min-height:30px}'+
+ '.pkgBonus{display:inline-block;background:rgba(255,217,94,.22);border:1px solid rgba(255,217,94,.65);color:#ffe9a3;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:800;margin:4px 0}'+
+ '.pkgCard .pp{font-size:19px;font-weight:900;color:#ffd95e;margin:6px 0}'+
+ '.pkgCard button{width:100%;border:0;border-radius:12px;padding:10px;font-weight:900;background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;cursor:pointer}'+
+ '.pkgCard button:disabled{opacity:.45;cursor:not-allowed}'+
+ '.txChips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.txChips button{border:1px solid var(--line);background:var(--card,#fff);border-radius:999px;padding:6px 13px;font-weight:700;cursor:pointer}.txChips button.on{background:#341c63;color:#ffd95e}'+
+ '.txRow{display:flex;justify-content:space-between;gap:10px;padding:9px 4px;border-bottom:1px solid var(--line);font-size:13.5px}'+
+ '.txRow .amt{font-weight:900;white-space:nowrap}.amtPlus{color:#1a9e54}.amtMinus{color:#d64545}'+
+ '@media(max-width:420px){.walletBal{grid-template-columns:1fr 1fr}.balCard .n{font-size:24px}.coin3d{width:62px;height:62px;flex-basis:62px;font-size:28px}.pkgGrid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}}'+'@media(max-width:360px){.walletMeta{grid-template-columns:1fr}.walletRefresh{width:100%}}'+'@media(prefers-reduced-motion:reduce){.coin3d,.walletPro{animation:none!important}}'+'.pkgCard:focus-visible,.walletRefresh:focus-visible,.txChips button:focus-visible{outline:3px solid #ffd95e;outline-offset:2px}'+'.txChips button{min-height:38px}'+'.crownS{position:relative;display:inline-block;line-height:1}.crownS .sTop{position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#ffd95e;text-shadow:0 1px 3px rgba(0,0,0,.7),0 0 8px rgba(245,197,24,.8);font-family:Georgia,serif}';
+ document.head.appendChild(st);
+ const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
+ const pkgGrad=['linear-gradient(160deg,#3b2a6b,#1d1140)','linear-gradient(160deg,#6b4e00,#3a2a00)','linear-gradient(160deg,#123a5c,#0a1f38)','linear-gradient(160deg,#5c1240,#330a24)','linear-gradient(160deg,#0f4d3a,#07301f)','linear-gradient(160deg,#7a2d00,#421900)'];
+ window._walletPro=null;window._walletTxFilter='all';
+ function crownS(){return '<span class="crownS"><span class="sTop">S</span>👑</span>';}
+ function pkgIcon(p){if(p.vip)return crownS();return esc(p.icon||'🪙');}
+ function bonusHtml(p){const b=[];if(p.bonusCoins)b.push('+'+fmt(p.bonusCoins)+' كوينز هدية 🎁');
+  if(p.bonusDiamonds)b.push('+'+fmt(p.bonusDiamonds)+' ماسة هدية 🎁');
+  return b.length?'<div class="pkgBonus">'+b.join(' • ')+'</div>':'';}
+ function pkgCard(p,i,enabled,preview){
+  const total=[];if(p.totalCoins)total.push('🪙 '+fmt(p.totalCoins)+' كوينز');
+  if(p.totalDiamonds)total.push('💎 '+fmt(p.totalDiamonds)+' ماسة');
+  if(p.vip)total.push('👑 VIP'+p.vip+' ('+(p.durationDays||30)+' يوم)');
+  return '<div class="pkgCard" data-pkg="'+esc(p.id)+'" aria-label="'+esc(p.title)+'" style="background:'+pkgGrad[i%pkgGrad.length]+'">'+
+   '<div class="pi">'+pkgIcon(p)+'</div><div class="pt">'+esc(p.title)+'</div>'+
+   '<div class="pd">'+esc(p.desc||'')+'</div>'+bonusHtml(p)+
+   '<div style="font-size:13px">'+total.join(' • ')+'</div>'+
+   '<div class="pp">'+(p.amount/100).toFixed(2)+' ر.س</div>'+
+    (preview?'<button disabled>معاينة فقط 👁️</button>':'<button aria-pressed="false" data-buy-pkg="'+esc(p.id)+'" '+(enabled?'':'disabled')+'>'+(enabled?'اختيار وشراء':'الدفع غير مفعّل')+'</button>')+'</div>';}
+ window._selPkg410='';window.selectPkg410=function(el){document.querySelectorAll('.pkgCard').forEach(c=>{c.classList.remove('sel');const b=c.querySelector('[data-buy-pkg]');if(b)b.setAttribute('aria-pressed','false');});el.classList.add('sel');const _b=el.querySelector('[data-buy-pkg]');if(_b)_b.setAttribute('aria-pressed','true');window._selPkg410=el.dataset.pkg||'';if(window._walletPro&&!window._walletPro.paymentEnabled)toast('الدفع غير مفعّل بعد — الباقة محددة للعرض');};
+ window.selectPkgKey410=function(e,el){if(e.key==='Enter'||e.key===' '){e.preventDefault();selectPkg410(el);}};
+ window._walletTxOffset=0;
+ window.walletTxFilter410=async function(f,btn){window._walletTxFilter=f;window._walletTxOffset=0;window._walletTxAcc=null;
+  document.querySelectorAll('[data-wfilter]').forEach(b=>b.classList.toggle('on',b.dataset.wfilter===f));
+  if(window._walletRefreshing){window._walletPendingFilter=f;return;} // applied in finally, not lost
+  await refreshWallet410(true);};
+ window.walletTxMore410=async function(){if(window._walletRefreshing)return;
+  const next=(window._walletTxAcc||[]).length; // offset advances only on success (inside refresh)
+  await refreshWallet410(true,true,next);};
+ function txHtml(w){
+  const list=w.tx||[];
+  if(!list.length)return '<p class="mut">لا عمليات بهذا القسم بعد</p>';
+  let out=list.map(t=>{
+   const parts=[];if(t.coinsDelta)parts.push((t.coinsDelta>0?'+':'')+fmt(t.coinsDelta)+' 🪙');
+   if(t.diamondsDelta)parts.push((t.diamondsDelta>0?'+':'')+fmt(t.diamondsDelta)+' 💎');
+   if(t.amount)parts.push((t.amount/100).toFixed(2)+' ر.س');
+   const mixed=(t.coinsDelta>0&&t.diamondsDelta<0)||(t.coinsDelta<0&&t.diamondsDelta>0);
+   const plus=!mixed&&(t.coinsDelta>0||t.diamondsDelta>0);
+   const st=t.status==='done'?'مكتملة ✅':orderStatusAr(t.status);
+   return '<div class="txRow"><span><b>'+esc(t.kindAr||t.kind)+'</b><br><span class="mut">'+esc(t.label||'')+
+    (t.otherName?' • '+(/-received$/.test(t.kind)?'من: ':'إلى: ')+esc(t.otherName):'')+
+    (t.reason?' • السبب: '+esc(t.reason):'')+'<br>'+new Date(t.at).toLocaleString('ar')+
+    '<br>الحالة: '+st+
+    (t.ref?'<br>رقم العملية: '+esc(t.ref):'')+
+    (t.paymentId?'<br>رقم عملية الدفع: '+esc(t.paymentId):'')+
+    (t.balanceAfter?'<br>الرصيد بعدها: 🪙 '+fmt(t.balanceAfter.coins)+' • 💎 '+fmt(t.balanceAfter.diamonds):'')+
+    '</span></span>'+
+    '<span class="amt '+(mixed?'':plus?'amtPlus':'amtMinus')+'">'+(parts.join('<br>')||'—')+
+    ((t.kind==='order'||t.kind==='purchase'||t.kind==='refund')?'<br><button class="small2" data-receipt="'+esc(t.ref||t.id)+'">🧾 إيصال</button>':'')+
+    ((t.status==='pending'||t.status==='expired'||t.status==='failed')&&t.paymentId?'<br><button class="small2" data-verify="'+esc(t.paymentId)+'">🔄 تحقق الآن</button>':'')+
+    (t.kind==='order'&&t.status==='pending'?'<br><button class="small2" data-cancel-order="'+esc(t.ref||t.id)+'">✖ إلغاء الطلب المعلّق</button>':'')+
+    '</span></div>';}).join('');
+  const shown=list.length; // accumulated list is exactly what's displayed
+  if(shown<(w.txTotal||0))out+='<button class="btn2" data-wallet-more="1">عرض المزيد ('+fmt(shown)+' من '+fmt(w.txTotal)+')</button>';
+  return out;}
+ window.refreshWallet410=async function(keepOffset,append,nextOffset){
+  const box=$id('walletPro410');if(!box)return;
+  if(window._walletRefreshing){window._walletPendingRefresh=true;return;}
+  window._walletRefreshing=true;
+  const rb=box.querySelector('.walletRefresh');if(rb){rb.disabled=true;rb.textContent='⏳ جاري التحديث...';}
+  if(!keepOffset){window._walletTxOffset=0;window._walletTxAcc=null;}
+  const reqOffset=append?(nextOffset||0):(window._walletTxOffset||0);
+  try{const w=await api('/api/wallet/pro?filter='+encodeURIComponent(window._walletTxFilter||'all')+'&q='+encodeURIComponent(window._walletTxSearch||'')+'&offset='+reqOffset+'&limit=40');
+   if(append&&window._walletTxAcc)w.tx=window._walletTxAcc.concat(w.tx||[]);
+   window._walletTxOffset=append?reqOffset:0;
+   window._walletTxAcc=w.tx||[];
+   window._walletPro=w;
+   if(me){me.coins=w.coins;me.diamonds=w.diamonds;}
+   box.innerHTML=walletHtml(w);
+   const txBox=$id('walletTx410');if(txBox)txBox.innerHTML=txHtml(w);
+   if(window._selPkg410){const c=box.querySelector('[data-pkg="'+window._selPkg410+'"]');if(c){c.classList.add('sel');const b=c.querySelector('[data-buy-pkg]');if(b)b.setAttribute('aria-pressed','true');}}
+   if(typeof refreshTop==='function')refreshTop();
+   if(!keepOffset)toast('تحدث الرصيد ✓ 🪙 '+fmt(w.coins));
+  }catch(e){toast('تعذر التحديث — الرصيد المعروض قديم: '+e.message);}
+  finally{window._walletRefreshing=false;
+   const rb2=box.querySelector('.walletRefresh');if(rb2){rb2.disabled=false;rb2.textContent='🔄 تحديث الرصيد';}
+   if(window._walletPendingFilter!==undefined&&window._walletPendingFilter!==null){const f=window._walletPendingFilter;window._walletPendingFilter=null;window._walletTxFilter=f;window._walletTxOffset=0;window._walletTxAcc=null;refreshWallet410(true);}
+   else if(window._walletPendingRefresh){window._walletPendingRefresh=false;refreshWallet410(true);}}};
+ function walletHtml(w){
+  const lc=w.lastCharge;
+  return '<div class="walletHead"><div class="coin3d"><span>م</span></div>'+
+   '<div class="grow"><div class="walletTitle">محفظة ملتقى الأحبة 👛</div>'+
+   '<div class="walletSub">عملاتك وماساتك للهدايا والدعم والمظاهر داخل التطبيق</div></div>'+
+   '<button class="walletRefresh" data-wallet-refresh="1">🔄 تحديث الرصيد</button></div>'+
+   (w.testMode?'<p style="display:inline-block;background:#b45309;color:#fff;border-radius:999px;padding:2px 12px;font-weight:900;margin:8px 0 0">⚠️ وضع اختبار — دفع تجريبي</p>':'')+
+   '<div class="walletBal" aria-live="polite" aria-label="رصيد المحفظة"><div class="balCard"><div class="n">🪙 '+fmt(w.coins)+'</div><div class="l">رصيد العملات</div></div>'+
+   '<div class="balCard dia"><div class="n">💎 '+fmt(w.diamonds)+'</div><div class="l">رصيد الألماس</div></div></div>'+
+   '<div class="walletMeta">'+
+   '<div>آخر عملية شحن: <b>'+(lc?esc(lc.title)+' • '+(lc.amount/100).toFixed(2)+' ر.س'+(lc.coins?' • 🪙 '+fmt(lc.coins):'')+(lc.diamonds?' • 💎 '+fmt(lc.diamonds):'')+(lc.vip?' • 👑 VIP'+lc.vip:'')+((lc.bonusCoins||lc.bonusDiamonds)?' (منها مكافأة'+(lc.bonusCoins?' +'+fmt(lc.bonusCoins)+' كوينز':'')+(lc.bonusDiamonds?' +'+fmt(lc.bonusDiamonds)+' ماسة':'')+')':'')+'<br>'+new Date(lc.paidAt||lc.created).toLocaleString('ar')+(lc.status==='refunded'?' • مستردة ↩️':lc.partialRefund?' • استرداد جزئي ↩️':''):'لا شحن بعد')+'</b></div>'+
+   '<div>إجمالي المكتسب: <b>🪙 '+fmt(w.totals.coinsEarned)+' • 💎 '+fmt(w.totals.diamondsEarned)+'</b></div>'+
+   '<div>إجمالي المستخدم: <b>🪙 '+fmt(w.totals.coinsSpent)+' • 💎 '+fmt(w.totals.diamondsSpent)+'</b></div>'+
+   '<div>الاستردادات: <b>🪙 '+fmt(w.totals.refundedCoins||0)+' • 💎 '+fmt(w.totals.refundedDiamonds||0)+'</b>'+((w.totals.duplicatePayments||0)?'<br>دفعات مكررة مسجلة: <b>'+fmt(w.totals.duplicatePayments)+' ('+((w.totals.duplicateAmount||0)/100).toFixed(2)+' ر.س)</b>':'')+'</div>'+
+   '<div>الدفع: <b>'+(w.paymentEnabled?('مفعّل عبر Moyasar 💳'+(w.testMode?' — وضع اختبار':'')):'غير مفعّل بعد')+'</b><br>مدى • Apple Pay • Visa • Mastercard</div></div>'+
+   (w.paymentEnabled?'':'<p style="color:#ffb3b3;font-weight:800;margin:10px 0 0">الدفع غير مفعّل بعد — الباقات للعرض، ولا تُضاف عملات إلا بعد تأكيد الدفع من الخادم.</p>')+
+   '<h3 style="margin:16px 0 4px">باقات الشحن 🪙</h3>'+
+   ((w.packages||[]).length?'<div class="pkgGrid">'+w.packages.map((p,i)=>pkgCard(p,i,w.paymentEnabled)).join('')+'</div>':'<p style="color:#e7dcff">لا باقات شحن متاحة حاليًا</p>')+
+   '<p class="mut" style="color:#cbbcf5;font-size:12px">'+esc(w.note||'')+'</p>';}
+ const _loadStore410=loadStore;
+ let _walletLoading410=false;
+ loadStore=async function(){await _loadStore410();if(!me||_walletLoading410)return;
+  const box=$id('storeBox');if(!box||$id('walletPro410'))return;
+  _walletLoading410=true;
+  const _ld=document.createElement('div');_ld.className='walletPro';_ld.id='walletLoading410';
+  _ld.innerHTML='<div class="walletTitle">محفظة ملتقى الأحبة 👛</div><p style="color:#d9c8ff">⏳ جاري تحميل المحفظة...</p>';
+  box.prepend(_ld);
+  let w=null,err=null;
+  try{w=await api('/api/wallet/pro?filter='+encodeURIComponent(window._walletTxFilter||'all')+'&q='+encodeURIComponent(window._walletTxSearch||'')+'&offset=0&limit=40');}
+  catch(e){err=e;}
+  _walletLoading410=false;_ld.remove();
+  if(!box.isConnected)return;
+  if(!w){const d=document.createElement('div');d.className='card';
+   d.innerHTML='<b>👛 محفظة العملات</b><p class="mut">تعذر تحميل المحفظة: '+esc(err?err.message:'')+'</p><button class="btn" onclick="loadStore()">إعادة المحاولة</button>';
+   box.prepend(d);return;}
+  window._walletPro=w;window._walletTxOffset=0;window._walletTxAcc=w.tx||[];
+  /* hide superseded duplicates only after wallet loaded */
+  const first=box.querySelector(':scope > .card');if(first)first.style.display='none';
+  const grid=box.querySelector(':scope > .grid');if(grid)grid.style.display='none';
+  box.querySelectorAll(':scope > .card').forEach(c=>{
+   if(/سجل مشترياتي|👛 المحفظة/.test(c.textContent||''))c.style.display='none';});
+  const d=document.createElement('div');d.className='walletPro';d.id='walletPro410';
+  d.innerHTML=walletHtml(w);box.prepend(d);
+  const hist=document.createElement('div');hist.className='card';hist.id='walletHist410';
+  hist.innerHTML='<b style="font-size:17px">🧾 سجل المحفظة</b>'+
+   '<div class="txChips">'+[['all','الكل'],['charge','الشحن'],['earned','المستلمة'],['spent','المستخدمة'],['gift-sent','هدايا ودعم مرسلة'],['gift-received','هدايا ودعم مستلمة'],['convert','التحويل'],['shop','المتجر'],['owner','المالك'],['rewards','المكافآت'],['refund','الاسترداد']]
+    .map(x=>'<button data-wfilter="'+x[0]+'" class="'+(window._walletTxFilter===x[0]?'on':'')+'">'+x[1]+'</button>').join('')+'</div>'+
+   '<input id="walletSearch410" class="field" placeholder="بحث برقم عملية / طرف / سبب" value="'+esc(window._walletTxSearch||'')+'">'+
+   '<div id="walletTx410">'+txHtml(w)+'</div>';
+  d.after(hist);};
+ /* confirm before payment */
+ const _buyPackage410=window.buyPackage;
+ window.buyPackage=async function(id){
+  let w=null;
+  try{w=await api('/api/wallet/pro');window._walletPro=w;}catch(e){toast(e.message);return;}
+  const p=(w.packages||[]).find(x=>x.id===id);
+  if(!p)return toast('هذه الباقة غير متاحة حاليًا');
+  if(!w.paymentEnabled)return toast('الدفع غير مفعّل بعد — ما تُضاف عملات إلا بعد تفعيل Moyasar وتأكيد الخادم');
+  window._selPkg410=id;
+  window._confirmPkg410={id:p.id,amount:p.amount,totalCoins:p.totalCoins,totalDiamonds:p.totalDiamonds,vip:p.vip,durationDays:p.durationDays||30};
+  const total=[];if(p.totalCoins)total.push('🪙 '+fmt(p.totalCoins)+' كوينز');
+  if(p.totalDiamonds)total.push('💎 '+fmt(p.totalDiamonds)+' ماسة');
+  if(p.vip)total.push('👑 VIP'+p.vip+' لمدة '+(p.durationDays||30)+' يوم');
+  panel('<div style="text-align:center"><div class="coin3d" style="margin:0 auto"><span>م</span></div>'+
+   (p.vip?'<div style="font-size:44px;margin-top:10px">'+crownS()+'</div>':'')+
+   '<h3>تأكيد الطلب 🧾</h3><p><b>'+esc(p.title)+'</b><br>'+esc(p.desc||'')+'</p>'+
+   bonusHtml(p)+'<p>بتحصل على: <b>'+total.join(' • ')+'</b></p>'+
+   '<p style="font-size:20px;font-weight:900">المبلغ: '+(p.amount/100).toFixed(2)+' ر.س</p>'+
+   '<p class="mut">الدفع عبر Moyasar (مدى • Apple Pay • Visa • Mastercard).<br>ما تُضاف العملات إلا بعد تأكيد نجاح الدفع من الخادم.</p>'+
+   '<button class="btn" onclick="confirmBuy410(\''+esc(p.id)+'\')">تأكيد ومتابعة الدفع 💳</button>'+
+   '<button class="btn2" onclick="closePanel()">إلغاء</button></div>');};
+ window.confirmBuy410=async function(id){
+  const snap=window._confirmPkg410;
+  try{const w=await api('/api/wallet/pro');window._walletPro=w;
+   const p=(w.packages||[]).find(x=>x.id===id);
+   if(!p){closePanel();return toast('هذه الباقة ما عادت متاحة — ما انشأ طلب');}
+   if(!w.paymentEnabled){closePanel();return toast('الدفع غير مفعّل بعد');}
+   if(snap&&(p.amount!==snap.amount||p.totalCoins!==snap.totalCoins||p.totalDiamonds!==snap.totalDiamonds||p.vip!==snap.vip||(p.durationDays||30)!==snap.durationDays)){
+    toast('⚠️ تغيّرت شروط الباقة — راجع التأكيد الجديد');return buyPackage(id);}
+  }catch(e){return toast('تعذر التحقق من الباقة: '+e.message);}
+  closePanel();_buyPackage410(id);};
+ /* richer receipt */
+ window.showReceipt=async function(id){try{const j=await api('/api/store/receipt/'+encodeURIComponent(id));const o=j.receipt;
+  panel('<div style="text-align:center"><div class="coin3d" style="margin:0 auto"><span>م</span></div>'+
+   '<h3>🧾 إيصال عملية</h3><p><b>'+esc(o.app)+'</b><br>'+esc(o.title)+'</p>'+
+   '<p>المشتري: <b>'+esc(o.buyer||'')+'</b>'+(o.buyerId?' • ID '+o.buyerId:'')+'</p>'+
+   '<p>المبلغ: <b>'+(o.amount/100).toFixed(2)+' ر.س</b><br>الحالة: '+orderStatusAr(o.status)+
+   (o.payMethod?'<br>وسيلة الدفع: '+esc(o.payMethod):'')+
+   (o.vip?'<br>'+crownS()+' VIP'+o.vip+' لمدة '+(o.durationDays||30)+' يوم':'')+'</p>'+
+   '<p>🪙 '+fmt(o.coins)+' كوينز'+(o.diamonds?' • 💎 '+fmt(o.diamonds)+' ماسة':'')+
+   ((o.bonusCoins||o.bonusDiamonds)?'<br><span class="mut">منها مكافأة: '+(o.bonusCoins?'+'+fmt(o.bonusCoins)+' كوينز ':'')+(o.bonusDiamonds?'+'+fmt(o.bonusDiamonds)+' ماسة':'')+'</span>':'')+'</p>'+
+   '<p class="mut">رقم الطلب: '+esc(o.id)+(o.paymentId?'<br>رقم عملية الدفع: '+esc(o.paymentId):'')+
+   '<br>تاريخ الطلب: '+new Date(o.created).toLocaleString('ar')+
+   (o.paidAt?'<br>تاريخ الدفع: '+new Date(o.paidAt).toLocaleString('ar'):'')+
+   (o.refundedAt?'<br>تاريخ الاسترداد: '+new Date(o.refundedAt).toLocaleString('ar'):'')+
+   (o.refundId?'<br>رقم الاسترداد: '+esc(o.refundId):'')+
+   (o.refundReason?'<br>سبب الاسترداد: '+esc(o.refundReason):'')+
+   '<br>'+esc(o.note)+'</p>'+
+   '<button class="btn2" onclick="window.print()">🖨️ طباعة / مشاركة</button>'+
+   '<button class="btn" onclick="closePanel()">تمام</button></div>');
+ }catch(e){toast(e.message);}};
+ /* ===== owner wallet + packages management ===== */
+ window._ownerPkgs410=[];window._owUsers410=[];window._owPicked410=null;
+ window.ownerWalletSearch410=async function(){
+  const q=$id('owQ410').value.trim();
+  try{const j=await api('/api/owner/search?q='+encodeURIComponent(q));window._owUsers410=j.users;
+   $id('owResults410').innerHTML=j.users.length?j.users.map(u=>
+    '<div class="ordRow"><span><b>'+esc(u.name)+'</b> @'+esc(u.username)+'<br><span class="mut">ID '+u.id+'</span></span>'+
+    '<span>🪙 '+fmt(u.coins)+' • 💎 '+fmt(u.diamonds)+
+    ' <button class="small" data-owpick="'+u.id+'">اختيار</button></span></div>').join('')
+    :'<p class="mut">لا مستخدم بهذا ID/الاسم</p>';
+   $id('owResults410').querySelectorAll('[data-owpick]').forEach(b=>b.onclick=()=>{
+    const u=window._owUsers410.find(x=>x.id===+b.dataset.owpick);
+    if(u)ownerWalletPick410(u.id,u.name,u.coins||0,u.diamonds||0);});
+  }catch(e){toast(e.message);}};
+ window.ownerWalletPick410=function(id,name,coins,dia){
+  window._owPicked410={id,name,coins,dia};
+  $id('owId410').value=id;
+  $id('owPicked410').innerHTML='المختار: <b>'+esc(name)+'</b> • ID '+id+' • رصيده 🪙 '+fmt(coins)+' • 💎 '+fmt(dia);};
+ window.ownerWalletAdjust410=async function(){
+  const id=+$id('owId410').value,coins=+$id('owCoins410').value||0,dia=+$id('owDia410').value||0;
+  const reason=$id('owReason410').value.trim();
+  const pk=window._owPicked410;
+  if(!id||!pk||pk.id!==id)return toast('ابحث واختر مستخدم أول');
+  if(!coins&&!dia)return toast('اكتب كمية (+منح / -خصم)');
+  if(reason.length<2)return toast('اكتب سبب العملية');
+  if(!confirm('تنفيذ على '+pk.name+' (ID '+id+')\nكوينز: '+fmt(pk.coins)+' ← '+fmt(pk.coins+coins)+' ('+(coins>=0?'+':'')+coins+')\nماسات: '+fmt(pk.dia)+' ← '+fmt(pk.dia+dia)+' ('+(dia>=0?'+':'')+dia+')\nالسبب: '+reason+'\nتأكيد؟'))return;
+  const btn=$id('owAdjustBtn410');if(btn)btn.disabled=true;
+  try{const j=await api('/api/owner/wallet-adjust',{id,coins,diamonds:dia,reason,confirm:true,
+   clientRequestId:'ow'+Date.now()+Math.random().toString(36).slice(2,8)});
+   toast('تم ✓ رصيده 🪙 '+fmt(j.user.coins)+' • 💎 '+fmt(j.user.diamonds));
+   ownerWalletPick410(j.user.id,j.user.name,j.user.coins,j.user.diamonds);
+   $id('owCoins410').value='';$id('owDia410').value='';$id('owReason410').value='';
+  }catch(e){toast(e.message);}finally{if(btn)btn.disabled=false;}};
+ window.ownerPkgsLoad410=async function(){
+  try{const j=await api('/api/owner/packages');window._ownerPkgs410=j.packages;
+   const box=$id('owPkgList410');if(!box)return;
+   box.innerHTML=j.packages.map(p=>'<div class="ordRow"><span>'+(p.vip?crownS():esc(p.icon||'🪙'))+' <b>'+esc(p.title)+'</b> <span class="mut">('+esc(p.id)+')</span>'+
+    '<br><span class="mut">🪙 '+fmt(p.totalCoins)+' • 💎 '+fmt(p.totalDiamonds)+(p.vip?' • VIP'+p.vip:'')+(p.hidden?' • مخفية':'')+(p.deleted?' • محذوفة 🗑️':'')+'</span></span>'+
+    '<span>'+(p.amount/100).toFixed(2)+' ر.س<br><button class="small2" data-owpkg-act="edit" data-owpkg="'+esc(p.id)+'">تعديل</button> '+
+    (p.deleted?'':'<button class="small2" data-owpkg-act="toggle" data-owpkg="'+esc(p.id)+'">'+(p.hidden?'إظهار':'إخفاء')+'</button> ')+
+    (p.deleted?'<button class="small2" data-owpkg-act="restore" data-owpkg="'+esc(p.id)+'">استرجاع ↩️</button>':'<button class="small2" data-owpkg-act="delete" data-owpkg="'+esc(p.id)+'">حذف</button>')+'</span></div>').join('')
+    ||'<p class="mut">لا باقات</p>';
+  }catch(e){const box=$id('owPkgList410');if(box)box.innerHTML='<p class="mut">تعذر تحميل الباقات: '+esc(e.message)+'</p><button class="btn" data-owpkg-retry="1">إعادة المحاولة</button>';toast(e.message);}};
+ window.ownerPkgRestore410=async function(id){const p=window._ownerPkgs410.find(x=>x.id===id);if(!p)return;
+  if(!confirm('استرجاع الباقة «'+p.title+'» للمتجر؟'))return;
+  try{await api('/api/owner/package-save',Object.assign({},p,{hidden:false,restore:true}));toast('استرجعت الباقة ✓');ownerPkgsLoad410();}
+  catch(e){toast(e.message);}};
+ window.ownerPkgEdit410=function(id){const p=window._ownerPkgs410.find(x=>x.id===id);if(!p)return;
+  const set=(i,v)=>{const e=$id(i);if(e)e.value=v;};
+  set('owPkgId410',p.id);set('owPkgTitle410',p.title);set('owPkgDesc410',p.desc||'');set('owPkgIcon410',p.icon||'🪙');
+  set('owPkgSar410',(p.amount/100));set('owPkgCoins410',p.coins||0);set('owPkgBonus410',p.bonusCoins||0);
+  set('owPkgDia410',p.diamonds||0);set('owPkgBonusDia410',p.bonusDiamonds||0);
+  set('owPkgVip410',p.vip||0);set('owPkgDays410',p.durationDays||30);
+  $id('owPkgHidden410').checked=!!p.hidden;
+  $id('owPkgId410').scrollIntoView({behavior:'smooth'});};
+ window.ownerPkgNew410=function(){['owPkgId410','owPkgTitle410','owPkgDesc410','owPkgSar410','owPkgCoins410','owPkgBonus410','owPkgDia410','owPkgBonusDia410','owPkgVip410'].forEach(i=>{const e=$id(i);if(e)e.value='';});
+  $id('owPkgIcon410').value='🪙';$id('owPkgDays410').value=30;$id('owPkgHidden410').checked=false;
+  const pv=$id('owPkgPreview410');if(pv)pv.innerHTML='';$id('owPkgId410').focus();};
+ window.ownerPkgPreview410=function(){
+  const p={id:$id('owPkgId410').value||'new',title:$id('owPkgTitle410').value||'باقة جديدة',
+   desc:$id('owPkgDesc410').value,icon:$id('owPkgIcon410').value||'🪙',
+   amount:Math.round((+$id('owPkgSar410').value||0)*100),
+   totalCoins:(+$id('owPkgCoins410').value||0)+(+$id('owPkgBonus410').value||0),
+   totalDiamonds:(+$id('owPkgDia410').value||0)+(+$id('owPkgBonusDia410').value||0),
+   bonusCoins:+$id('owPkgBonus410').value||0,bonusDiamonds:+$id('owPkgBonusDia410').value||0,
+   vip:+$id('owPkgVip410').value||0,durationDays:+$id('owPkgDays410').value||30};
+  $id('owPkgPreview410').innerHTML='<div class="pkgGrid" style="max-width:240px">'+pkgCard(p,1,true,true)+'</div>';};
+ window.ownerPkgToggle410=async function(id){const p=window._ownerPkgs410.find(x=>x.id===id);if(!p)return;
+  if(p.deleted)return toast('الباقة محذوفة — الإخفاء ما يرجّعها، استخدم الاسترجاع');
+  if(!confirm((p.hidden?'إظهار':'إخفاء')+' الباقة «'+p.title+'»؟'))return;
+  try{await api('/api/owner/package-save',Object.assign({},p,{hidden:!p.hidden}));
+   toast(p.hidden?'ظهرت الباقة ✓':'انخفت الباقة');ownerPkgsLoad410();}
+  catch(e){toast(e.message);}};
+ window.ownerPkgSave410=async function(){
+  const body={id:$id('owPkgId410').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,''),title:$id('owPkgTitle410').value.trim(),
+   desc:$id('owPkgDesc410').value.trim(),icon:$id('owPkgIcon410').value.trim()||'🪙',
+   amount:Math.round((+$id('owPkgSar410').value||0)*100),
+   coins:+$id('owPkgCoins410').value||0,bonusCoins:+$id('owPkgBonus410').value||0,
+   diamonds:+$id('owPkgDia410').value||0,bonusDiamonds:+$id('owPkgBonusDia410').value||0,
+   vip:+$id('owPkgVip410').value||0,durationDays:+$id('owPkgDays410').value||30,
+   hidden:$id('owPkgHidden410').checked};
+  const exists=window._ownerPkgs410.some(x=>x.id===body.id);
+  if(!confirm((exists?'⚠️ المعرف موجود — الحفظ يستبدل الباقة الحالية.\n':'')+'حفظ الباقة «'+body.title+'» بسعر '+(body.amount/100).toFixed(2)+' ر.س؟\nكوينز '+body.coins+' + مكافأة '+body.bonusCoins+' • ماسات '+body.diamonds+' + مكافأة '+body.bonusDiamonds+(body.vip?'\nVIP'+body.vip+' لمدة '+body.durationDays+' يوم':'')+(body.hidden?'\nمخفية من المتجر':'')))return;
+  const _sb=$id('owPkgSaveBtn410');if(_sb)_sb.disabled=true;
+  try{await api('/api/owner/package-save',body);toast('انحفظت الباقة ✓ 🪙');ownerPkgsLoad410();
+  }catch(e){toast(e.message);}finally{if(_sb)_sb.disabled=false;}};
+ window.ownerPkgDelete410=async function(id){
+  if(!confirm('حذف الباقة '+id+' نهائيًا من المتجر؟'))return;
+  try{await api('/api/owner/package-delete',{id,confirm:true});toast('انحذفت الباقة');ownerPkgsLoad410();
+  }catch(e){toast(e.message);}};
+ const _loadAdmin410=window.loadAdmin;
+ if(_loadAdmin410){window.loadAdmin=async function(){await _loadAdmin410();
+  const box=$id('adminBox');if(!box||!me||!me.isOwner||$id('ownerWallet410'))return;
+  const d=document.createElement('div');d.id='ownerWallet410';
+  d.innerHTML='<h3>👛 محفظة العملات — صلاحيات المالك</h3>'+
+   '<p class="mut">المنح والخصم للمالك فقط، وكل عملية تُسجّل بسببها في سجل المحفظة وسجل المنح.</p>'+
+   '<div class="row"><input id="owQ410" class="field grow" placeholder="ابحث برقم ID أو الاسم">'+
+   '<button class="small" onclick="ownerWalletSearch410()">بحث</button></div>'+
+   '<div id="owResults410"></div><p id="owPicked410" class="mut">ما اخترت مستخدم بعد</p>'+
+   '<input id="owId410" type="hidden">'+
+   '<div class="row"><input id="owCoins410" class="field grow" type="number" step="1" min="-1000000" max="1000000" placeholder="كوينز (+منح / -خصم)">'+
+   '<input id="owDia410" class="field grow" type="number" step="1" min="-100000" max="100000" placeholder="ماسات (+منح / -خصم)"></div>'+
+   '<input id="owReason410" class="field" placeholder="سبب المنح/الخصم (إلزامي)">'+
+   '<button class="btn" id="owAdjustBtn410" onclick="ownerWalletAdjust410()">تنفيذ المنح/الخصم 👑</button>'+
+   '<h3>🪙 إدارة باقات الشحن</h3><div id="owPkgList410"><p class="mut">جاري التحميل...</p></div>'+
+   '<input id="owPkgId410" class="field" placeholder="معرف الباقة (إنجليزي، مثال coins2000)">'+
+   '<input id="owPkgTitle410" class="field" placeholder="اسم الباقة">'+
+   '<input id="owPkgDesc410" class="field" placeholder="وصف الباقة">'+
+   '<div class="row"><input id="owPkgIcon410" class="field" placeholder="🪙" style="max-width:80px">'+
+   '<input id="owPkgSar410" class="field grow" type="number" step="0.01" min="1" placeholder="السعر بالريال"></div>'+
+   '<div class="row"><input id="owPkgCoins410" class="field grow" type="number" placeholder="كوينز أساسية">'+
+   '<input id="owPkgBonus410" class="field grow" type="number" placeholder="كوينز مكافأة ثابتة"></div>'+
+   '<div class="row"><input id="owPkgDia410" class="field grow" type="number" placeholder="ماسات أساسية">'+
+   '<input id="owPkgBonusDia410" class="field grow" type="number" placeholder="ماسات مكافأة"></div>'+
+   '<div class="row"><input id="owPkgVip410" class="field grow" type="number" min="0" max="10" placeholder="VIP (0 = بدون)">'+
+   '<input id="owPkgDays410" class="field grow" type="number" placeholder="مدة VIP بالأيام"></div>'+
+   '<label class="chk"><input type="checkbox" id="owPkgHidden410"><span>إخفاء الباقة من المتجر</span></label>'+
+   '<div id="owPkgPreview410"></div>'+
+   '<button class="btn2" onclick="ownerPkgNew410()">➕ باقة جديدة / مسح الحقول</button>'+
+   '<button class="btn2" onclick="ownerPkgPreview410()">👁️ معاينة البطاقة</button>'+
+   '<button class="btn" id="owPkgSaveBtn410" onclick="ownerPkgSave410()">حفظ الباقة (إضافة/تعديل)</button>'+
+   '<h3>⚠️ دفعات مكررة / خاطئة المبلغ</h3><div id="payIssues413"><p class="mut">جاري التحميل...</p></div>';
+  box.appendChild(d);ownerPkgsLoad410();};}
+})();
+</script>
+
+<script>
+/* ===== Stage 4.13.0: wallet fixes layer ===== */
+(function(){
+ const st=document.createElement('style');
+ st.textContent='.shopGrid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}'+
+ '@media(max-width:420px){.shopGrid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))!important}.pkgGrid{grid-template-columns:repeat(auto-fill,minmax(132px,1fr))}}'+
+ '@media(max-width:340px){.shopGrid,.pkgGrid{grid-template-columns:1fr!important}}'+
+ '.testBadge{display:inline-block;background:#b45309;color:#fff;border-radius:999px;padding:2px 12px;font-weight:900}';
+ document.head.appendChild(st);
+ /* S over crown in general VIP badge */
+ window.vipBadge=function(v){v=+v||0;return v>=1?'<span class="vip vip'+v+'"><span class="crownS"><span class="sTop">S</span>👑</span> VIP'+v+'</span> ':'';};
+ const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
+ const curAr=c=>c==='SAR'?'ر.س':(c||'ر.س');
+ /* delegation for wallet data-* buttons (no inline ids) */
+ document.addEventListener('click',async e=>{
+  const t=e.target.closest&&e.target.closest('[data-receipt],[data-verify],[data-cancel-order],[data-buy-pkg],[data-wfilter],[data-wallet-more],[data-wallet-refresh],[data-retry-store],[data-owpkg],[data-owpkg-retry],[data-pay-refund],[data-pay-issues-retry]');
+  if(!t)return;
+  if(t.dataset.receipt)return showReceipt(t.dataset.receipt);
+  if(t.dataset.verify)return verifyPayment(t.dataset.verify);
+  if(t.dataset.cancelOrder){
+   if(!confirm('إلغاء هذا الطلب المعلّق؟'))return;
+   t.disabled=true;
+   try{await api('/api/store/order/cancel',{orderId:t.dataset.cancelOrder});toast('انلغي الطلب المعلّق ✓');loadStore();}
+   catch(err){toast(err.message);t.disabled=false;}return;}
+  if(t.dataset.buyPkg){const card=t.closest('.pkgCard');if(card&&window.selectPkg410)selectPkg410(card);return buyPackage(t.dataset.buyPkg);}
+  if(t.dataset.wfilter!==undefined&&t.dataset.wfilter!==null&&t.hasAttribute('data-wfilter'))return walletTxFilter410(t.dataset.wfilter,t);
+  if(t.hasAttribute('data-wallet-more'))return walletTxMore410();
+  if(t.hasAttribute('data-wallet-refresh'))return refreshWallet410();
+  if(t.hasAttribute('data-retry-store'))return loadStore();
+  if(t.hasAttribute('data-owpkg-retry'))return ownerPkgsLoad410();
+  if(t.hasAttribute('data-pay-issues-retry'))return loadPayIssues413();
+  if(t.dataset.owpkg){const act=t.dataset.owpkgAct,id=t.dataset.owpkg;
+   if(act==='edit')return ownerPkgEdit410(id);
+   if(act==='toggle')return ownerPkgToggle410(id);
+   if(act==='restore')return ownerPkgRestore410(id);
+   if(act==='delete')return ownerPkgDelete410(id);}
+  if(t.dataset.payRefund){const pid=t.dataset.payRefund;
+   const reason=prompt('سبب استرداد العملية '+pid+' (إلزامي)');if(!reason||reason.trim().length<2)return;
+   if(!confirm('استرداد العملية '+pid+' كاملة لوسيلة الدفع؟\nالسبب: '+reason))return;
+   t.disabled=true;
+   try{await api('/api/owner/payment-refund',{paymentId:pid,reason:reason.trim(),confirm:true});
+    toast('تم الاسترداد ↩️');loadPayIssues413();}
+   catch(err){toast(err.message);t.disabled=false;}}
+ });
+ let _searchTimer=null;
+ document.addEventListener('input',e=>{
+  if(e.target&&e.target.id==='walletSearch410'){
+   clearTimeout(_searchTimer);
+   _searchTimer=setTimeout(()=>{window._walletTxSearch=e.target.value.trim();
+    window._walletTxOffset=0;window._walletTxAcc=null;refreshWallet410(true);},350);}});
+ /* buy from account tab: go to store first so payBox exists */
+ const _buy413=window.buyPackage;
+ window.buyPackage=async function(id){
+  const storeOn=document.getElementById('v-store')&&document.getElementById('v-store').classList.contains('on');
+  if(!storeOn||!document.getElementById('storeBox')){
+   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+   document.getElementById('v-store').classList.add('on');
+   document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='store'));
+   await loadStore();}
+  return _buy413(id);};
+ const _confirm413=window.confirmBuy410;
+ if(_confirm413)window.confirmBuy410=async function(id){
+  if(!document.getElementById('payBox')){
+   document.querySelectorAll('.view').forEach(v=>v.classList.remove('on'));
+   document.getElementById('v-store').classList.add('on');
+   document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('on',x.dataset.v==='store'));
+   await loadStore();}
+  return _confirm413(id);};
+ /* verify: refunded/partial/terminal are not "success"; 409 = in progress */
+ window.verifyPayment=async function(pid){
+  try{
+   const j=await api('/api/store/verify',{paymentId:pid});
+   if(j.user)me=j.user;
+   sessionStorage.removeItem('pendingPaymentId'); // terminal states
+   if(j.refunded){
+    panel('<div style="text-align:center"><div style="font-size:56px">↩️</div><h3>عملية مستردة</h3><p>'+esc(j.order.title)+'</p><p class="mut">استُرجع المبلغ لوسيلة الدفع، والعملات انخصمت من الرصيد بقدر المتاح.<br>رصيدك الآن 🪙 '+(me.coins||0)+' • 💎 '+(me.diamonds||0)+'</p><button class="btn" onclick="closePanel();loadStore()">تمام</button></div>');
+   }else if(j.partialRefund){
+    panel('<div style="text-align:center"><div style="font-size:56px">↩️</div><h3>استرداد جزئي</h3><p>'+esc(j.order.title)+'</p><p class="mut">المسترد: '+((j.refundedAmount||0)/100).toFixed(2)+' '+curAr(j.order.currency)+'<br>رصيدك الآن 🪙 '+(me.coins||0)+' • 💎 '+(me.diamonds||0)+'</p><button class="btn" onclick="closePanel();loadStore()">تمام</button></div>');
+   }else if(j.terminal){
+    panel('<div style="text-align:center"><div style="font-size:56px">❌</div><h3>لم يكتمل الدفع</h3><p class="mut">حالة العملية: '+esc(j.status||'')+' — ما انضافت عملات، وتقدر تعيد المحاولة من جديد.</p><button class="btn" onclick="closePanel();loadStore()">رجوع للمتجر</button></div>');
+   }else{
+    panel('<div style="text-align:center"><div style="font-size:56px">✅</div><h3>تم الدفع بنجاح</h3><p>'+esc(j.order.title)+'</p><p class="mut">رصيدك الآن 🪙 '+(me.coins||0)+' كوينز • 💎 '+(me.diamonds||0)+' ماسة<br>رقم الطلب: '+esc(j.order.id)+'</p><button class="btn2" data-receipt="'+esc(j.order.id)+'">🧾 عرض الإيصال</button><button class="btn" onclick="closePanel();loadStore();renderMe()">تمام</button></div>');
+   }
+   loadStore();
+  }catch(e){
+   if(e.status===409){toast('⏳ التحقق جارٍ، انتظر لحظة ثم حدّث المحفظة');return;}
+   panel('<div style="text-align:center"><div style="font-size:56px">⏳</div><h3>ما تأكد الدفع بعد</h3><p class="mut">'+esc(e.message)+'</p><button class="btn" onclick="closePanel();loadStore()">رجوع للمتجر</button></div>');
+  }};
+ /* receipt: currency, Arabic method, partial refund, balance after, print alone */
+ window.showReceipt=async function(id){try{
+  const j=await api('/api/store/receipt/'+encodeURIComponent(id));const o=j.receipt;
+  const inner='<div id="receipt413" style="text-align:center;font-family:inherit">'+
+   '<div class="coin3d" style="margin:0 auto"><span>م</span></div>'+
+   '<h3>🧾 إيصال عملية</h3>'+(o.testMode?'<p><span class="testBadge">⚠️ وضع اختبار</span></p>':'')+
+   '<p><b>'+esc(o.app)+'</b><br>'+esc(o.title)+'</p>'+
+   '<p>المشتري: <b>'+esc(o.buyer||'')+'</b>'+(o.buyerId?' • ID '+o.buyerId:'')+'</p>'+
+   '<p>المبلغ: <b>'+(o.amount/100).toFixed(2)+' '+curAr(o.currency)+'</b><br>الحالة: '+orderStatusAr(o.status)+
+   (o.refundedAmount?'<br>المبلغ المسترد: <b>'+(o.refundedAmount/100).toFixed(2)+' '+curAr(o.currency)+'</b>'+(o.refundedAmount<o.amount?' (جزئي)':''):'')+
+   (o.payMethodAr||o.payMethod?'<br>وسيلة الدفع: '+esc(o.payMethodAr||o.payMethod):'')+
+   (o.vip?'<br><span class="crownS"><span class="sTop">S</span>👑</span> VIP'+o.vip+' لمدة '+(o.durationDays||30)+' يوم':'')+'</p>'+
+   '<p>🪙 '+fmt(o.coins)+' كوينز'+(o.diamonds?' • 💎 '+fmt(o.diamonds)+' ماسة':'')+
+   ((o.bonusCoins||o.bonusDiamonds)?'<br><span class="mut">منها مكافأة:'+(o.bonusCoins?' +'+fmt(o.bonusCoins)+' كوينز':'')+(o.bonusDiamonds?' +'+fmt(o.bonusDiamonds)+' ماسة':'')+'</span>':'')+'</p>'+
+   (o.balanceAfter?'<p>الرصيد بعد العملية: 🪙 '+fmt(o.balanceAfter.coins)+' • 💎 '+fmt(o.balanceAfter.diamonds)+'</p>':'')+
+   '<p class="mut">رقم الطلب: '+esc(o.id)+(o.paymentId?'<br>رقم عملية الدفع: '+esc(o.paymentId):'')+
+   '<br>تاريخ الطلب: '+new Date(o.created).toLocaleString('ar')+
+   (o.paidAt?'<br>تاريخ الدفع: '+new Date(o.paidAt).toLocaleString('ar'):'')+
+   (o.refundedAt?'<br>تاريخ الاسترداد: '+new Date(o.refundedAt).toLocaleString('ar'):'')+
+   (o.refundId?'<br>رقم الاسترداد: '+esc(o.refundId):'')+
+   (o.refundReason?'<br>سبب الاسترداد: '+esc(o.refundReason):'')+
+   '<br>'+esc(o.note)+'</p></div>';
+  panel(inner+'<button class="btn2" id="printReceipt413">🖨️ طباعة الإيصال</button><button class="btn" onclick="closePanel()">تمام</button>');
+  const pb=document.getElementById('printReceipt413');
+  if(pb)pb.onclick=function(){
+   const w=window.open('','_blank');
+   if(!w)return toast('اسمح بالنوافذ المنبثقة لطباعة الإيصال');
+   w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إيصال</title><style>body{font-family:sans-serif;text-align:center;padding:24px}.mut{color:#555}.coin3d{display:none}</style></head><body>'+inner+'</body></html>');
+   w.document.close();w.focus();setTimeout(()=>w.print(),300);};
+ }catch(e){toast(e.message);}};
+ /* owner payment issues list */
+ window.loadPayIssues413=async function(){
+  const box=document.getElementById('payIssues413');if(!box)return;
+  try{const j=await api('/api/owner/payment-issues');
+   box.innerHTML=(j.testMode?'<p><span class="testBadge">⚠️ وضع اختبار</span></p>':'')+
+    (j.issues.length?j.issues.map(x=>'<div class="ordRow"><span><b>'+esc(x.kindAr)+'</b> — '+esc(x.title)+'<br><span class="mut">'+esc(x.userName)+' • ID '+x.userId+'<br>طلب: '+esc(x.orderId)+'<br>عملية: '+esc(x.paymentId)+'<br>'+new Date(x.at).toLocaleString('ar')+(x.refundedAt?'<br>استُردت ✓':'')+'</span></span>'+
+     '<span>'+((x.amount||0)/100).toFixed(2)+' '+curAr(x.currency)+(x.expectedAmount!==undefined&&x.expectedAmount!==null?'<br><span class="mut">المتوقع '+((x.expectedAmount)/100).toFixed(2)+'</span>':'')+
+     (x.refundedAt?'':'<br><button class="small2" data-pay-refund="'+esc(x.paymentId)+'">↩️ استرداد برقم العملية</button>')+'</span></div>').join('')
+     :'<p class="mut">لا دفعات مكررة أو خاطئة المبلغ 🎉</p>');
+  }catch(e){box.innerHTML='<p class="mut">تعذر التحميل: '+esc(e.message)+'</p><button class="btn" data-pay-issues-retry="1">إعادة المحاولة</button>';}};
+ const _loadAdmin413=window.loadAdmin;
+ if(_loadAdmin413)window.loadAdmin=async function(){await _loadAdmin413();
+  if(document.getElementById('payIssues413'))loadPayIssues413();};
+})();
+</script>
+<script>
+/* ===== Stage 4.14.0: manual top-up (bank transfer, owner-approved) ===== */
+(function(){
+ const st=document.createElement('style');
+ st.textContent='.manual414{background:linear-gradient(160deg,#241243,#150a30);border:1px solid rgba(245,197,24,.45);border-radius:22px;padding:16px;color:#fff;margin:0 0 14px}'
+ +'.manual414 h3{margin:0 0 6px}.manual414 .mut{color:#cbbcf5}'
+ +'.manual414 .acct{background:rgba(0,0,0,.28);border:1px dashed rgba(245,197,24,.6);border-radius:14px;padding:12px;margin:10px 0;line-height:1.9}'
+ +'.manual414 .acct b{color:#ffd95e}.manual414 .field{width:100%;box-sizing:border-box;margin:5px 0}'
+ +'.manual414 select.field{color:inherit}.manual414 .reqRow{border-top:1px solid rgba(255,255,255,.14);padding:9px 0;font-size:14px;line-height:1.7}'
+ +'.stPending{color:#ffd95e;font-weight:900}.stApproved{color:#7ee2a0;font-weight:900}.stRejected{color:#ff9c9c;font-weight:900}.stCancelled{color:#b9a8e8;font-weight:900}';
+ document.head.appendChild(st);
+ const fmt=n=>Number(n||0).toLocaleString('ar-EG-u-nu-latn');
+ const statusAr=s=>({pending:'بانتظار تأكيد المالك ⏳',approved:'مقبول ✅',rejected:'مرفوض ❌',cancelled:'ملغي'})[s]||s;
+ const statusCls=s=>({pending:'stPending',approved:'stApproved',rejected:'stRejected',cancelled:'stCancelled'})[s]||'';
+ function reqLine(x,owner){
+  const parts=[];if(x.coins)parts.push('🪙 '+fmt(x.coins)+' كوينز');
+  if(x.diamonds)parts.push('💎 '+fmt(x.diamonds)+' ماسة');
+  if(x.vip)parts.push('👑 VIP'+x.vip+' ('+(x.durationDays||30)+' يوم)');
+  return '<div class="reqRow"><b>'+esc(x.title)+'</b> — '+parts.join(' • ')
+   +(owner?'<br>من: <b>'+esc(x.userName)+'</b> @'+esc(x.username)+' • ID '+x.userId:'')
+   +(x.amountHalalas?'<br>سعر الباقة: '+(x.amountHalalas/100).toFixed(2)+' ر.س':'')
+   +(x.transferAmountText?'<br>مبلغ التحويل: <b>'+esc(x.transferAmountText)+'</b>':'')
+   +(x.reference?'<br>مرجع/إثبات التحويل: '+esc(x.reference):'')
+   +'<br><span class="mut">'+new Date(x.created).toLocaleString('ar')+' • رقم الطلب: '+esc(x.id)+'</span>'
+   +'<br>الحالة: <span class="'+statusCls(x.status)+'">'+statusAr(x.status)+'</span>'
+   +(x.decisionReason?'<br><span class="mut">'+esc(x.decisionReason)+'</span>':'')
+   +(x.balanceAfter?'<br><span class="mut">الرصيد بعدها: 🪙 '+fmt(x.balanceAfter.coins)+' • 💎 '+fmt(x.balanceAfter.diamonds)+'</span>':'')
+   +(!owner&&x.status==='pending'?'<br><button class="small2" onclick="manualCancel414(\''+esc(x.id)+'\')">✖ إلغاء الطلب</button>':'')
+   +(owner&&x.status==='pending'?'<br><button class="small" onclick="manualDecide414(\''+esc(x.id)+'\',\'accept\')">✅ قبول وإضافة</button> '
+     +'<button class="small2" onclick="manualDecide414(\''+esc(x.id)+'\',\'reject\')">❌ رفض</button>':'')
+   +'</div>';}
+ window._manual414=null;
+ window.renderManual414=async function(){
+  const anchor=document.getElementById('walletHist410')||document.getElementById('walletPro410');
+  if(!anchor||!me)return;
+  let j;try{j=await api('/api/manual-topup');}catch(e){return;}
+  window._manual414=j;
+  let box=document.getElementById('manualTopup414');
+  if(!box){box=document.createElement('div');box.id='manualTopup414';box.className='manual414';
+   anchor.after(box);}
+  const s=j.settings||{};
+  const ready=s.configured&&s.enabled;
+  const opts=(j.packages||[]).map(p=>{
+   const t=[];if(p.totalCoins)t.push('🪙 '+fmt(p.totalCoins));
+   if(p.totalDiamonds)t.push('💎 '+fmt(p.totalDiamonds));
+   if(p.vip)t.push('👑 VIP'+p.vip);
+   return '<option value="'+esc(p.id)+'">'+esc(p.title)+' — '+t.join(' • ')
+    +' — '+(p.amount/100).toFixed(2)+' ر.س</option>';}).join('');
+  box.innerHTML='<h3>🏦 شحن يدوي (تحويل بنكي)</h3>'
+   +'<p class="mut">حوّل على حساب المالك، ثم أرسل طلب الشحن هنا. ما تُضاف العملات إلا بعد ما يؤكد المالك وصول التحويل ويقبل الطلب.</p>'
+   +(s.configured
+     ?'<div class="acct">وسيلة التحويل: <b>'+esc(s.methodName)+'</b><br>'
+       +'رقم الحساب: <b dir="ltr">'+esc(s.accountNumber)+'</b> '
+       +'<button class="small2" onclick="manualCopy414()">📋 نسخ الرقم</button><br>'
+       +'اسم المستفيد: <b>'+esc(s.beneficiary)+'</b>'
+       +(s.notes?'<br><span class="mut">'+esc(s.notes)+'</span>':'')
+       +(s.enabled?'':'<br><b style="color:#ff9c9c">الشحن اليدوي موقوف حاليًا</b>')+'</div>'
+     :'<div class="acct">وسيلة التحويل: <b>غير مضبوط بعد</b><br><span class="mut">المالك ما حط رقم حسابه بعد — ما تقدر ترسل طلب شحن يدوي الحين.</span></div>')
+   +'<label class="mut">اختر باقة أو مبلغًا مخصصًا</label>'
+   +'<select id="mtPkg414" class="field" onchange="manualPkgChange414()">'+opts
+   +'<option value="">✏️ مبلغ مخصص (كوينز/ماسات من عندي)</option></select>'
+   +'<div id="mtCustom414" style="display:none">'
+   +'<div class="row"><input id="mtCoins414" class="field grow" type="number" min="0" max="1000000" step="1" placeholder="كوينز">'
+   +'<input id="mtDia414" class="field grow" type="number" min="0" max="100000" step="1" placeholder="ماسات"></div></div>'
+   +'<input id="mtAmount414" class="field" placeholder="مبلغ التحويل اللي حوّلته (مثال: 5000 ريال يمني)">'
+   +'<input id="mtRef414" class="field" placeholder="مرجع / إثبات التحويل (اختياري: رقم العملية أو اسم المحوّل)">'
+   +'<button class="btn" id="mtSend414" onclick="manualSend414()" '+(ready?'':'disabled')+'>'
+   +(ready?'إرسال طلب الشحن اليدوي 🏦':(s.configured?'الشحن اليدوي موقوف':'غير مضبوط بعد'))+'</button>'
+   +'<h3 style="margin-top:16px">🧾 طلبات الشحن اليدوي</h3>'
+   +((j.requests||[]).length?j.requests.map(x=>reqLine(x,false)).join('')
+     :'<p class="mut">لا طلبات شحن يدوي بعد</p>');};
+ window.manualPkgChange414=function(){
+  const sel=document.getElementById('mtPkg414'),c=document.getElementById('mtCustom414');
+  if(sel&&c)c.style.display=sel.value?'none':'block';};
+ window.manualCopy414=async function(){
+  const s=(window._manual414||{}).settings||{};
+  try{await navigator.clipboard.writeText(s.accountNumber||'');toast('اننسخ رقم الحساب 📋');}
+  catch(e){prompt('انسخ رقم الحساب:',s.accountNumber||'');}};
+ window.manualSend414=async function(){
+  const sel=document.getElementById('mtPkg414');
+  const body={transferAmountText:document.getElementById('mtAmount414').value.trim(),
+   reference:document.getElementById('mtRef414').value.trim(),
+   clientRequestId:'mt'+Date.now()+Math.random().toString(36).slice(2,8)};
+  let what='';
+  if(sel&&sel.value){body.packageId=sel.value;
+   const p=((window._manual414||{}).packages||[]).find(x=>x.id===sel.value);
+   what=p?p.title:sel.value;}
+  else{body.coins=+document.getElementById('mtCoins414').value||0;
+   body.diamonds=+document.getElementById('mtDia414').value||0;
+   what='مخصص: 🪙 '+fmt(body.coins)+' • 💎 '+fmt(body.diamonds);}
+  if(!confirm('إرسال طلب شحن يدوي؟\n'+what
+   +(body.transferAmountText?'\nمبلغ التحويل: '+body.transferAmountText:'')
+   +'\nما تُضاف العملات إلا بعد تأكيد المالك وقبوله.'))return;
+  const btn=document.getElementById('mtSend414');if(btn)btn.disabled=true;
+  try{const j=await api('/api/manual-topup/request',body);
+   toast(j.duplicate?'الطلب مرسل أصلًا ✓':'وصل طلبك للمالك ✓ بانتظار تأكيده');
+   await renderManual414();
+  }catch(e){toast(e.message);}finally{if(btn)btn.disabled=false;}};
+ window.manualCancel414=async function(id){
+  if(!confirm('إلغاء طلب الشحن اليدوي هذا؟'))return;
+  try{await api('/api/manual-topup/cancel',{id});toast('انلغي الطلب');await renderManual414();}
+  catch(e){toast(e.message);}};
+ /* hook into store loading (wallet) without touching existing flows */
+ const _loadStore414=window.loadStore;
+ if(_loadStore414)window.loadStore=async function(){await _loadStore414();
+  try{await renderManual414();}catch(e){}};
+ /* ===== owner: settings + requests in admin panel ===== */
+ window.loadOwnerManual414=async function(){
+  const box=document.getElementById('ownerManual414');if(!box)return;
+  let j;try{j=await api('/api/owner/manual-topup');}
+  catch(e){box.innerHTML='<h3>🏦 الشحن اليدوي</h3><p class="mut">تعذر التحميل: '+esc(e.message)
+   +'</p><button class="btn" onclick="loadOwnerManual414()">إعادة المحاولة</button>';return;}
+  const s=j.settings||{};
+  box.innerHTML='<h3>🏦 الشحن اليدوي — حساب التحويل وطلبات الشحن</h3>'
+   +'<p class="mut">حط وسيلة التحويل ورقم حسابك واسم المستفيد؛ تظهر للمستخدمين في المحفظة. '
+   +(s.configured?'مضبوطة ✓':'<b>غير مضبوط بعد</b> — المستخدم ما يقدر يرسل طلب لين تضبطها.')
+   +' الطلبات المعلّقة: <b>'+fmt(j.pendingCount)+'</b></p>'
+   +'<input id="omMethod414" class="field" placeholder="وسيلة التحويل / البنك (مثال: بنك الكريمي)" value="'+esc(s.methodName||'')+'">'
+   +'<input id="omAccount414" class="field" placeholder="رقم الحساب" value="'+esc(s.accountNumber||'')+'">'
+   +'<input id="omBeneficiary414" class="field" placeholder="اسم المستفيد" value="'+esc(s.beneficiary||'')+'">'
+   +'<input id="omNotes414" class="field" placeholder="ملاحظات للمستخدم (اختياري)" value="'+esc(s.notes||'')+'">'
+   +'<label class="chk"><input type="checkbox" id="omEnabled414" '+(s.enabled?'checked':'')+'><span>الشحن اليدوي مفعّل</span></label>'
+   +'<button class="btn" onclick="ownerManualSave414()">حفظ وسيلة التحويل 🏦</button>'
+   +'<h3 style="margin-top:14px">🧾 طلبات الشحن اليدوي</h3>'
+   +((j.requests||[]).length?j.requests.map(x=>reqLine(x,true)).join('')
+     :'<p class="mut">لا طلبات شحن يدوي بعد</p>');};
+ window.ownerManualSave414=async function(){
+  const body={methodName:document.getElementById('omMethod414').value.trim(),
+   accountNumber:document.getElementById('omAccount414').value.trim(),
+   beneficiary:document.getElementById('omBeneficiary414').value.trim(),
+   notes:document.getElementById('omNotes414').value.trim(),
+   enabled:document.getElementById('omEnabled414').checked};
+  try{const j=await api('/api/owner/manual-topup/settings',body);
+   toast(j.settings.configured?'انحفظت وسيلة التحويل ✓ تظهر في محفظة المستخدمين':'انحفظت — بس ناقصها بيانات، لساتها «غير مضبوط بعد» عند المستخدم');
+   await loadOwnerManual414();
+  }catch(e){toast(e.message);}};
+ window.manualDecide414=async function(id,action){
+  const reason=prompt(action==='accept'
+   ?'سبب القبول (اختياري — يظهر في سجل محفظة المستخدم):'
+   :'سبب الرفض (إلزامي — يوصل للمستخدم):','');
+  if(reason===null)return;
+  if(action==='reject'&&reason.trim().length<2)return toast('اكتب سبب الرفض');
+  if(!confirm(action==='accept'
+   ?'قبول الطلب وإضافة العملات/الماسات/VIP للمستخدم؟ تأكد إن التحويل وصلك فعلًا.'
+   :'رفض الطلب؟ ما تنضاف أي عملات.'))return;
+  try{const j=await api('/api/owner/manual-topup/decide',
+    {id,action,reason:reason.trim(),confirm:true,
+     clientRequestId:'mtd'+Date.now()+Math.random().toString(36).slice(2,8)});
+   toast(j.duplicate?'القرار منفذ أصلًا ✓':action==='accept'?'انقبل الطلب وانضافت العملات ✅':'انرفض الطلب');
+   await loadOwnerManual414();
+   if(typeof refreshWallet410==='function')refreshWallet410(true);
+  }catch(e){toast(e.message);await loadOwnerManual414();}};
+ const _loadAdmin414=window.loadAdmin;
+ if(_loadAdmin414)window.loadAdmin=async function(){await _loadAdmin414();
+  const box=document.getElementById('adminBox');
+  if(!box||!me||!me.isOwner||document.getElementById('ownerManual414'))return;
+  const d=document.createElement('div');d.id='ownerManual414';
+  d.innerHTML='<h3>🏦 الشحن اليدوي</h3><p class="mut">جاري التحميل...</p>';
+  box.appendChild(d);loadOwnerManual414();};
 })();
 </script>
 </body></html>
