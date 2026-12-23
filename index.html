@@ -725,7 +725,7 @@ window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,desc:$('
 /* room tools bar */
 const tools=document.createElement('div');tools.className='roomTools';tools.id='roomTools';
 tools.innerHTML='<button onclick="socket.emit(\'raiseHand\');toast(\'رفعت يدك ✋\')">✋ رفع اليد</button>'+
- '<button onclick="showRoomInfo()">ℹ️ الغرفة والمشرفون</button>'+
+ '<button id="roomInfoBtn421" onclick="showRoomInfo()" hidden>ℹ️ الغرفة والمشرفون</button>'+
  '<button onclick="showSupporters()">💎 الداعمون</button>'+
  '<button onclick="supportRoomOwner()">💎 دعم صاحب الغرفة</button>'+
  '<button onclick="groupGift()">🎁 هدية جماعية</button>'+
@@ -833,7 +833,7 @@ const _onSync=onSync;
 onSync=function(d){_onSync(d);if(d.roomId!==curRoom)return;
  $('roomTitle').textContent=d.roomName+' ('+d.count+')';
  const meRole=me?((d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member')):'member';
- const eb=$('editRoomBtn');if(eb)eb.hidden=!(['owner','admin'].includes(meRole));
+ const eb=$('editRoomBtn');if(eb)eb.hidden=!(['owner','manager','mod','admin'].includes(meRole));
  $('roomBgBtn').hidden=!(['owner','manager','mod','admin'].includes(meRole));
  const isMgr=['owner','manager','mod','admin'].includes(meRole);
  $('reqBox').innerHTML=isMgr&&d.requests.length?'<b>طلبات المايك ✋:</b>'+d.requests.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(r.vip)+esc(r.name)+'</span><button class="small" onclick="micDec(\''+r.socketId+'\',true)">قبول</button><button class="small2" onclick="micDec(\''+r.socketId+'\',false)">رفض</button></div>').join(''):'';};
@@ -1461,7 +1461,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.20.0';
+const APP_VERSION='4.21.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5590,6 +5590,9 @@ setInterval(()=>{
   if(role==='owner'||role==='admin'||lastSync.ownerId===me.id)return true;
   if((role==='manager'||role==='mod')&&lastSync.micManage&&lastSync.micManage[me.id])return true;
   return false;}
+ function canRoomAdmin421(){
+  if(!me||!lastSync)return false;
+  return ['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.ownerId===me.id||!!me.isAdmin;}
  window.adminMute420=function(socketId){
   var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socketId;});
   var want=!(u&&u.micState==='admin-muted');
@@ -5685,15 +5688,106 @@ setInterval(()=>{
   bindMicSocket417();
   var tools=document.getElementById('roomTools');
   var existing=document.getElementById('micTools417');
-  if(!tools||!me||!lastSync||!canMicManageClient420()){
+  if(!tools||!me||!lastSync||!canRoomAdmin421()){
    if(existing)existing.remove();return;}
   var html='<button onclick="micLockAll417(1)">🔒 قفل كل المايكات</button>'
    +'<button onclick="micLockAll417(0)">🔓 فتح كل المايكات</button>'
    +'<button onclick="micPolicy417()">'+(lastSync.micOpenAllowed===false?'🎙️ إعادة السماح بالفتح':'🔇 منع فتح المايكات')+'</button>'
-   +'<button onclick="micLog417()">🧾 سجل المايك</button>';
+   +'<button onclick="micLog417()">🧾 سجل المايك</button>'
+   +'<button onclick="kickList421()">🚪 طرد</button>'
+   +'<button onclick="blacklist421()">⛔ القائمة السوداء</button>';
   if(!existing){var d=document.createElement('span');d.id='micTools417';d.innerHTML=html;tools.appendChild(d);}
   else if(existing.innerHTML!==html)existing.innerHTML=html;
  },1500);
+})();
+</script>
+
+<script>
+/* ===== 4.21.0: kick + blacklist buttons; marked room tools for room
+   owner / approved mod / app admin only (hidden from members) ===== */
+(function(){
+ function role421(){try{return myRoomRole();}catch(e){return 'member';}}
+ window.canRoomAdmin421=function(){
+  if(typeof me==='undefined'||!me||typeof lastSync==='undefined'||!lastSync)return false;
+  return ['owner','manager','mod','admin'].includes(role421())||lastSync.ownerId===me.id||!!me.isAdmin;};
+ var RANK421={admin:6,owner:5,manager:4,mod:3,member:2,guest:1};
+ function myRank421(){return RANK421[role421()]||2;}
+ function targets421(){
+  if(!lastSync)return [];
+  return (lastSync.users||[]).filter(function(u){
+   return u.id!==socket.id&&u.userId!==lastSync.ownerId&&(RANK421[u.role]||1)<myRank421();});}
+ window.kickList421=function(){
+  if(!canRoomAdmin421())return toast('الطرد لصاحب الروم أو المشرف أو الأدمن فقط');
+  var list=targets421();
+  panel('<h3>🚪 طرد من الروم</h3><p class="mut">اختر العضو اللي تبي تطرده. الطرد يطلّعه من الروم بس، ما يحظره.</p>'
+   +(list.length?list.map(function(u){
+     return '<div class="ordRow"><span>'+esc(u.name)
+      +(u.role&&u.role!=='member'?' <span class="mut">('+esc(u.role)+')</span>':'')
+      +(u.seat!==null&&u.seat!==undefined?' 🎙️':'')+'</span>'
+      +'<button class="small2" onclick="kickDo421(\''+u.id+'\')">طرد 🚪</button></div>';}).join('')
+     :'<p class="mut">لا أعضاء قابلين للطرد حاليًا</p>'));};
+ window.kickDo421=function(socketId){
+  var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socketId;});
+  if(!u)return toast('العضو طلع من الروم');
+  if(!confirm('طرد '+u.name+' من الروم؟'))return;
+  socket.emit('kick',socketId,function(r){
+   if(r&&r.ok){toast('انطرد '+r.name+' 🚪');setTimeout(kickList421,400);}
+   else toast((r&&r.error)||'ما صار الطرد');});};
+ window.blacklist421=async function(){
+  if(!canRoomAdmin421())return toast('القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط');
+  try{
+   var j=await api('/api/rooms/manage-info?roomId='+encodeURIComponent(curRoom));
+   var bannedIds=(j.banned||[]).map(function(b){return b.id;});
+   var list=targets421().filter(function(u){return !u.userId||bannedIds.indexOf(u.userId)<0;});
+   panel('<h3>⛔ القائمة السوداء</h3>'
+    +'<h4>المحظورون من الروم</h4>'
+    +((j.banned&&j.banned.length)?j.banned.map(function(b){
+      return '<div class="ordRow"><span>'+esc(b.name)+' <span class="mut">ID '+b.id+'</span></span>'
+       +'<button class="small2" onclick="blacklistUnban421('+b.id+')">فك حظر</button></div>';}).join('')
+      :'<p class="mut">لا محظورين</p>')
+    +'<h4>إضافة عضو موجود للقائمة السوداء</h4>'
+    +'<p class="mut">ينحظر من الروم وينطرد فورًا وما يقدر يرجع لين تفك حظره.</p>'
+    +(list.length?list.map(function(u){
+      return '<div class="ordRow"><span>'+esc(u.name)+(u.userId?'':' <span class="mut">(ضيف)</span>')+'</span>'
+       +'<button class="small2" onclick="blacklistAdd421(\''+u.id+'\','+(u.userId||'null')+')">حظر ⛔</button></div>';}).join('')
+      :'<p class="mut">لا أعضاء قابلين للحظر حاليًا</p>'));
+  }catch(e){toast(e.message);}};
+ window.blacklistAdd421=async function(socketId,userId){
+  var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socketId;});
+  if(!u)return toast('العضو طلع من الروم');
+  if(!confirm('حظر '+u.name+' وإضافته للقائمة السوداء؟'))return;
+  try{
+   if(userId){await api('/api/rooms/ban',{roomId:curRoom,userId:userId,ban:true});
+    toast('انضاف '+u.name+' للقائمة السوداء ⛔');setTimeout(blacklist421,400);}
+   else socket.emit('banUser',socketId,function(r){
+    if(r&&r.ok){toast('انحظر الضيف ⛔');setTimeout(blacklist421,400);}
+    else toast((r&&r.error)||'ما صار الحظر');});
+  }catch(e){toast(e.message);}};
+ window.blacklistUnban421=async function(id){
+  try{await api('/api/rooms/ban',{roomId:curRoom,userId:id,ban:false});
+   toast('انفك الحظر ✓');setTimeout(blacklist421,300);}
+  catch(e){toast(e.message);}};
+ /* hide marked tools from regular members */
+ var LABELS421=['الغرفة والمشرفون','إدارة الغرفة','إغلاق/فتح الروم','إدارة متقدمة'];
+ function gate421(){
+  var tools=document.getElementById('roomTools');if(!tools)return;
+  var admin=canRoomAdmin421();
+  tools.querySelectorAll('button').forEach(function(b){
+   var t=b.textContent||'';
+   if(LABELS421.some(function(x){return t.indexOf(x)>=0;})){
+    b.hidden=!admin;b.style.display=admin?'':'none';}});
+  var mic=document.getElementById('micTools417');
+  if(mic&&!admin)mic.remove();}
+ setInterval(gate421,700);gate421();
+ /* guards if called directly */
+ var _info421=window.showRoomInfo;
+ if(typeof _info421==='function')window.showRoomInfo=function(){
+  if(!canRoomAdmin421())return toast('لصاحب الروم أو المشرف أو الأدمن فقط');
+  return _info421.apply(this,arguments);};
+ var _edit421=window.editRoom;
+ if(typeof _edit421==='function')window.editRoom=function(){
+  if(!canRoomAdmin421())return toast('إدارة الغرفة لصاحب الروم أو المشرف أو الأدمن فقط');
+  return _edit421.apply(this,arguments);};
 })();
 </script>
 </body></html>
