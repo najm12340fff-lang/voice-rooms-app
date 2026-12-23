@@ -4,11 +4,12 @@
 <link rel="icon" href="/icon-512.png"><link rel="apple-touch-icon" href="/icon-512.png">
 <script src="/socket.io/socket.io.js"></script>
 <link rel="stylesheet" href="https://cdn.moyasar.com/mpf/1.15.0/moyasar.css">
-<script src="https://cdn.moyasar.com/mpf/1.15.0/moyasar.js"></script>
+<script defer src="https://cdn.moyasar.com/mpf/1.15.0/moyasar.js"></script>
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#f6f4fb;--card:#fff;--text:#1c1430;--mut:#7a7390;--acc:#f5c518;--pur:#341c63;--line:#e7e2f2}
 body.dark{--bg:#17102a;--card:#241a42;--text:#f2eefc;--mut:#a79fc0;--line:#3a2c63}
+html,body{overflow-x:hidden;max-width:100%}.room{content-visibility:auto;contain-intrinsic-size:auto 190px}#roomView{width:100%;height:100dvh}.view{width:100%}
 body{font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;margin:0;background:var(--bg);color:var(--text);padding-bottom:76px}
 button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:inherit}
 .top{background:var(--pur);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
@@ -156,6 +157,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 <input type="file" id="imgFile" accept="image/*" hidden>
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="bgFile" accept="image/*" hidden>
+<script>/* 4.19 perf: skip interval ticks while hidden */(function(){var _si=window.setInterval;window.setInterval=function(fn,ms){var a=[].slice.call(arguments,2);return _si(function(){if(document.hidden)return;fn.apply(null,a);},ms);};})();</script>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,"\\'");
 const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
@@ -169,9 +171,16 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
 const _FIN418=['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
+const _apiCache419={};
 async function api(path,body,_retry418){
- if(body&&_FIN418.includes(path)&&!body.clientRequestId)
-  body=Object.assign({},body,{clientRequestId:'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10)});
+ if(!body&&path==='/api/home'&&_apiCache419.home&&Date.now()-_apiCache419.home.at<2500)return _apiCache419.home.j;
+ if(body)delete _apiCache419.home;
+ if(body&&_FIN418.includes(path)&&!body.clientRequestId){
+  const _k=path+'|'+JSON.stringify(body);const _now=Date.now();
+  window._idem420=window._idem420||{};
+  if(window._idem420[_k]&&_now-window._idem420[_k].at<4000)body=Object.assign({},body,{clientRequestId:window._idem420[_k].id});
+  else{const _id='c'+_now.toString(36)+Math.random().toString(36).slice(2,10);
+   window._idem420[_k]={id:_id,at:_now};body=Object.assign({},body,{clientRequestId:_id});}}
  let r;const ctl=('AbortController' in window)?new AbortController():null;
  const timer=ctl?setTimeout(()=>ctl.abort(),20000):null;
  try{r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined});}
@@ -182,7 +191,8 @@ async function api(path,body,_retry418){
   const v=prompt(j.needTotp?'عملية حساسة: اكتب رمز التحقق بخطوتين 🔐':'عملية حساسة: أكّد بكلمة سر حسابك 🔐');
   if(v){const b2=Object.assign({},body);if(j.needTotp)b2.totp=v.trim();else b2.confirmPassword=v;
    return api(path,b2,true);}}
- if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;er.data=j;throw er;}return j;}
+ if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;er.data=j;throw er;}
+ if(!body&&path==='/api/home')_apiCache419.home={at:Date.now(),j};return j;}
 let _panelGen=0,_clickPanelGen=0;
 function panel(html){$('panel').innerHTML=html;$('panel').hidden=false;_panelGen++;}
 function closePanel(){$('panel').hidden=true;}
@@ -253,7 +263,7 @@ window.joinRoom=id=>{const pw='';socket.emit('join',{roomId:id,name:me?me.name:g
 function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
-function exitRoomUI(){curRoom=null;mySeat=null;window._histFor=null;window._chatBuf=[];stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
+function exitRoomUI(){curRoom=null;mySeat=null;muted=true;forceMuted=false;window._histFor=null;window._chatBuf=[];stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
 $('exitRoom').onclick=()=>{socket.emit('leave');exitRoomUI();};
 $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
  if(navigator.share)try{await navigator.share({title:'ملتقى الأحبة',url});return;}catch(e){}
@@ -281,7 +291,7 @@ window.micDec=(id,ok)=>socket.emit('micDecision',{socketId:id,accept:ok});
 window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
  if(s&&!s.empty&&lastSync.seatIds[i]&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
  if(mySeat===i){socket.emit('seat',null);stopMic();toast('نزلت من المايك');return;}
- socket.emit('seat',i);startMic();toast('طلعت على المايك '+(i+1)+' 🎙️');};
+ muted=true;forceMuted=false;socket.emit('seat',i);startMic();toast('طلعت على المايك '+(i+1)+' — مايكك مغلق، افتحه بنفسك 🎙️');};
 function myRoomRole(){const d=lastSync;if(!d||!me)return 'member';
  return (d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member');}
 function claimFreeSeat(){const d=lastSync;if(!d)return false;
@@ -290,12 +300,12 @@ function claimFreeSeat(){const d=lastSync;if(!d)return false;
  if(d.speakMode==='request'&&!mgr){socket.emit('micRequest');socket.emit('raiseHand');toast('رفعت يدك، انتظر قبول المشرف ✋');return false;}
  const free=d.seats.findIndex(x=>x&&x.empty&&!x.locked);
  if(free<0){toast('ما فيه مايك فاضي الحين');return false;}
- socket.emit('seat',free);startMic();toast('طلعت على المايك '+(free+1)+' 🎙️');return true;}
+ muted=true;forceMuted=false;socket.emit('seat',free);startMic();toast('طلعت على المايك '+(free+1)+' — مايكك مغلق، افتحه بنفسك 🎙️');return true;}
 $('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
  (userId&&(!me||userId!==me.id)?'<button class="btn" onclick="openDm('+userId+',\''+dmArg(name)+'\')">💬 خاص</button><button class="btn2" onclick="followUser('+userId+')">'+(following.includes(userId)?'إلغاء المتابعة':'متابعة')+'</button><button class="btn2" onclick="blockUser('+userId+')">'+(blocked.includes(userId)?'فك الحظر':'حظر')+'</button><button class="btn2" onclick="openGiftPanel('+userId+',\''+dmArg(name)+'\')">🎁 إرسال هدية</button><button class="btn2" onclick="openSupportPanel('+userId+',\''+dmArg(name)+'\')">💎 دعم</button><button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>':'<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>')+
- (isHost&&socketId!==socket.id?'<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button><button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>':''));};
+ (isHost&&socketId!==socket.id?'<button class="btn2" onclick="adminMute420(\''+socketId+'\')">كتم / فك كتم 🔇</button><button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>':''));};
 /* chat */
 function bubble(html){const d=document.createElement('div');d.className='bubble';d.innerHTML=html;$('chatBox').appendChild(d);$('roomView').scrollTop=$('roomView').scrollHeight;}
 function sendChat(){const t=$('chatInput').value.trim();if(!t)return;$('chatInput').value='';socket.emit('chat',t);}
@@ -308,18 +318,24 @@ $('imgFile').onchange=()=>{const f=$('imgFile').files[0];if(!f)return;const img=
  const url=c.toDataURL('image/jpeg',.72);if(dmTarget&&dmTarget.id&&$('dmBox')&&!$('panel').hidden){const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);dmBubble('<img src="'+url+'"><div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);socket.emit('dm',{toUserId:dmTarget.id,image:url},res=>{const el=document.getElementById(sid);if(!el)return;el.textContent=(res&&res.ok)?(res.delivered?'✓✓ مستلمة':'✓ مرسلة'):('❌ لم تُرسل'+(res&&res.error?' — '+res.error:''));if(res&&res.id)el.dataset.dmid=res.id;});}else if(dmTarget&&$('panel')&&!$('panel').hidden){toast('سجّل دخولك للرسائل الخاصة');}else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
 let recorder=null,chunks=[];
 $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';return;}
+ if(mySeat===null)return toast('اطلع على مقعد أول عشان ترسل صوتية 🎙️');
+ if(forceMuted)return toast('مايكك مقفل إداريًا 🔒 ما تقدر ترسل صوتية');
+ if(lastSync&&lastSync.micOpenAllowed===false&&!['owner','manager','mod','admin'].includes(myRoomRole()))
+  return toast('فتح المايك ممنوع حاليًا من إدارة الروم 🔇');
  try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}}});recorder=new MediaRecorder(st);chunks=[];
  recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{st.getTracks().forEach(t=>t.stop());
   const rd=new FileReader();rd.onload=()=>socket.emit('voice',rd.result);rd.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));};
  recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل... اضغط مرة ثانية للإرسال');}catch(e){toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
-let iceLoaded=false;
-async function loadIce(){if(iceLoaded)return;iceLoaded=true;
+let iceLoaded=false,iceForToken=null;
+async function loadIce(){const _tk=localStorage.token||'';
+ if(iceLoaded&&iceForToken===_tk)return;iceLoaded=true;iceForToken=_tk;
  try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
 loadIce();
-async function startMic(){if(stream){applyMute();attachMicTrack();return true;}
+async function startMic(){await loadIce();if(stream){applyMute();attachMicTrack();return true;}
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
+  stream.getAudioTracks().forEach(t=>{t.onended=()=>{muted=true;applyMute();toast('انقطع المايك، افتحه من جديد 🎙️');};});
   applyMute();attachMicTrack();return true;}catch(e){toast('اسمح بالمايك عشان تتكلم');return false;}}
 function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
@@ -415,6 +431,9 @@ window.followUser=async id=>{try{const j=await api('/api/follow',{id});following
 window.blockUser=async id=>{try{const j=await api('/api/block',{id});blocked=j.blocked;toast('تم');closePanel();}catch(e){toast(e.message);}};
 window.reportUser=async id=>{const reason=prompt('سبب الإبلاغ؟');if(reason===null)return;
  try{await api('/api/report',{id,reason});toast('وصل البلاغ للمشرف');closePanel();}catch(e){toast(e.message);}};
+window.reportRoomMsg420=async(userId,msgId)=>{const reason=prompt('سبب الإبلاغ عن الرسالة؟');if(reason===null)return;
+ try{await api('/api/report',{id:userId,reason,roomId:curRoom,roomMessageId:msgId});
+ toast('وصل البلاغ مع نص الرسالة للمشرف 🚩');closePanel();}catch(e){toast(e.message);}};
 $('peopleSearch').oninput=()=>loadPeople();
 async function loadPeople(){if(!me){$('peopleList').innerHTML='<p class="mut">سجل دخولك عشان تشوف الناس وتتابعهم</p>';return;}
  try{const us=await api('/api/users?q='+encodeURIComponent($('peopleSearch').value.trim()));
@@ -649,8 +668,9 @@ window.recoverAccount=async()=>{const em=prompt('اكتب بريدك الإلك�
 const topSpan=document.querySelector('.top span');
 const topMe=document.createElement('span');topMe.id='topMe';topSpan.prepend(topMe);
 function refreshTop(){if(!me){topMe.innerHTML='';return;}
- topMe.innerHTML='<span class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+me.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(me.name[0]))+'</span>'+
- '<b>🪙 '+(me.coins||0)+'</b><span class="lvl">مستوى '+(me.level||1)+'</span>';}
+ var _h='<span class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+me.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(me.name[0]))+'</span>'+
+ '<b>🪙 '+(me.coins||0)+'</b><span class="lvl">مستوى '+(me.level||1)+'</span>';
+ if(topMe._h419!==_h){topMe._h419=_h;topMe.innerHTML=_h;}}
 setInterval(refreshTop,3000);
 /* home sections + categories */
 let catFilter='الكل';
@@ -659,13 +679,14 @@ $('v-home').insertBefore(homeExtra,$('roomsGrid'));
 async function loadHome(){if(!me){homeExtra.innerHTML='';return;}
  try{const j=await api('/api/home');
   const card=r=>'<div class="room"><div class="cover" style="'+(r.cover?'background:url('+r.cover+') center/cover':'background:linear-gradient(135deg,#7c3aed,#db2777)')+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+esc(r.category||'عام')+' • '+(r.seatsCount||9)+' مقاعد</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>';
-  const sec=(t,list)=>list&&list.length?'<h3 class="secTitle">'+t+'</h3><div class="hscroll">'+list.map(card).join('')+'</div>':'';
+  const _seen419=new Set();const sec=(t,list)=>{list=(list||[]).filter(r=>r&&r.id&&!_seen419.has(r.id)&&_seen419.add(r.id));return list.length?'<h3 class="secTitle">'+t+'</h3><div class="hscroll">'+list.map(card).join('')+'</div>':'';};
   homeExtra.innerHTML=(j.announcements&&j.announcements.length?'<div class="card">📢 '+esc(j.announcements[0].text)+'</div>':'')+
    '<div class="chips">'+['الكل'].concat(j.categories).map(c=>'<button class="'+(catFilter===c?'on':'')+'" onclick="setCat(\''+c+'\')">'+esc(c)+'</button>').join('')+'</div>'+
    sec('⭐ غرف موصى بها',j.recommended)+sec('🔴 نشطة الآن',j.active)+sec('🔥 الأكثر شعبية',j.popular)+
    sec('🆕 غرف جديدة',j.newest)+sec('👥 غرف الأصدقاء',j.friendsRooms)+sec('🎮 غرف الألعاب والمسابقات',j.gameRooms)+
    '<button class="btn2" onclick="showRankings()">🏆 التصنيفات الأسبوعية</button>';
  }catch(e){}}
+window.loadHome=loadHome; /* 4.19: expose for other layers (was ReferenceError, killing layers) */
 window.setCat=c=>{catFilter=c;loadHome();renderRooms();};
 const _renderRooms=renderRooms;
 renderRooms=function(){let rs=allRooms.filter(r=>r.name.includes($('roomSearch').value.trim()));
@@ -778,7 +799,7 @@ window.tapUser=(socketId,userId,name)=>{const d=lastSync;const meRole=d&&me?((d.
   '<button class="btn2" onclick="reportUser('+userId+')">إبلاغ</button>';
  else if(!userId)h+='<button class="btn" onclick="openDmSocket(\''+socketId+'\',\''+dmArg(name)+'\')">💬 خاص</button>';
  if(canManage&&socketId!==socket.id){
-  h+='<button class="btn2" onclick="socket.emit(\'adminMute\',\''+socketId+'\');closePanel()">كتم / فك كتم 🔇</button>'+
+  h+='<button class="btn2" onclick="adminMute420(\''+socketId+'\')">كتم / فك كتم 🔇</button>'+
   '<button class="btn2" onclick="socket.emit(\'removeSeat\',\''+socketId+'\');closePanel()">إنزال من المقعد</button>'+
   '<button class="btn2" onclick="moveSeatPrompt(\''+socketId+'\')">نقل لمقعد آخر</button>'+
   '<button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>';
@@ -821,7 +842,7 @@ const _connect=connect;
 connect=function(){_connect();
  socket.on('roomError',t=>toast(t));
  socket.on('wordGame',g=>bubble('🔤 <b>تخمين كلمة:</b> '+esc(g.hint)+' ('+g.len+' حروف)'));
- socket.on('rooms',()=>loadHome());
+ socket.on('rooms',()=>{var hv=document.getElementById('v-home');if(hv&&hv.classList.contains('on')&&!document.hidden)loadHome();});
  socket.on('entrance',m=>{if(m.title)toast('✨ '+m.name+' • '+m.title);});};
 let analyser=null,lastSpeak=false;
 setInterval(()=>{try{if(!stream||!socket||mySeat===null||muted||forceMuted){if(lastSpeak&&socket)socket.emit('speaking',false);lastSpeak=false;return;}
@@ -1219,12 +1240,14 @@ function decorateFavs(){if(!me)return;
   const b=document.createElement('button');b.className='favBtn';
   b.textContent=(me.favRooms||[]).includes(m[1])?'⭐':'☆';b.title='المفضلة';
   b.onclick=ev=>{ev.stopPropagation();toggleFav(m[1],b);};card.appendChild(b);});}
-setInterval(decorateFavs,1200);
+setInterval(decorateFavs,3000);
 /* --- home: favorites section + daily event --- */
 const _loadHome3=loadHome;
 loadHome=async function(){await _loadHome3();if(!me)return;decorateFavs();
  try{const j=await api('/api/home');const he=document.getElementById('homeExtra');
-  if(he&&j.favorites&&j.favorites.length&&!document.getElementById('favSec')){
+  var _shown419=new Set([...he.querySelectorAll('.joinBtn')].map(b=>{var m=(b.getAttribute('onclick')||'').match(/joinRoom\('([^']+)'\)/);return m&&m[1];}));
+  j.favorites=(j.favorites||[]).filter(r=>!_shown419.has(String(r.id)));
+  if(he&&j.favorites.length&&!document.getElementById('favSec')){
    const div=document.createElement('div');div.id='favSec';
    div.innerHTML='<h3 class="secTitle">⭐ غرفي المفضلة</h3><div class="hscroll">'+
     j.favorites.map(r=>'<div class="room"><div class="cover">🎙️</div><b>'+esc(r.name)+'</b><span>'+r.count+' موجود • '+(r.seatsCount||9)+' مقاعد</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')+'</div>';
@@ -1438,7 +1461,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.4.0';
+const APP_VERSION='4.20.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1666,7 +1689,7 @@ if(rbar){const rb=document.createElement('div');rb.id='replyBar';rbar.parentNode
  sb.onclick=()=>panel('<h3>🧸 ملصقات</h3><div class="emojiRow">'+['😂','❤️','🔥','👏','😍','🥳','👑','💎','🌹','🎉','😎','🤣'].map(e=>'<button onclick="sendSticker(\''+e+'\')">'+e+'</button>').join('')+'</div>');
  rbar.appendChild(sb);
  const snd=document.createElement('button');snd.className='ic';snd.textContent='🔊';snd.title='إعدادات الصوت';
- snd.onclick=soundSettings; rbar.appendChild(snd);
+ snd.onclick=()=>window.soundSettings&&window.soundSettings(); rbar.appendChild(snd);
 }
 window.soundSettings=function(){
  const vol=+(localStorage.vol||100);
@@ -1704,7 +1727,7 @@ window.chatActions=function(m){
  '<div class="emojiRow">'+['❤️','😂','🔥','👏','😍'].map(e=>'<button onclick="reactChat(\''+m.id+'\',\''+e+'\')">'+e+'</button>').join('')+'</div>'+
  '<button class="btn" onclick="replyChat(\''+m.id+'\')">↩️ رد</button>'+
  ((me&&m.userId===me.id)||true?'<button class="btn2" onclick="deleteChat(\''+m.id+'\')">🗑️ حذف (لصاحبها أو المشرف)</button>':'')+
- (m.userId?'<button class="btn2" onclick="reportUser('+m.userId+')">🚩 إبلاغ</button>':'')+
+ (m.userId?'<button class="btn2" onclick="reportRoomMsg420('+m.userId+',\''+m.id+'\')">🚩 إبلاغ عن الرسالة</button>':'')+
  '<button class="btn2" onclick="closePanel()">إغلاق</button>');
 };
 window.reactChat=function(id,e){socket.emit('chatReact',{id,emoji:e});closePanel();};
@@ -1996,6 +2019,9 @@ async function loadHomeExtraV5(){
  if(!box){box=document.createElement('div');box.id='homeExtraV5';
   const home=$id('v-home');if(home)home.appendChild(box);}
  try{const j=await api('/api/home-extra');
+  var _sh419=new Set([...document.querySelectorAll('#homeExtra .joinBtn')].map(b=>{var m=(b.getAttribute('onclick')||'').match(/joinRoom\('([^']+)'\)/);return m&&m[1];}));
+  if(j.featured)j.featured=j.featured.filter(r=>!_sh419.has(String(r.id)));
+  if(j.privateRooms)j.privateRooms=j.privateRooms.filter(r=>!_sh419.has(String(r.id)));
   box.innerHTML=
    (j.events&&j.events.length?j.events.map(e=>'<div class="card"><b>🎉 '+esc(e.title)+'</b><p class="mut">'+esc(e.desc||'')+'<br>الجائزة: '+esc(e.reward||'شارة مشارك')+(e.requirePoints?'<br>شرط الاستلام: '+e.requirePoints+' نقطة (عندك '+(e.points||0)+')':'')+'</p><div class="row"><button class="small grow" onclick="eventDetail46(\''+e.id+'\')">'+(e.joined?'تفاصيل الفعالية 🎉':'تفاصيل / انضمام 🎉')+'</button>'+(e.claimed?'<span class="mut">استلمت الجائزة ✓</span>':(e.joined&&(e.points||0)>=(e.requirePoints||0)?'<button class="small grow" onclick="claimEventV5(\''+e.id+'\')">استلم الجائزة 🎁</button>':'<button class="small2 grow" disabled style="opacity:.5">'+(e.joined?'اجمع نقاط للاستلام ⭐':'انضم أول للاستلام')+'</button>'))+'</div></div>').join(''):'')+
    (j.friendsOnline&&j.friendsOnline.length?'<h3 class="secTitle">🟢 أصدقاء متصلون</h3>'+j.friendsOnline.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">ID '+u.id+'</span></div><button class="small" onclick="openDm('+u.id+',\''+dmArg(u.name)+'\')">خاص</button></div>').join(''):'')+
@@ -4519,7 +4545,8 @@ setInterval(()=>{
   '<div style="height:12px;background:#0004;border-radius:8px"><div style="height:12px;width:'+j.pct+'%;background:linear-gradient(90deg,#7c3aed,#f5c518);border-radius:8px"></div></div>'+
   j.badges.map(b=>'<p>'+b.icon+' '+esc(b.name)+' — '+b.cur+'/'+b.goal+' ('+b.pct+'%) '+(b.earned?'✅':'')+'</p>').join('')+
   '<button class="btn2" onclick="closePanel()">إغلاق</button>');}catch(e){toast(e.message);}};
- window.exportData48=async()=>{try{const j=await api('/api/me/export');
+ window.exportData48=async()=>{const pw=prompt('كلمة السر لتصدير بياناتك 🔐');if(!pw)return;
+  try{const j=await api('/api/me/export',{password:pw});
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
   a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك 📥');}catch(e){toast(e.message);}};
  window.backupCodes48=async()=>{const pw=prompt('اكتب كلمة سرك لتوليد رموز استعادة احتياطية:');if(!pw)return;
@@ -4556,6 +4583,7 @@ setInterval(()=>{
    let t=$id('dmTyping48');if(!t){t=document.createElement('div');t.id='dmTyping48';t.className='mut';b.appendChild(t);}
    t.textContent=(d.name||'')+' يكتب الآن…';clearTimeout(t._h);t._h=setTimeout(()=>t.remove(),2500);});
   document.addEventListener('input',e=>{if(e.target&&e.target.id==='dmInput'&&window.dmTarget&&dmTarget.id)
+   if(window._dmTypingAt420&&Date.now()-window._dmTypingAt420<2500)return;window._dmTypingAt420=Date.now();
    socket.emit('dmTyping',{toUserId:dmTarget.id});});}
 })();
 </script>
@@ -5095,290 +5123,7 @@ setInterval(()=>{
   if(pb)pb.onclick=function(){
    const w=window.open('','_blank');
    if(!w)return toast('اسمح بالنوافذ المنبثقة لطباعة الإيصال');
-   w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إيصال</title><style>body{font-family:sans-serif;text-align:center;padding:24px}.mut{color:#555}.coin3d{display:none}</style></head><body>'+inner+'<script>
-/* ===== 4.17.0 security + mic control UI ===== */
-(function(){
- function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
- window.secStatus417=async function(){
-  try{var j=await api('/api/security/status');
-   panel('<h3>🛡️ الأمان والخصوصية</h3>'
-   +'<p class="mut">التحقق بخطوتين: '+(j.totpEnabled?'مفعّل ✅':'غير مفعّل')+' • الجلسات: '+j.sessions+' • رموز الاستعادة: '+j.backupCodes+'</p>'
-   +(j.totpEnabled?'<button class="btn2" onclick="sec2faDisable417()">إيقاف التحقق بخطوتين</button>'
-     :'<button class="btn" onclick="sec2faSetup417()">تفعيل التحقق بخطوتين 🔐</button>')
-   +'<button class="btn2" onclick="secDevices417()">📱 الأجهزة المتصلة</button>'
-   +'<button class="btn2" onclick="secPrivacy417()">🔒 مركز الخصوصية</button>'
-   +'<button class="btn2" onclick="secRequests417()">✉️ طلبات المراسلة والمتابعة</button>'
-   +'<button class="btn2" onclick="secHistory417()">🧾 سجل تسجيل الدخول</button>'
-   +(j.isOwner?'<button class="btn" onclick="secCenter417()">🚨 مركز الأمان للمالك</button>':'')
-   +'<p class="mut">البصمة وSMS والبريد وPush غير مفعّلة بعد — تحتاج إعدادًا خارجيًا.</p>');
-  }catch(e){toast(e.message);}};
- window.sec2faSetup417=async function(){
-  var pw=prompt('اكتب كلمة سرك لتفعيل التحقق بخطوتين');if(!pw)return;
-  try{var j=await api('/api/security/2fa/setup',{password:pw});
-   panel('<h3>🔐 التحقق بخطوتين</h3><p>اكتب هذا السر في تطبيق مصادقة (Google Authenticator):</p>'
-   +'<p style="word-break:break-all;background:#eee;padding:10px;border-radius:10px"><b>'+esc417(j.secret)+'</b></p>'
-   +'<p class="mut">'+esc417(j.note)+'</p>'
-   +'<input id="totpCode417" inputmode="numeric" maxlength="6" placeholder="الرمز من 6 أرقام" style="width:100%;padding:12px;border-radius:10px;border:1px solid #ccc">'
-   +'<button class="btn" onclick="sec2faEnable417()">تأكيد التفعيل ✅</button>');
-  }catch(e){toast(e.message);}};
- window.sec2faEnable417=async function(){
-  try{await api('/api/security/2fa/enable',{code:document.getElementById('totpCode417').value.trim()});
-   toast('تم تفعيل التحقق بخطوتين 🔐');secStatus417();}catch(e){toast(e.message);}};
- window.sec2faDisable417=async function(){
-  var pw=prompt('كلمة السر');if(!pw)return;var code=prompt('رمز التحقق الحالي');if(!code)return;
-  try{await api('/api/security/2fa/disable',{password:pw,code:code.trim()});
-   toast('تم إيقاف التحقق بخطوتين');secStatus417();}catch(e){toast(e.message);}};
- window.secDevices417=async function(){
-  try{var j=await api('/api/security/devices');
-   panel('<h3>📱 الأجهزة المتصلة</h3>'+(j.devices.length?j.devices.map(function(d){
-    return '<div class="card"><b>'+(d.current?'هذا الجهاز ✅':'جهاز آخر')+'</b><br><span class="mut">'
-    +esc417(d.ua||'جهاز')+'<br>IP: '+esc417(d.ip||'—')+' • دخول: '+new Date(d.at).toLocaleString('ar')
-    +' • آخر نشاط: '+new Date(d.lastActivity).toLocaleString('ar')+'</span>'
-    +(d.current?'':'<br><button class="btnR" onclick="secRevokeOne417(\''+d.id+'\')">إنهاء هذه الجلسة</button>')+'</div>';}).join('')
-    :'<p class="mut">لا جلسات</p>')
-   +'<button class="btnR" onclick="secRevokeAll417()">إنهاء كل الجلسات (بما فيها هذا الجهاز)</button>');
-  }catch(e){toast(e.message);}};
- window.secRevokeOne417=async function(id){
-  try{await api('/api/sessions/revoke-one',{id:id});toast('أُنهيت الجلسة');secDevices417();}catch(e){toast(e.message);}};
- window.secRevokeAll417=async function(){
-  var pw=prompt('كلمة السر لإنهاء كل الجلسات');if(!pw)return;
-  try{await api('/api/security/sessions/revoke-all',{password:pw});toast('أُنهيت كل الجلسات');setTimeout(function(){location.reload();},800);}
-  catch(e){toast(e.message);}};
- window.secPrivacy417=async function(){
-  try{var j=await api('/api/security/privacy');var p=j.privacy;
-   function chk(k,label){return '<label style="display:block;padding:8px 0"><input type="checkbox" id="pv_'+k+'" '+(p[k]?'checked':'')+'> '+label+'</label>';}
-   function sel(k,label){return '<label style="display:block;padding:8px 0">'+label+' <select id="pv_'+k+'">'
-    +[['all','الكل'],['follow','المتابِعون'],['friends','الأصدقاء'],['none','لا أحد']].map(function(o){
-      return '<option value="'+o[0]+'"'+(p[k]===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
-   panel('<h3>🔒 مركز الخصوصية</h3>'
-   +chk('accountPrivate','حساب خاص (المتابعة بموافقة)')
-   +chk('showProfile','إظهار ملفي الشخصي')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
-   +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
-   +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
-   +sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
-   +sel('mentionFrom','من يشير لحسابي')+sel('commentFrom','من يعلّق على منشوراتي')
-   +'<button class="btn" onclick="secPrivacySave417()">حفظ الخصوصية ✅</button>'
-   +'<h4>المحظورون</h4>'+(j.blocked.length?j.blocked.map(function(b){
-      return '<div class="card row"><span class="grow">'+esc417(b.name||b.id)+'</span>'
-      +'<button class="small" onclick="secUnblock418('+b.id+')">فك الحظر</button></div>';}).join(''):'<p class="mut">لا أحد</p>')
-   +'<h4>بياناتك</h4><p class="mut">نجمع: '+esc417(j.dataInfo.collected.join('، '))
-   +'<br>السبب: '+esc417(j.dataInfo.why)+'<br>الاحتفاظ: '+esc417(j.dataInfo.retention)
-   +'<br>جهات خارجية: '+esc417(j.dataInfo.external.join('، '))
-   +'<br>لا نجمع: '+esc417(j.dataInfo.notCollected.join('، '))+'<br>'+esc417(j.dataInfo.deletion||'')+'</p>'
-   +'<button class="btn2" onclick="secExport417()">تنزيل بياناتي (بكلمة السر)</button>');
-  }catch(e){toast(e.message);}};
- window.secUnblock418=async function(id){
-  try{await api('/api/security/unblock',{id:id});toast('انفك الحظر ✅');secPrivacy417();}catch(e){toast(e.message);}};
- window.secPrivacySave417=async function(){
-  var p={};['accountPrivate','showProfile','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
-   .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
-  ['dmFrom','roomInviteFrom','mentionFrom','commentFrom']
-   .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
-  try{await api('/api/security/privacy',{privacy:p});toast('انحفظت الخصوصية ✅');}catch(e){toast(e.message);}};
- window.secExport417=async function(){
-  var pw=prompt('كلمة السر لتصدير بياناتك');if(!pw)return;
-  try{var j=await api('/api/me/export',{password:pw});
-   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
-   a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك ✅');}catch(e){toast(e.message);}};
- window.secRequests417=async function(){
-  try{var a=await api('/api/dm-requests'),b=await api('/api/follow-requests');
-   panel('<h3>✉️ الطلبات</h3><h4>طلبات مراسلة</h4>'
-   +(a.requests.length?a.requests.map(function(x){
-     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
-     +(x.text?'<br>'+esc417(x.text):'')
-     +'<br><button class="small" onclick="secDmDecide417(\''+x.id+'\',1,0)">قبول</button> '
-     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,0)">رفض</button> '
-     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,1)">حظر</button></div>';}).join('')
-     :'<p class="mut">لا طلبات مراسلة</p>')
-   +'<h4>طلبات متابعة</h4>'
-   +(b.requests.length?b.requests.map(function(x){
-     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
-     +'<br><button class="small" onclick="secFollowDecide417(\''+x.id+'\',1)">قبول</button> '
-     +'<button class="small2" onclick="secFollowDecide417(\''+x.id+'\',0)">رفض</button></div>';}).join('')
-     :'<p class="mut">لا طلبات متابعة</p>'));
-  }catch(e){toast(e.message);}};
- window.secDmDecide417=async function(id,accept,block){
-  try{await api('/api/dm-requests/decide',{id:id,accept:!!accept,block:!!block});secRequests417();}catch(e){toast(e.message);}};
- window.secFollowDecide417=async function(id,accept){
-  try{await api('/api/follow-requests/decide',{id:id,accept:!!accept});secRequests417();}catch(e){toast(e.message);}};
- window.secHistory417=async function(){
-  try{var j=await api('/api/security/login-history');
-   panel('<h3>🧾 سجل تسجيل الدخول والأمان</h3>'+(j.history.length?j.history.map(function(h){
-    return '<div class="card">'+esc417(h.detail)+'<br><span class="mut">'
-    +new Date(h.at).toLocaleString('ar')+' • IP: '+esc417(h.ip||'—')+'</span></div>';}).join('')
-    :'<p class="mut">لا سجل بعد</p>'));
-  }catch(e){toast(e.message);}};
- window.secCenter417=async function(){
-  try{var j=await api('/api/owner/security-center');
-   function rows(list,fn){return list&&list.length?list.map(fn).join(''):'<p class="mut">لا شيء</p>';}
-   panel('<h3>🚨 مركز الأمان ومراقبة النظام</h3>'
-   +'<p class="mut">الإصدار '+esc417(j.version)+' • سلسلة سجل الأمان: '+(j.chainOk?'سليمة ✅':'فيها عبث ⚠️')
-   +'<br>قاعدة البيانات: '+esc417(j.server.supabase)+' • الحجم '+Math.round(j.server.dbBytes/1024)+'KB'
-   +'<br>المستخدمون '+j.counts.users+' • متصلون '+j.counts.online
-   +' • دخول فاشل 24س: '+j.counts.failedLogins24h+' • بلاغات مفتوحة '+j.counts.openReports+'</p>'
-   +'<h4>مفاتيح الإيقاف الطارئ</h4>'
-   +[['registration','إيقاف التسجيل'],['manualTopup','إيقاف الشحن اليدوي'],['gifts','إيقاف الهدايا']].map(function(k){
-     return '<button class="btn2" onclick="secKill417(\''+k[0]+'\','+(!(j.killSwitches&&j.killSwitches[k[0]]))+')">'
-     +k[1]+': '+((j.killSwitches&&j.killSwitches[k[0]])?'موقوف 🔴':'شغال 🟢')+'</button>';}).join('')
-   +'<h4>تنبيهات عالية</h4>'+rows(j.alerts,function(e){
-     return '<div class="card">'+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
-   +'<h4>عمليات محفظة كبيرة (24 ساعة)</h4>'+rows(j.largeWalletOps24h,function(x){
-     return '<div class="card">'+esc417(x.kind||'')+' 🪙 '+(x.coinsDelta||0)+' <span class="mut">مستخدم '+x.userId+'</span></div>';})
-   +'<h4>حسابات مشبوهة (بلاغات)</h4>'+rows(j.suspiciousAccounts,function(x){
-     return '<div class="card">'+esc417(x.name)+' — '+x.reports+' بلاغ</div>';})
-   +'<h4>دخول فاشل مفصل</h4>'+rows(j.failedLogins,function(e){
-     return '<div class="card">'+esc417(e.detail)+' <span class="mut">'+esc417(e.username||'')+' IP '+esc417(e.ip||'—')+'<br>'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
-   +'<h4>محاولات صلاحيات واطلاع حساس</h4>'+rows(j.permissionAttempts,function(e){
-     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
-   +'<h4>هدايا مشبوهة/معكوسة</h4>'+rows(j.suspiciousGifts,function(g){
-     return '<div class="card">'+esc417(g.fromName||'')+' ← '+esc417(g.toName||'')+' 🪙 '+(g.cost||0)+' '+esc417(g.status||'')+'</div>';})
-   +'<p class="mut">النسخ الاحتياطي: مشفر فقط (النصي معطّل) • آخر نسخة: '+(j.backup&&j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')
-   +'<br>الخدمات: قاعدة البيانات '+esc417(j.services?j.services.supabase:'')+' • TURN '+esc417(j.services?j.services.turn:'')+' • الدفع '+esc417(j.services?j.services.moyasar:'')
-   +'<br>سلسلة السجل: '+esc417(j.chain?j.chain.note:'')+'</p>'
-   +'<h4>سجل إداري</h4>'+rows(j.adminLog,function(e){
-     return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
-   +'<h4>سجل الأمان الأخير</h4>'+rows(j.securityLog.slice(0,20),function(e){
-     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'
-     +new Date(e.at).toLocaleString('ar')+'</span></div>';})
-   +'<h4>الخدمات الخارجية</h4><p class="mut">الدفع: '+esc417(j.external.moyasar)
-   +'<br>'+esc417(j.external.smsEmail)+'<br>'+esc417(j.external.push)+'<br>'+esc417(j.external.biometric)+'</p>'
-   +'<button class="btn2" onclick="secReconcile417()">تسوية المحفظة 🧮</button>'
-   +'<button class="btn2" onclick="secBackupEnc417()">نسخة احتياطية مشفرة 🔐</button>'
-   +'<button class="btn2" onclick="secBackupRestore418()">استعادة نسخة مشفرة ↩️</button>');
-  }catch(e){toast(e.message);}};
- window.secKill417=async function(key,on){
-  var pw=prompt('كلمة السر أو اتركها واكتب رمز التحقق في الخطوة التالية');var totp='';
-  if(!pw)totp=prompt('رمز التحقق بخطوتين')||'';
-  try{await api('/api/owner/security/kill',{key:key,on:on,password:pw||'',totp:totp});
-   toast('تم');secCenter417();}catch(e){toast(e.message);}};
- window.secReconcile417=async function(){
-  try{var j=await api('/api/owner/wallet-reconcile');
-   panel('<h3>🧮 تسوية المحفظة</h3><p>المستخدمون '+j.users+'<br>إجمالي الكوينز 🪙 '+j.totalCoins
-   +'<br>إجمالي الماسات 💎 '+j.totalDiamonds+'<br>قيود السجل '+j.ledgerEntries
-   +'<br>أرقام عمليات مكررة: '+j.duplicateOpIds+'<br>أرصدة فاسدة: '+j.badBalances.length
-   +'<br>مستخدمون بفروق: '+(j.diffUsers||0)+' • مجموع الفروق: '+(j.totalAbsDiff||0)
-   +(j.giftsAutoStopped?'<br>🚨 أُوقفت الهدايا تلقائيًا لنمط خطر — شغّلها من مفاتيح الإيقاف بعد المراجعة':'')+'</p>'
-   +((j.diffs||[]).map(function(d){return '<div class="card">@'+esc417(d.username)+' فعلي 🪙 '+d.actualCoins+' متوقع '+d.expectedCoins+' فرق '+d.diffCoins+' • 💎 فرق '+d.diffDiamonds+'</div>';}).join(''))
-   +'<p class="mut">'+esc417(j.note)+'</p>');
-  }catch(e){toast(e.message);}};
- window.secBackupEnc417=async function(){
-  var pw=prompt('عبارة تشفير النسخة (8 أحرف على الأقل) — احفظها، بدونها ما تنفتح النسخة');if(!pw)return;
-  try{var j=await api('/api/owner/backup-encrypted',{password:pw});
-   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));
-   a.download='multaqa-backup-encrypted.json';a.click();toast('نزّلت النسخة المشفرة 🔐');}catch(e){toast(e.message);}};
- window.secBackupRestore418=function(){
-  var inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';
-  inp.onchange=async function(){var f=inp.files[0];if(!f)return;
-   try{var j=JSON.parse(await f.text());
-    var pw=prompt('عبارة تشفير النسخة');if(!pw)return;
-    var reason=prompt('سبب الاستعادة');if(!reason)return;
-    if(!confirm('استعادة النسخة تستبدل البيانات الحالية. متأكد؟'))return;
-    var out=await api('/api/owner/backup-restore',{password:pw,salt:j.salt,iv:j.iv,tag:j.tag,data:j.data,reason:reason,confirm:true});
-    toast('انستعادت النسخة: '+out.users+' مستخدم ✅');}catch(e){toast(e.message);}};
-  inp.click();};
- /* account card */
- var _renderMe417=(typeof renderMe==='function')?renderMe:null;
- if(_renderMe417){renderMe=async function(){await _renderMe417();if(!me)return;
-  var box=document.getElementById('meBox');if(!box||document.getElementById('secMe417'))return;
-  var d=document.createElement('div');d.id='secMe417';d.className='card';
-  d.innerHTML='<h3>🛡️ الأمان والخصوصية</h3>'
-   +'<p class="mut">التحقق بخطوتين، الأجهزة المتصلة، مركز الخصوصية، طلبات المراسلة والمتابعة</p>'
-   +'<button class="btn" onclick="secStatus417()">فتح الأمان والخصوصية 🛡️</button>';
-  box.appendChild(d);};}
- /* --- mic control UI --- */
- window.micLock417=function(socketId,locked){
-  socket.emit('micLock',{socketId:socketId,locked:!!locked,reason:locked?(prompt('سبب قفل المايك (اختياري)')||''):''},
-   function(r){toast(r&&r.ok?(locked?'انقفل المايك 🔒':'انفك القفل 🔓 (ما يفتح تلقائيًا)'):((r&&r.error)||'ما صار'));closePanel();});};
- window.micManageGrant418=function(userId,grant){
-  socket.emit('micManageGrant',{userId:userId,grant:!!grant},function(r){
-   toast(r&&r.ok?(grant?'انمنحت صلاحية المايك 🎙️':'انسحبت صلاحية المايك'):((r&&r.error)||'ما صار'));closePanel();});};
- window.micAskOpen417=function(socketId){
-  socket.emit('micAskOpen',{socketId:socketId},function(r){
-   toast(r&&r.ok?'أرسلت طلب فتح المايك، بانتظار موافقة العضو 🎙️':((r&&r.error)||'ما صار'));closePanel();});};
- var _tapUser417=window.tapUser;
- if(typeof _tapUser417==='function'){window.tapUser=function(socketId,userId,name){
-  _tapUser417(socketId,userId,name);
-  try{var mgr=me&&lastSync&&(['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.hostId===me.id);
-   if(mgr&&socketId!==socket.id){var p=document.getElementById('panel');if(!p)return;
-    var u=(lastSync.users||[]).find(function(x){return x.id===socketId;});
-    var locked=u&&u.micLocked;
-    var d=document.createElement('div');
-    d.innerHTML='<h4>🎙️ التحكم بالمايك</h4>'
-     +(locked?'<button class="btn" onclick="micLock417(\''+socketId+'\',0)">🔓 فك قفل المايك</button>'
-             :'<button class="btnR" onclick="micLock417(\''+socketId+'\',1)">🔒 قفل المايك إداريًا</button>')
-     +'<button class="btn2" onclick="micAskOpen417(\''+socketId+'\')">🎙️ طلب فتح المايك (بموافقته)</button>'
-     +((['owner','admin'].includes(myRoomRole())||(me&&lastSync.ownerId===me.id))&&u&&u.userId&&(lastSync.mods&&lastSync.mods[u.userId])
-       ?'<button class="btn2" onclick="micManageGrant418('+u.userId+','+(!(lastSync.micManage&&lastSync.micManage[u.userId]))+')">'
-        +((lastSync.micManage&&lastSync.micManage[u.userId])?'سحب صلاحية المايك 🎙️':'منح صلاحية المايك 🎙️')+'</button>':'')
-     +'<p class="mut">حالة المايك: '+({open:'مفتوح 🎙️',self:'مغلق من العضو 🔇','admin-muted':'مكتوم من المضيف 🔇','locked-owner':'مقفل من صاحب الغرفة 🔒','locked-admin':'مقفل من مدير 🔒','locked-mod':'مقفل من مشرف 🔒',denied:'ممنوع الفتح حاليًا 🚫'}[(u&&u.micState)||'open']||'—')
-     +(u&&u.lockedBy?' — قفله '+esc417(u.lockedBy):'')+'</p>';
-    p.appendChild(d);}}catch(e){}};}
- var _micBtn417=document.getElementById('micBtn');
- if(_micBtn417){var _oldMicClick=_micBtn417.onclick;
-  _micBtn417.onclick=async function(){
-   if(mySeat!==null&&forceMuted){toast('مايكك مقفل إداريًا 🔒 ما تقدر تفتحه بنفسك');return;}
-   if(_oldMicClick)await _oldMicClick();
-   if(socket&&mySeat!==null)socket.emit('micSelf',{muted:!!muted},function(r){
-    if(r&&!r.ok){muted=true;applyMute();toast(r.error||'ما تقدر تفتح المايك');}});};}
- function bindMicSocket417(){
-  if(!socket||socket._mic417)return;socket._mic417=true;
-  socket.on('micState',function(v){
-   if(v&&(v.locked||v.denied||v.adminMuted)){forceMuted=true;muted=true;applyMute();
-    toast(v.locked?('انقفل مايكك إداريًا 🔒'+(v.reason?' — '+v.reason:'')):(v.denied?'فتح المايك ممنوع حاليًا 🔇':'كتمك المضيف 🔇'));}
-   else{forceMuted=false;muted=true;applyMute();toast('انفك القفل/الكتم 🔓 افتح مايكك بنفسك لما تجهز');}});
-  socket.on('micPolicy',function(v){toast(v.allowed?'سمحت الإدارة بفتح المايكات 🎙️':'منعت الإدارة فتح المايكات 🔇');});
-  socket.on('micOpenRequest',function(v){
-   panel('<h3>🎙️ طلب فتح مايكك</h3><p>'+esc417(v.fromName||'المشرف')+' يطلب فتح مايكك. توافق؟</p>'
-   +'<button class="btn" onclick="micOpenRespond417(1)">أوافق، افتح 🎙️</button>'
-   +'<button class="btn2" onclick="micOpenRespond417(0)">لا، خله مغلق</button>');});
-  socket.on('micOpenResult',function(v){toast(v.name+(v.accept?' وافق وفتح مايكه 🎙️':' رفض فتح المايك'));});
-  socket.on('micSessionRevoked',function(v){forceMuted=true;applyMute();toast(v.reason||'أُلغيت جلسة مايكك');});
-  socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');localStorage.removeItem('token');
-   setTimeout(function(){location.reload();},900);});}
- window.micOpenRespond417=function(accept){
-  socket.emit('micOpenRespond',{accept:!!accept},async function(r){
-   if(r&&r.ok&&accept){
-    var okMic=await startMic();
-    if(okMic&&stream){forceMuted=false;muted=false;applyMute();
-     socket.emit('micSelf',{muted:false},function(r2){
-      if(!r2||!r2.ok){muted=true;applyMute();toast((r2&&r2.error)||'ما انفتح المايك');}
-      else toast('فتحت مايكك 🎙️');});}
-    else{muted=true;applyMute();toast('ما اشتغل المايك، ما انعلن مفتوح');}}
-   else toast(r&&r.ok?'رفضت الطلب':((r&&r.error)||'انتهى الطلب'));
-   closePanel();});};
- window.micLockAll417=function(locked){
-  socket.emit('micLockAll',{locked:!!locked,reason:locked?'قفل جماعي':''},function(r){
-   toast(r&&r.ok?(locked?'انقفلت مايكات '+r.count+' عضو 🔒':'انفتح قفل '+r.count+' مايك 🔓'):((r&&r.error)||'ما صار'));});};
- window.micPolicy417=function(){
-  var allowed=!(lastSync&&lastSync.micOpenAllowed===false);
-  socket.emit('micOpenPolicy',{allowed:!allowed},function(r){
-   toast(r&&r.ok?(r.allowed?'سمحت بفتح المايكات 🎙️':'منعت فتح المايكات 🔇'):((r&&r.error)||'ما صار'));});};
- window.micLog417=async function(){
-  try{var j=await api('/api/rooms/mic-log?roomId='+encodeURIComponent(curRoom));
-   panel('<h3>🎙️ سجل عمليات المايك</h3><p class="mut">فتح المايك: '+(j.micOpenAllowed?'مسموح':'ممنوع')+'</p>'
-   +(j.log.length?j.log.slice(0,50).map(function(x){
-     return '<div class="card">'+esc417(x.action)+' — '+esc417(x.byName)
-     +(x.targetName?' ← '+esc417(x.targetName):'')+(x.reason?' ('+esc417(x.reason)+')':'')
-     +'<br><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>';}).join('')
-     :'<p class="mut">لا عمليات بعد</p>'));
-  }catch(e){toast(e.message);}};
- setInterval(function(){
-  bindMicSocket417();
-  var tools=document.getElementById('roomTools');
-  if(tools&&me&&lastSync&&!document.getElementById('micTools417')){
-   var mgr=(['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.hostId===me.id);
-   if(mgr){var d=document.createElement('span');d.id='micTools417';
-    d.innerHTML='<button onclick="micLockAll417(1)">🔒 قفل كل المايكات</button>'
-     +'<button onclick="micLockAll417(0)">🔓 فتح كل المايكات</button>'
-     +'<button onclick="micPolicy417()">'+((lastSync&&lastSync.micOpenAllowed===false)?'🎙️ إعادة السماح بالفتح':'🔇 منع فتح المايكات')+'</button>'
-     +'<button onclick="micLog417()">🧾 سجل المايك</button>';
-    tools.appendChild(d);}}
-  if(tools&&document.getElementById('micTools417')&&(!me||!lastSync)){
-   document.getElementById('micTools417').remove();}
- },1500);
-})();
-</script>
-</body></html>');
+   w.document.write('<!DOCTYPE html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>إيصال</title><style>body{font-family:sans-serif;text-align:center;padding:24px}.mut{color:#555}.coin3d{display:none}</style></head><body>'+inner+'</body></html>');
    w.document.close();w.focus();setTimeout(()=>w.print(),300);};
  }catch(e){toast(e.message);}};
  /* owner payment issues list */
@@ -5623,6 +5368,332 @@ setInterval(()=>{
    orderMe415(box);
   };
  }
+})();
+</script>
+<script>
+/* ===== 4.17.0/4.18.0 security + mic control UI (moved out of receipt string in 4.19.0) ===== */
+/* ===== 4.17.0 security + mic control UI ===== */
+(function(){
+ function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ window.secStatus417=async function(){
+  try{var j=await api('/api/security/status');
+   panel('<h3>🛡️ الأمان والخصوصية</h3>'
+   +'<p class="mut">التحقق بخطوتين: '+(j.totpEnabled?'مفعّل ✅':'غير مفعّل')+' • الجلسات: '+j.sessions+' • رموز الاستعادة: '+j.backupCodes+'</p>'
+   +(j.totpEnabled?'<button class="btn2" onclick="sec2faDisable417()">إيقاف التحقق بخطوتين</button>'
+     :'<button class="btn" onclick="sec2faSetup417()">تفعيل التحقق بخطوتين 🔐</button>')
+   +'<button class="btn2" onclick="secDevices417()">📱 الأجهزة المتصلة</button>'
+   +'<button class="btn2" onclick="secPrivacy417()">🔒 مركز الخصوصية</button>'
+   +'<button class="btn2" onclick="secRequests417()">✉️ طلبات المراسلة والمتابعة</button>'
+   +'<button class="btn2" onclick="secHistory417()">🧾 سجل تسجيل الدخول</button>'
+   +(j.isOwner?'<button class="btn" onclick="secCenter417()">🚨 مركز الأمان للمالك</button>':'')
+   +'<p class="mut">البصمة وSMS والبريد وPush غير مفعّلة بعد — تحتاج إعدادًا خارجيًا.</p>');
+  }catch(e){toast(e.message);}};
+ window.sec2faSetup417=async function(){
+  var pw=prompt('اكتب كلمة سرك لتفعيل التحقق بخطوتين');if(!pw)return;
+  try{var j=await api('/api/security/2fa/setup',{password:pw});
+   window._totpSecret420=j.secret;window._totpUrl420=j.otpauth||'';
+   panel('<h3>🔐 التحقق بخطوتين</h3><p>اكتب هذا السر في تطبيق مصادقة (Google Authenticator):</p>'
+   +'<p style="word-break:break-all;background:#eee;padding:10px;border-radius:10px"><b>'+esc417(j.secret)+'</b></p>'
+   +(j.otpauth?'<a class="btn2" style="display:block;text-align:center" href="'+esc417(j.otpauth)+'">📱 افتح تطبيق المصادقة وأضف الحساب</a>':'')
+   +'<button class="btn2" onclick="navigator.clipboard&&navigator.clipboard.writeText(window._totpSecret420);toast(\'اننسخ السر 📋\')">نسخ السر 📋</button>'
+   +'<p class="mut">'+esc417(j.note)+'</p>'
+   +'<input id="totpCode417" inputmode="numeric" maxlength="6" placeholder="الرمز من 6 أرقام" style="width:100%;padding:12px;border-radius:10px;border:1px solid #ccc">'
+   +'<button class="btn" onclick="sec2faEnable417()">تأكيد التفعيل ✅</button>');
+  }catch(e){toast(e.message);}};
+ window.sec2faEnable417=async function(){
+  try{await api('/api/security/2fa/enable',{code:document.getElementById('totpCode417').value.trim()});
+   toast('تم تفعيل التحقق بخطوتين 🔐');secStatus417();}catch(e){toast(e.message);}};
+ window.sec2faDisable417=async function(){
+  var pw=prompt('كلمة السر');if(!pw)return;var code=prompt('رمز التحقق الحالي');if(!code)return;
+  try{await api('/api/security/2fa/disable',{password:pw,code:code.trim()});
+   toast('تم إيقاف التحقق بخطوتين');secStatus417();}catch(e){toast(e.message);}};
+ window.secDevices417=async function(){
+  try{var j=await api('/api/security/devices');
+   panel('<h3>📱 الأجهزة المتصلة</h3>'+(j.devices.length?j.devices.map(function(d){
+    return '<div class="card"><b>'+(d.current?'هذا الجهاز ✅':'جهاز آخر')+'</b><br><span class="mut">'
+    +esc417(d.ua||'جهاز')+'<br>IP: '+esc417(d.ip||'—')+' • دخول: '+new Date(d.at).toLocaleString('ar')
+    +' • آخر نشاط: '+new Date(d.lastActivity).toLocaleString('ar')+'</span>'
+    +(d.current?'':'<br><button class="btnR" onclick="secRevokeOne417(\''+d.id+'\')">إنهاء هذه الجلسة</button>')+'</div>';}).join('')
+    :'<p class="mut">لا جلسات</p>')
+   +'<button class="btnR" onclick="secRevokeAll417()">إنهاء كل الجلسات (بما فيها هذا الجهاز)</button>');
+  }catch(e){toast(e.message);}};
+ window.secRevokeOne417=async function(id){
+  try{await api('/api/sessions/revoke-one',{id:id});toast('أُنهيت الجلسة');secDevices417();}catch(e){toast(e.message);}};
+ window.secRevokeAll417=async function(){
+  var pw=prompt('كلمة السر لإنهاء كل الجلسات');if(!pw)return;
+  try{await api('/api/security/sessions/revoke-all',{password:pw});toast('أُنهيت كل الجلسات');setTimeout(function(){location.reload();},800);}
+  catch(e){toast(e.message);}};
+ window.secPrivacy417=async function(){
+  try{var j=await api('/api/security/privacy');var p=j.privacy;
+   function chk(k,label){return '<label style="display:block;padding:8px 0"><input type="checkbox" id="pv_'+k+'" '+(p[k]?'checked':'')+'> '+label+'</label>';}
+   function sel(k,label){return '<label style="display:block;padding:8px 0">'+label+' <select id="pv_'+k+'">'
+    +[['all','الكل'],['follow','المتابِعون'],['friends','الأصدقاء'],['none','لا أحد']].map(function(o){
+      return '<option value="'+o[0]+'"'+(p[k]===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
+   panel('<h3>🔒 مركز الخصوصية</h3>'
+   +chk('accountPrivate','حساب خاص (المتابعة بموافقة)')
+   +chk('showProfile','إظهار ملفي الشخصي')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
+   +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
+   +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
+   +sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
+   +sel('mentionFrom','من يشير لحسابي')+sel('commentFrom','من يعلّق على منشوراتي')
+   +'<button class="btn" onclick="secPrivacySave417()">حفظ الخصوصية ✅</button>'
+   +'<h4>المحظورون</h4>'+(j.blocked.length?j.blocked.map(function(b){
+      return '<div class="card row"><span class="grow">'+esc417(b.name||b.id)+'</span>'
+      +'<button class="small" onclick="secUnblock418('+b.id+')">فك الحظر</button></div>';}).join(''):'<p class="mut">لا أحد</p>')
+   +'<h4>بياناتك</h4><p class="mut">نجمع: '+esc417(j.dataInfo.collected.join('، '))
+   +'<br>السبب: '+esc417(j.dataInfo.why)+'<br>الاحتفاظ: '+esc417(j.dataInfo.retention)
+   +'<br>جهات خارجية: '+esc417(j.dataInfo.external.join('، '))
+   +'<br>لا نجمع: '+esc417(j.dataInfo.notCollected.join('، '))+'<br>'+esc417(j.dataInfo.deletion||'')+'</p>'
+   +'<button class="btn2" onclick="secExport417()">تنزيل بياناتي (بكلمة السر)</button>'
+   +'<h4>متابِعيني</h4><div id="secFollowers420"><p class="mut">جاري التحميل...</p></div>');
+   secFollowers420();
+  }catch(e){toast(e.message);}};
+ window.secFollowers420=async function(){
+  try{var j=await api('/api/follow-lists');var box=document.getElementById('secFollowers420');if(!box)return;
+   box.innerHTML=(j.followers&&j.followers.length)?j.followers.map(function(f){
+    return '<div class="card row"><span class="grow">'+esc417(f.name||f.id)+'</span>'
+    +'<button class="small" onclick="secRemoveFollower420('+f.id+')">إزالة متابِع</button></div>';}).join('')
+    :'<p class="mut">لا متابِعين</p>';}catch(e){}};
+ window.secRemoveFollower420=async function(id){
+  if(!confirm('إزالة هذا المتابِع؟'))return;
+  try{await api('/api/followers/remove',{id:id});toast('انشال المتابِع ✅');secFollowers420();}
+  catch(e){toast(e.message);}};
+ window.secUnblock418=async function(id){
+  try{await api('/api/security/unblock',{id:id});toast('انفك الحظر ✅');secPrivacy417();}catch(e){toast(e.message);}};
+ window.secPrivacySave417=async function(){
+  var p={};['accountPrivate','showProfile','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
+   .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
+  ['dmFrom','roomInviteFrom','mentionFrom','commentFrom']
+   .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
+  try{await api('/api/security/privacy',{privacy:p});toast('انحفظت الخصوصية ✅');}catch(e){toast(e.message);}};
+ window.secExport417=async function(){
+  var pw=prompt('كلمة السر لتصدير بياناتك');if(!pw)return;
+  try{var j=await api('/api/me/export',{password:pw});
+   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
+   a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك ✅');}catch(e){toast(e.message);}};
+ window.secRequests417=async function(){
+  try{var a=await api('/api/dm-requests'),b=await api('/api/follow-requests');
+   panel('<h3>✉️ الطلبات</h3><h4>طلبات مراسلة</h4>'
+   +(a.requests.length?a.requests.map(function(x){
+     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
+     +(x.text?'<br>'+esc417(x.text):'')
+     +'<br><button class="small" onclick="secDmDecide417(\''+x.id+'\',1,0)">قبول</button> '
+     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,0)">رفض</button> '
+     +'<button class="small2" onclick="secDmDecide417(\''+x.id+'\',0,1)">حظر</button></div>';}).join('')
+     :'<p class="mut">لا طلبات مراسلة</p>')
+   +'<h4>طلبات متابعة</h4>'
+   +(b.requests.length?b.requests.map(function(x){
+     return '<div class="card"><b>'+esc417(x.name)+'</b> <span class="mut">@'+esc417(x.username)+'</span>'
+     +'<br><button class="small" onclick="secFollowDecide417(\''+x.id+'\',1)">قبول</button> '
+     +'<button class="small2" onclick="secFollowDecide417(\''+x.id+'\',0)">رفض</button></div>';}).join('')
+     :'<p class="mut">لا طلبات متابعة</p>'));
+  }catch(e){toast(e.message);}};
+ window.secDmDecide417=async function(id,accept,block){
+  try{await api('/api/dm-requests/decide',{id:id,accept:!!accept,block:!!block});secRequests417();}catch(e){toast(e.message);}};
+ window.secFollowDecide417=async function(id,accept){
+  try{await api('/api/follow-requests/decide',{id:id,accept:!!accept});secRequests417();}catch(e){toast(e.message);}};
+ window.secHistory417=async function(){
+  try{var j=await api('/api/security/login-history');
+   panel('<h3>🧾 سجل تسجيل الدخول والأمان</h3>'+(j.history.length?j.history.map(function(h){
+    return '<div class="card">'+esc417(h.detail)+'<br><span class="mut">'
+    +new Date(h.at).toLocaleString('ar')+' • IP: '+esc417(h.ip||'—')+'</span></div>';}).join('')
+    :'<p class="mut">لا سجل بعد</p>'));
+  }catch(e){toast(e.message);}};
+ window.secCenter417=async function(){
+  try{var j=await api('/api/owner/security-center');
+   function rows(list,fn){return list&&list.length?list.map(fn).join(''):'<p class="mut">لا شيء</p>';}
+   panel('<h3>🚨 مركز الأمان ومراقبة النظام</h3>'
+   +'<p class="mut">الإصدار '+esc417(j.version)+' • سلسلة سجل الأمان: '+(j.chainOk?'سليمة ✅':'فيها عبث ⚠️')
+   +'<br>قاعدة البيانات: '+esc417(j.server.supabase)+' • الحجم '+Math.round(j.server.dbBytes/1024)+'KB'
+   +'<br>المستخدمون '+j.counts.users+' • متصلون '+j.counts.online
+   +' • دخول فاشل 24س: '+j.counts.failedLogins24h+' • بلاغات مفتوحة '+j.counts.openReports+'</p>'
+   +'<h4>مفاتيح الإيقاف الطارئ</h4>'
+   +[['registration','إيقاف التسجيل'],['manualTopup','إيقاف الشحن اليدوي'],['gifts','إيقاف الهدايا'],['payments','إيقاف الدفع والشحن'],['store','إيقاف المتجر والتحويل'],['login','إيقاف الدخول (غير المالك)'],['rooms','إيقاف الرومات (غير المالك)']].map(function(k){
+     return '<button class="btn2" onclick="secKill417(\''+k[0]+'\','+(!(j.killSwitches&&j.killSwitches[k[0]]))+')">'
+     +k[1]+': '+((j.killSwitches&&j.killSwitches[k[0]])?'موقوف 🔴':'شغال 🟢')+'</button>';}).join('')
+   +'<p class="mut">تشفير سر التحقق بخطوتين: '+esc417(j.totpEncryption||'—')
+   +'<br>'+esc417(j.updateStatus||'')
+   +(j.lastReconcile?'<br>آخر تسوية محفظة: '+new Date(j.lastReconcile.at).toLocaleString('ar')+' • فروق '+(j.lastReconcile.totalAbs||0):'')+'</p>'
+   +'<h4>محاولات دخول رومات خاصة</h4>'+rows(j.privateRoomAttempts,function(e){
+     return '<div class="card">'+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>محاولات عبث بالمحفظة/صلاحيات</h4>'+rows(j.walletTamper,function(e){
+     return '<div class="card">'+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>تنبيهات عالية</h4>'+rows(j.alerts,function(e){
+     return '<div class="card">'+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>عمليات محفظة كبيرة (24 ساعة)</h4>'+rows(j.largeWalletOps24h,function(x){
+     return '<div class="card">'+esc417(x.kind||'')+' 🪙 '+(x.coinsDelta||0)+' <span class="mut">مستخدم '+x.userId+'</span></div>';})
+   +'<h4>حسابات مشبوهة (بلاغات)</h4>'+rows(j.suspiciousAccounts,function(x){
+     return '<div class="card">'+esc417(x.name)+' — '+x.reports+' بلاغ</div>';})
+   +'<h4>دخول فاشل مفصل</h4>'+rows(j.failedLogins,function(e){
+     return '<div class="card">'+esc417(e.detail)+' <span class="mut">'+esc417(e.username||'')+' IP '+esc417(e.ip||'—')+'<br>'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>محاولات صلاحيات واطلاع حساس</h4>'+rows(j.permissionAttempts,function(e){
+     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>هدايا مشبوهة/معكوسة</h4>'+rows(j.suspiciousGifts,function(g){
+     return '<div class="card">'+esc417(g.fromName||'')+' ← '+esc417(g.toName||'')+' 🪙 '+(g.cost||0)+' '+esc417(g.status||'')+'</div>';})
+   +'<p class="mut">النسخ الاحتياطي: مشفر فقط (النصي معطّل) • آخر نسخة: '+(j.backup&&j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')
+   +'<br>الخدمات: قاعدة البيانات '+esc417(j.services?j.services.supabase:'')+' • TURN '+esc417(j.services?j.services.turn:'')+' • الدفع '+esc417(j.services?j.services.moyasar:'')
+   +'<br>سلسلة السجل: '+esc417(j.chain?j.chain.note:'')+'</p>'
+   +'<h4>سجل إداري</h4>'+rows(j.adminLog,function(e){
+     return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
+   +'<h4>سجل الأمان الأخير</h4>'+rows(j.securityLog.slice(0,20),function(e){
+     return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'
+     +new Date(e.at).toLocaleString('ar')+'</span></div>';})
+   +'<h4>الخدمات الخارجية</h4><p class="mut">الدفع: '+esc417(j.external.moyasar)
+   +'<br>'+esc417(j.external.smsEmail)+'<br>'+esc417(j.external.push)+'<br>'+esc417(j.external.biometric)+'</p>'
+   +'<button class="btn2" onclick="secReconcile417()">تسوية المحفظة 🧮</button>'
+   +'<button class="btn2" onclick="secBackupEnc417()">نسخة احتياطية مشفرة 🔐</button>'
+   +'<button class="btn2" onclick="secBackupRestore418()">استعادة نسخة مشفرة ↩️</button>');
+  }catch(e){toast(e.message);}};
+ window.secKill417=async function(key,on){
+  var pw=prompt('كلمة السر أو اتركها واكتب رمز التحقق في الخطوة التالية');var totp='';
+  if(!pw)totp=prompt('رمز التحقق بخطوتين')||'';
+  try{await api('/api/owner/security/kill',{key:key,on:on,password:pw||'',totp:totp});
+   toast('تم');secCenter417();}catch(e){toast(e.message);}};
+ window.secReconcile417=async function(){
+  try{var j=await api('/api/owner/wallet-reconcile');
+   panel('<h3>🧮 تسوية المحفظة</h3><p>المستخدمون '+j.users+'<br>إجمالي الكوينز 🪙 '+j.totalCoins
+   +'<br>إجمالي الماسات 💎 '+j.totalDiamonds+'<br>قيود السجل '+j.ledgerEntries
+   +'<br>أرقام عمليات مكررة: '+j.duplicateOpIds+'<br>أرصدة فاسدة: '+j.badBalances.length
+   +'<br>مستخدمون بفروق: '+(j.diffUsers||0)+' • مجموع الفروق: '+(j.totalAbsDiff||0)
+   +(j.giftsAutoStopped?'<br>🚨 أُوقفت الهدايا تلقائيًا لنمط خطر — شغّلها من مفاتيح الإيقاف بعد المراجعة':'')+'</p>'
+   +((j.diffs||[]).map(function(d){return '<div class="card">@'+esc417(d.username)+' فعلي 🪙 '+d.actualCoins+' متوقع '+d.expectedCoins+' فرق '+d.diffCoins+' • 💎 فرق '+d.diffDiamonds+'</div>';}).join(''))
+   +'<p class="mut">'+esc417(j.note)+'</p>');
+  }catch(e){toast(e.message);}};
+ window.secBackupEnc417=async function(){
+  var pw=prompt('عبارة تشفير النسخة (8 أحرف على الأقل) — احفظها، بدونها ما تنفتح النسخة');if(!pw)return;
+  try{var j=await api('/api/owner/backup-encrypted',{password:pw});
+   var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));
+   a.download='multaqa-backup-encrypted.json';a.click();toast('نزّلت النسخة المشفرة 🔐');}catch(e){toast(e.message);}};
+ window.secBackupRestore418=function(){
+  var inp=document.createElement('input');inp.type='file';inp.accept='.json,application/json';
+  inp.onchange=async function(){var f=inp.files[0];if(!f)return;
+   try{var j=JSON.parse(await f.text());
+    var pw=prompt('عبارة تشفير النسخة');if(!pw)return;
+    var reason=prompt('سبب الاستعادة');if(!reason)return;
+    if(!confirm('استعادة النسخة تستبدل البيانات الحالية. متأكد؟'))return;
+    var out=await api('/api/owner/backup-restore',{password:pw,salt:j.salt,iv:j.iv,tag:j.tag,data:j.data,reason:reason,confirm:true});
+    toast('انستعادت النسخة: '+out.users+' مستخدم ✅');}catch(e){toast(e.message);}};
+  inp.click();};
+ /* account card */
+ var _renderMe417=(typeof renderMe==='function')?renderMe:null;
+ if(_renderMe417){renderMe=async function(){await _renderMe417();if(!me)return;
+  var box=document.getElementById('meBox');if(!box||document.getElementById('secMe417'))return;
+  var d=document.createElement('div');d.id='secMe417';d.className='card';
+  d.innerHTML='<h3>🛡️ الأمان والخصوصية</h3>'
+   +'<p class="mut">التحقق بخطوتين، الأجهزة المتصلة، مركز الخصوصية، طلبات المراسلة والمتابعة</p>'
+   +'<button class="btn" onclick="secStatus417()">فتح الأمان والخصوصية 🛡️</button>';
+  box.appendChild(d);};}
+ /* --- mic control UI --- */
+ function canMicManageClient420(){
+  if(!me||!lastSync)return false;
+  var role=myRoomRole();
+  if(role==='owner'||role==='admin'||lastSync.ownerId===me.id)return true;
+  if((role==='manager'||role==='mod')&&lastSync.micManage&&lastSync.micManage[me.id])return true;
+  return false;}
+ window.adminMute420=function(socketId){
+  var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socketId;});
+  var want=!(u&&u.micState==='admin-muted');
+  socket.emit('adminMute',{socketId:socketId,muted:want},function(r){
+   toast(r&&r.ok?(want?'انكتم العضو 🔇':'انفك كتم العضو 🔓'):((r&&r.error)||'ما صار'));});
+  closePanel();};
+ window.micLock417=function(socketId,locked){
+  socket.emit('micLock',{socketId:socketId,locked:!!locked,reason:locked?(prompt('سبب قفل المايك (اختياري)')||''):''},
+   function(r){toast(r&&r.ok?(locked?'انقفل المايك 🔒':'انفك القفل 🔓 (ما يفتح تلقائيًا)'):((r&&r.error)||'ما صار'));closePanel();});};
+ window.micManageGrant418=function(userId,grant){
+  socket.emit('micManageGrant',{userId:userId,grant:!!grant},function(r){
+   toast(r&&r.ok?(grant?'انمنحت صلاحية المايك 🎙️':'انسحبت صلاحية المايك'):((r&&r.error)||'ما صار'));closePanel();});};
+ window.micAskOpen417=function(socketId){
+  socket.emit('micAskOpen',{socketId:socketId},function(r){
+   toast(r&&r.ok?'أرسلت طلب فتح المايك، بانتظار موافقة العضو 🎙️':((r&&r.error)||'ما صار'));closePanel();});};
+ var _tapUser417=window.tapUser;
+ if(typeof _tapUser417==='function'){window.tapUser=function(socketId,userId,name){
+  _tapUser417(socketId,userId,name);
+  try{var mgr=canMicManageClient420();
+   if(mgr&&socketId!==socket.id){var p=document.getElementById('panel');if(!p)return;
+    var u=(lastSync.users||[]).find(function(x){return x.id===socketId;});
+    var locked=u&&u.micLocked;
+    var d=document.createElement('div');
+    d.innerHTML='<h4>🎙️ التحكم بالمايك</h4>'
+     +(locked?'<button class="btn" onclick="micLock417(\''+socketId+'\',0)">🔓 فك قفل المايك</button>'
+             :'<button class="btnR" onclick="micLock417(\''+socketId+'\',1)">🔒 قفل المايك إداريًا</button>')
+     +'<button class="btn2" onclick="micAskOpen417(\''+socketId+'\')">🎙️ طلب فتح المايك (بموافقته)</button>'
+     +((['owner','admin'].includes(myRoomRole())||(me&&lastSync.ownerId===me.id))&&u&&u.userId&&(lastSync.mods&&lastSync.mods[u.userId])
+       ?'<button class="btn2" onclick="micManageGrant418('+u.userId+','+(!(lastSync.micManage&&lastSync.micManage[u.userId]))+')">'
+        +((lastSync.micManage&&lastSync.micManage[u.userId])?'سحب صلاحية المايك 🎙️':'منح صلاحية المايك 🎙️')+'</button>':'')
+     +'<p class="mut">حالة المايك: '+({open:'مفتوح 🎙️',self:'مغلق من العضو 🔇','admin-muted':'مكتوم من المضيف 🔇','locked-owner':'مقفل من صاحب الغرفة 🔒','locked-admin':'مقفل من مدير 🔒','locked-mod':'مقفل من مشرف 🔒',denied:'ممنوع الفتح حاليًا 🚫'}[(u&&u.micState)||'open']||'—')
+     +(u&&u.lockedBy?' — قفله '+esc417(u.lockedBy):'')+'</p>';
+    p.appendChild(d);}}catch(e){}};}
+ var _micBtn417=document.getElementById('micBtn');
+ if(_micBtn417){var _oldMicClick=_micBtn417.onclick;
+  _micBtn417.onclick=async function(){
+   if(mySeat===null){claimFreeSeat();return;}
+   if(forceMuted){toast('مايكك مقفل إداريًا 🔒 ما تقدر تفتحه بنفسك');return;}
+   if(muted){
+    var okMic=await startMic();if(!okMic)return;
+    muted=true;applyMute();
+    socket.emit('micSelf',{muted:false},function(r){
+     if(r&&r.ok){muted=false;applyMute();toast('فتحت مايكك 🎙️');}
+     else{muted=true;applyMute();toast((r&&r.error)||'ما تقدر تفتح المايك');}});
+   }else{
+    muted=true;applyMute();toast('كتمت المايك 🔇');
+    socket.emit('micSelf',{muted:true},function(){});}};}
+ function bindMicSocket417(){
+  if(!socket||socket._mic417)return;socket._mic417=true;
+  socket.on('micState',function(v){
+   if(v&&(v.locked||v.denied||v.adminMuted)){forceMuted=true;muted=true;applyMute();
+    toast(v.locked?('انقفل مايكك إداريًا 🔒'+(v.reason?' — '+v.reason:'')):(v.denied?'فتح المايك ممنوع حاليًا 🔇':'كتمك المضيف 🔇'));}
+   else{forceMuted=false;muted=true;applyMute();toast('انفك القفل/الكتم 🔓 افتح مايكك بنفسك لما تجهز');}});
+  socket.on('micPolicy',function(v){toast(v.allowed?'سمحت الإدارة بفتح المايكات 🎙️':'منعت الإدارة فتح المايكات 🔇');});
+  socket.on('micOpenRequest',function(v){
+   panel('<h3>🎙️ طلب فتح مايكك</h3><p>'+esc417(v.fromName||'المشرف')+' يطلب فتح مايكك. توافق؟</p>'
+   +'<button class="btn" onclick="micOpenRespond417(1)">أوافق، افتح 🎙️</button>'
+   +'<button class="btn2" onclick="micOpenRespond417(0)">لا، خله مغلق</button>');});
+  socket.on('micOpenResult',function(v){toast(v.name+(v.accept?' وافق وفتح مايكه 🎙️':' رفض فتح المايك'));});
+  socket.on('micSessionRevoked',function(v){forceMuted=true;applyMute();toast(v.reason||'أُلغيت جلسة مايكك');});
+  socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');localStorage.removeItem('token');
+   setTimeout(function(){location.reload();},900);});}
+ window.micOpenRespond417=function(accept){
+  socket.emit('micOpenRespond',{accept:!!accept},async function(r){
+   if(r&&r.ok&&accept){
+    var okMic=await startMic();
+    if(okMic&&stream){forceMuted=false;muted=false;applyMute();
+     socket.emit('micSelf',{muted:false},function(r2){
+      if(!r2||!r2.ok){muted=true;applyMute();toast((r2&&r2.error)||'ما انفتح المايك');}
+      else toast('فتحت مايكك 🎙️');});}
+    else{muted=true;applyMute();toast('ما اشتغل المايك، ما انعلن مفتوح');}}
+   else toast(r&&r.ok?'رفضت الطلب':((r&&r.error)||'انتهى الطلب'));
+   closePanel();});};
+ window.micLockAll417=function(locked){
+  socket.emit('micLockAll',{locked:!!locked,reason:locked?'قفل جماعي':''},function(r){
+   toast(r&&r.ok?(locked?'انقفلت مايكات '+r.count+' عضو 🔒':'انفتح قفل '+r.count+' مايك 🔓'):((r&&r.error)||'ما صار'));});};
+ window.micPolicy417=function(){
+  var allowed=!(lastSync&&lastSync.micOpenAllowed===false);
+  socket.emit('micOpenPolicy',{allowed:!allowed},function(r){
+   toast(r&&r.ok?(r.allowed?'سمحت بفتح المايكات 🎙️':'منعت فتح المايكات 🔇'):((r&&r.error)||'ما صار'));});};
+ window.micLog417=async function(){
+  try{var j=await api('/api/rooms/mic-log?roomId='+encodeURIComponent(curRoom));
+   panel('<h3>🎙️ سجل عمليات المايك</h3><p class="mut">فتح المايك: '+(j.micOpenAllowed?'مسموح':'ممنوع')+'</p>'
+   +(j.log.length?j.log.slice(0,50).map(function(x){
+     return '<div class="card">'+esc417(x.action)+' — '+esc417(x.byName)
+     +(x.byRole?' ('+esc417(x.byRole)+')':'')
+     +(x.targetName?' ← '+esc417(x.targetName):'')+(x.reason?' ('+esc417(x.reason)+')':'')
+     +((x.before||x.after)?'<br><span class="mut">'+esc417(x.before||'—')+' ← '+esc417(x.after||'—')+'</span>':'')
+     +'<br><span class="mut">'+new Date(x.at).toLocaleString('ar')+(x.seq?' • #'+x.seq:'')+'</span></div>';}).join('')
+     :'<p class="mut">لا عمليات بعد</p>'));
+  }catch(e){toast(e.message);}};
+ setInterval(function(){
+  bindMicSocket417();
+  var tools=document.getElementById('roomTools');
+  var existing=document.getElementById('micTools417');
+  if(!tools||!me||!lastSync||!canMicManageClient420()){
+   if(existing)existing.remove();return;}
+  var html='<button onclick="micLockAll417(1)">🔒 قفل كل المايكات</button>'
+   +'<button onclick="micLockAll417(0)">🔓 فتح كل المايكات</button>'
+   +'<button onclick="micPolicy417()">'+(lastSync.micOpenAllowed===false?'🎙️ إعادة السماح بالفتح':'🔇 منع فتح المايكات')+'</button>'
+   +'<button onclick="micLog417()">🧾 سجل المايك</button>';
+  if(!existing){var d=document.createElement('span');d.id='micTools417';d.innerHTML=html;tools.appendChild(d);}
+  else if(existing.innerHTML!==html)existing.innerHTML=html;
+ },1500);
 })();
 </script>
 </body></html>
