@@ -297,7 +297,7 @@ $('imgFile').onchange=()=>{const f=$('imgFile').files[0];if(!f)return;const img=
  const url=c.toDataURL('image/jpeg',.72);if(dmTarget&&dmTarget.id&&$('dmBox')&&!$('panel').hidden){const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);dmBubble('<img src="'+url+'"><div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);socket.emit('dm',{toUserId:dmTarget.id,image:url},res=>{const el=document.getElementById(sid);if(!el)return;el.textContent=(res&&res.ok)?(res.delivered?'✓✓ مستلمة':'✓ مرسلة'):('❌ لم تُرسل'+(res&&res.error?' — '+res.error:''));if(res&&res.id)el.dataset.dmid=res.id;});}else if(dmTarget&&$('panel')&&!$('panel').hidden){toast('سجّل دخولك للرسائل الخاصة');}else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
 let recorder=null,chunks=[];
 $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';return;}
- try{const st=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(st);chunks=[];
+ try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}}});recorder=new MediaRecorder(st);chunks=[];
  recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{st.getTracks().forEach(t=>t.stop());
   const rd=new FileReader();rd.onload=()=>socket.emit('voice',rd.result);rd.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));};
  recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل... اضغط مرة ثانية للإرسال');}catch(e){toast('اسمح بالمايك أول');}};
@@ -308,7 +308,7 @@ async function loadIce(){if(iceLoaded)return;iceLoaded=true;
  try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
 loadIce();
 async function startMic(){if(stream){applyMute();attachMicTrack();return;}
- try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0'}});
+ try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
   applyMute();attachMicTrack();}catch(e){toast('اسمح بالمايك عشان تتكلم');}}
 function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
@@ -4530,5 +4530,82 @@ setInterval(()=>{
    socket.emit('dmTyping',{toUserId:dmTarget.id});});}
 })();
 </script>
-</body></html>
 
+<script>
+/* ===== Stage 4.9.0: wider writing, compact room, audio quality, chat look ===== */
+(function(){
+ const st=document.createElement('style');st.id='v49style';
+ st.textContent=
+ /* --- compact room --- */
+ '#roomView{padding-bottom:158px}'+
+ '.rhead{padding:8px 12px}.rhead button{padding:6px 10px;font-size:13px;border-radius:9px}'+
+ '.hostSeat{margin:0 0 4px}.hostSeat .av{width:58px!important;height:58px!important;font-size:27px!important}'+
+ '.seats{gap:8px 4px;padding:0 12px;max-width:470px}'+
+ '.seat .av{width:48px;height:48px;font-size:20px}'+
+ '.seat .nm{font-size:11px;margin-top:2px;line-height:1.35}'+
+ '.seat .nm .lvl{font-size:9px}.seat .nm .ttl{font-size:9px}'+
+ '.roomTools{gap:5px;padding:7px 8px 0}.roomTools button{padding:6px 8px;font-size:12px;border-radius:9px}'+
+ '.aud{gap:8px;padding:8px 12px 2px}.aud .av{width:36px;height:36px;font-size:16px}.aud button{font-size:10px}'+
+ /* --- wider writing area: input row on top, icons below --- */
+ '.rbar{flex-wrap:wrap;gap:6px;padding:8px 10px calc(8px + env(safe-area-inset-bottom))}'+
+ '#chatInput{order:1;flex:1 1 72%;min-width:0;min-height:50px;font-size:16px;line-height:1.45;padding:13px 16px;border-radius:16px;background:rgba(255,255,255,.16);border:1px solid rgba(255,255,255,.32)}'+
+ '#chatInput:focus{outline:2px solid var(--acc);background:rgba(255,255,255,.22)}'+
+ '#sendBtn{order:2;flex:0 0 auto;min-height:50px;padding:12px 20px;border-radius:16px}'+
+ '.rbar .ic{order:3;width:40px;height:40px;flex:0 0 40px;font-size:18px}'+
+ '#dmInput,#grpInput{min-height:50px;font-size:16px;padding:12px 14px;border-radius:14px}'+
+ /* --- chat bubbles: room --- */
+ '#chatBox{padding:8px 10px;gap:6px}'+
+ '.bubble{align-self:flex-start;max-width:88%;background:linear-gradient(180deg,rgba(255,255,255,.17),rgba(255,255,255,.10));border:1px solid rgba(255,255,255,.16);border-radius:16px;border-end-start-radius:5px;padding:8px 12px;font-size:14.5px;line-height:1.55;box-shadow:0 2px 8px rgba(0,0,0,.18);overflow-wrap:anywhere}'+
+ '.bubble b{color:#ffd95e}'+
+ '.bubble img{max-width:min(230px,70vw);border-radius:12px}'+
+ '.bubble audio{max-width:230px;height:36px}'+
+ /* --- chat bubbles: private / group --- */
+ '#dmBox,#grpBox{display:flex;flex-direction:column;gap:2px;padding:4px 2px}'+
+ '.dmMsg{align-self:flex-start;max-width:86%;margin:3px 0;padding:9px 13px;border-radius:16px;border-end-start-radius:5px;background:var(--bg);border:1px solid var(--line);line-height:1.55;font-size:14.5px;box-shadow:0 1px 4px rgba(0,0,0,.08);overflow-wrap:anywhere}'+
+ '.dmMsg.me{align-self:flex-end;margin-inline-start:0;background:linear-gradient(180deg,#ffd95e,#f5c518);border-color:#e3b70f;border-radius:16px;border-end-end-radius:5px}'+
+ '.dmMsg img{max-width:min(220px,68vw);border-radius:12px}'+
+ '.dmMsg audio{max-width:220px;height:36px}'+
+ '@media(max-width:380px){.seat .av{width:44px;height:44px}.hostSeat .av{width:52px!important;height:52px!important}#sendBtn{padding:12px 15px}}';
+ document.head.appendChild(st);
+ /* --- audio quality (bitrate) --- */
+ window.audioBitrate49=()=>{const v=parseInt(localStorage.audioBitrate||'40000',10);
+  return [24000,40000,64000].includes(v)?v:40000;};
+ window.tuneSender49=function(sender){
+  if(!sender||!sender.setParameters)return;
+  try{const pr=sender.getParameters();if(!pr.encodings||!pr.encodings.length)pr.encodings=[{}];
+   pr.encodings[0].maxBitrate=audioBitrate49();
+   pr.encodings[0].priority='high';pr.encodings[0].networkPriority='high';
+   const r=sender.setParameters(pr);if(r&&r.catch)r.catch(()=>{});}catch(e){}};
+ window.tuneAllSenders49=function(){
+  try{Object.values(typeof peers!=='undefined'?peers:{}).forEach(p=>{
+   if(p&&p._sender)tuneSender49(p._sender);
+   else if(p&&p.getSenders)p.getSenders().forEach(sd=>{if(sd.track&&sd.track.kind==='audio')tuneSender49(sd);});
+  });}catch(e){}};
+ /* apply whenever mic track attaches / peer created */
+ const _attach=window.attachMicTrack;
+ if(typeof attachMicTrack==='function'){
+  window.attachMicTrack=function(){_attach();tuneAllSenders49();};}
+ const _ensure=window.ensurePeer;
+ if(typeof ensurePeer==='function'){
+  window.ensurePeer=function(id){const p=_ensure(id);
+   if(p&&p._sender)tuneSender49(p._sender);return p;};}
+ /* quality selector inside sound settings */
+ const _snd=window.soundSettings;
+ window.soundSettings=function(){if(_snd)_snd();
+  const p=document.getElementById('panel');if(!p||document.getElementById('audioQ49'))return;
+  const cur=audioBitrate49();
+  const d=document.createElement('div');d.id='audioQ49';
+  d.innerHTML='<b>🎚️ جودة/تردد الصوت</b>'+
+   '<select id="audioQSel49" class="field" onchange="localStorage.audioBitrate=this.value;tuneAllSenders49();toast(\'تحدثت جودة الصوت 🎙️\')">'+
+   '<option value="24000"'+(cur===24000?' selected':'')+'>اقتصادي — نت ضعيف (24k)</option>'+
+   '<option value="40000"'+(cur===40000?' selected':'')+'>متوازن — موصى به (40k)</option>'+
+   '<option value="64000"'+(cur===64000?' selected':'')+'>عالي — أوضح صوت (64k)</option></select>'+
+   '<p class="mut">الصوت 48kHz مع إلغاء صدى وتقليل ضوضاء. الجودة الأعلى تستهلك نت أكثر.</p>';
+  p.appendChild(d);};
+ tuneAllSenders49();
+ /* rebind room sound button to latest settings (with quality selector) */
+ document.querySelectorAll('.rbar .ic').forEach(b=>{
+  if(b.title==='إعدادات الصوت')b.onclick=()=>window.soundSettings();});
+})();
+</script>
+</body></html>
