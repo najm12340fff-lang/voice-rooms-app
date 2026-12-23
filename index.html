@@ -5262,4 +5262,72 @@ setInterval(()=>{
   box.appendChild(d);loadOwnerManual414();};
 })();
 </script>
+<script>
+/* ===== Stage 4.15.0: wallet in «حسابي» + ordered account menu ===== */
+(function(){
+ var st=document.createElement('style');
+ st.textContent=
+ '.walletMe415{background:linear-gradient(160deg,#1b1035,#2a1454 55%,#12082b);border:1px solid rgba(245,197,24,.55);border-radius:20px;padding:16px;color:#fff;margin:0 0 14px;box-shadow:0 12px 30px rgba(10,4,32,.4)}'
+ +'.walletMe415 .wmTitle{font-size:20px;font-weight:900}'
+ +'.walletMe415 .wmBal{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}'
+ +'.walletMe415 .wmBal div{flex:1;min-width:120px;background:rgba(255,255,255,.08);border:1px solid rgba(245,197,24,.35);border-radius:14px;padding:10px;text-align:center}'
+ +'.walletMe415 .wmBal .n{font-size:24px;font-weight:900;color:#ffd95e}'
+ +'.walletMe415 .wmBal .l{font-size:13px;color:#d9c8ff}'
+ +'.walletMe415 .wmOpen{width:100%;background:linear-gradient(180deg,#ffd95e,#f5c518);color:#3a2a00;border:0;border-radius:14px;padding:14px;font-size:18px;font-weight:900;cursor:pointer}'
+ +'.walletMe415 .wmSub{color:#d9c8ff;font-size:13px;margin-top:8px;text-align:center}'
+ +'#meBox>.card{margin-bottom:14px}';
+ document.head.appendChild(st);
+
+ var fmt415=function(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');};
+ window.openWallet415=function(){
+  if(window.showView)showView('store');
+  var tries=0;
+  (function wait(){
+   var w=document.getElementById('walletPro410')||document.getElementById('walletLoading410');
+   if(w){w.scrollIntoView({behavior:'smooth',block:'start'});
+    w.style.outline='3px solid #f5c518';setTimeout(function(){w.style.outline='';},1600);return;}
+   if(++tries<30)setTimeout(wait,150);
+  })();
+ };
+
+ function rank415(el){
+  if(el.id==='walletMe415')return 1;
+  var t=(el.textContent||'').trim();
+  var head=t.slice(0,60);
+  if(el.querySelector&&el.querySelector('#pfName'))return 0; /* profile card */
+  if(/^روماتي/.test(head))return 2;
+  if(/^الأمان/.test(head))return 8;
+  if(/لوحة الإدارة/.test(head))return 9;
+  return 5;
+ }
+ function orderMe415(box){
+  var kids=Array.prototype.slice.call(box.children);
+  kids.map(function(el,i){return{el:el,r:rank415(el),i:i};})
+   .sort(function(a,b){return a.r-b.r||a.i-b.i;})
+   .forEach(function(x){box.appendChild(x.el);});
+ }
+
+ var _renderMe415=renderMe;
+ if(typeof _renderMe415==='function'){
+  renderMe=async function(){
+   await _renderMe415();
+   if(!me)return;
+   var box=document.getElementById('meBox');if(!box)return;
+   if(!document.getElementById('walletMe415')){
+    var d=document.createElement('div');
+    d.id='walletMe415';d.className='walletMe415';
+    d.innerHTML='<div class="wmTitle">👛 المحفظة</div>'
+     +'<div class="wmBal">'
+     +'<div><div class="n">🪙 '+fmt415(me.coins||0)+'</div><div class="l">رصيد العملات</div></div>'
+     +'<div><div class="n">💎 '+fmt415(me.diamonds||0)+'</div><div class="l">رصيد الألماس</div></div>'
+     +'</div>'
+     +'<button class="wmOpen" onclick="openWallet415()">👛 فتح المحفظة</button>'
+     +'<div class="wmSub">باقات الشحن • الشحن اليدوي 🏦 • سجل المحفظة</div>';
+    box.appendChild(d);
+   }
+   orderMe415(box);
+  };
+ }
+})();
+</script>
 </body></html>
