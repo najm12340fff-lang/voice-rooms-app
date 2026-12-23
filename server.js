@@ -280,40 +280,85 @@ app.get('/api/myrooms',auth,(q,r)=>r.json(db.rooms.filter(x=>x.ownerId===q.user.
 // Publishable key is sent to the browser form; secret key stays server-only.
 const MOY_PK=(process.env.MOYASAR_PUBLISHABLE_KEY||'').trim();
 const MOY_SK=(process.env.MOYASAR_SECRET_KEY||'').trim();
-const MOY_BASE=(process.env.MOYASAR_API_BASE||'https://api.moyasar.com').trim().replace(/\/+$/,'');
-const MOY_ON=!!(MOY_PK&&MOY_SK);
+const MOY_BASE_RAW=(process.env.MOYASAR_API_BASE||'https://api.moyasar.com').trim().replace(/\/+$/,'');
+const MOY_BASE=(()=>{try{const u=new URL(MOY_BASE_RAW);
+ if(u.protocol==='https:'&&(u.hostname==='api.moyasar.com'||u.hostname.endsWith('.moyasar.com')))return MOY_BASE_RAW;
+ if(u.protocol==='http:'&&['localhost','127.0.0.1','::1'].includes(u.hostname))return MOY_BASE_RAW; // local mock only
+}catch(e){}console.error('MOYASAR_API_BASE rejected (must be https Moyasar or localhost): payment disabled');return '';})();
+const MOY_ON=!!(MOY_PK&&MOY_SK&&MOY_BASE);
+const MOY_TEST=/^pk_test_/.test(MOY_PK);
+const PAY_TERMINAL=['failed','expired','refunded','voided','cancelled','canceled'];
+const payMethodAr=m=>({'creditcard':'بطاقة ائتمانية','credit-card':'بطاقة ائتمانية','mada':'مدى','applepay':'Apple Pay','apple-pay':'Apple Pay','stcpay':'STC Pay','stc-pay':'STC Pay'}[String(m||'').toLowerCase()]||m||null);
+function recordWrongPayment(o,pid,pay,byUser){o.wrongPayments=o.wrongPayments||[];
+ if(!o.wrongPayments.some(x=>x.paymentId===pid)){o.wrongPayments.push({paymentId:pid,amount:pay.amount,currency:pay.currency,status:pay.status,at:Date.now()});
+  const owner=byId(db.firstAdminId);if(owner&&(!byUser||owner.id!==byUser.id))notify(owner.id,'⚠️ دفعة بمبلغ لا يطابق الطلب '+o.id+' ('+(pay.amount/100)+' '+(pay.currency||'')+') — ما انربطت، راجعها للاسترداد من قائمة الدفعات','payment');
+  if(typeof logAdmin==='function')logAdmin(byUser||owner||{name:'moyasar'},'wrong-amount-payment',o.id+' '+pid+' '+(pay.amount/100));save();return true;}return false;}
+function recordDuplicatePayment(o,pid,pay,byUser){o.duplicatePayments=o.duplicatePayments||[];
+ if(!o.duplicatePayments.some(x=>x.paymentId===pid)){o.duplicatePayments.push({paymentId:pid,amount:pay.amount,currency:pay.currency,status:pay.status,at:Date.now()});
+  const owner=byId(db.firstAdminId);if(owner&&(!byUser||owner.id!==byUser.id))notify(owner.id,'⚠️ دفعة مكررة على الطلب '+o.id+' — راجعها للاسترداد من قائمة الدفعات','payment');
+  if(typeof logAdmin==='function')logAdmin(byUser||owner||{name:'moyasar'},'duplicate-payment',o.id+' '+pid);save();return true;}return false;}
+async function oldBindingReplaceable(o,newPid){ // true if existing binding is terminal non-paid (de-poison)
+ if(!o.paymentId||o.paymentId===newPid)return true;
+ try{const old=await moyFetchPayment(o.paymentId);
+  if(old.status==='paid'||old.status==='captured')return false;
+  if(PAY_TERMINAL.includes(old.status)){o.replacedPayments=o.replacedPayments||[];o.replacedPayments.push({paymentId:o.paymentId,status:old.status,at:Date.now()});o.paymentId=null;return true;}
+  return false;}catch(e){return false;}}
 const PACKAGES=[
  {id:'coins100',title:'100 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1000,currency:'SAR',coins:100,vip:0,icon:'🪙'},
- {id:'coins550',title:'550 كوينز',desc:'كوينز للهدايا + 50 هدية',amount:5000,currency:'SAR',coins:550,vip:0,icon:'💰'},
+ {id:'coins550',title:'550 كوينز',desc:'500 كوينز + 50 كوينز هدية',amount:5000,currency:'SAR',coins:500,bonusCoins:50,vip:0,icon:'💰'},
  {id:'vip1',title:'VIP 1 + 50 كوينز',desc:'شارة VIP1 لمدة 30 يوم',amount:1000,currency:'SAR',coins:50,vip:1,durationDays:30,icon:'👑'},
  {id:'vip3',title:'VIP 3 + 150 كوينز',desc:'شارة VIP3 لمدة 30 يوم',amount:2000,currency:'SAR',coins:150,vip:3,durationDays:30,icon:'👑'},
  {id:'vip5',title:'VIP 5 + 300 كوينز',desc:'شارة VIP5 ودخولية مميزة لمدة 30 يوم',amount:3000,currency:'SAR',coins:300,vip:5,durationDays:30,icon:'👑'},
  {id:'vip8',title:'VIP 8 + 1000 كوينز',desc:'شارة VIP8 ودخولية مميزة لمدة 30 يوم',amount:10000,currency:'SAR',coins:1000,vip:8,durationDays:30,icon:'👑'},
  {id:'vip10',title:'VIP 10 + 2000 كوينز',desc:'أعلى مستوى VIP لمدة 30 يوم',amount:20000,currency:'SAR',coins:2000,vip:10,durationDays:30,icon:'🏆'},
  {id:'dia10',title:'10 ماسات 💎',desc:'ماسات افتراضية تتحول لكوينز (1 = 10 كوينز)',amount:1000,currency:'SAR',coins:0,diamonds:10,vip:0,icon:'💎'},
- {id:'dia60',title:'60 ماسة 💎',desc:'ماسات + 100 كوينز هدية',amount:5000,currency:'SAR',coins:100,diamonds:60,vip:0,icon:'💎'},
- {id:'dia150',title:'150 ماسة 💎',desc:'باقة الماسات الكبيرة + 300 كوينز',amount:10000,currency:'SAR',coins:300,diamonds:150,vip:0,icon:'💠'},
+ {id:'dia60',title:'60 ماسة 💎',desc:'60 ماسة + 100 كوينز هدية',amount:5000,currency:'SAR',coins:0,bonusCoins:100,diamonds:60,vip:0,icon:'💎'},
+ {id:'dia150',title:'150 ماسة 💎',desc:'150 ماسة + 300 كوينز هدية',amount:10000,currency:'SAR',coins:0,bonusCoins:300,diamonds:150,vip:0,icon:'💠'},
  {id:'coins3000',title:'3000 كوينز',desc:'باقة الكوينز الكبيرة للهدايا والدعم',amount:20000,currency:'SAR',coins:3000,vip:0,icon:'🏆'}
 ];
-function packagesList(){const ov=(typeof db!=='undefined'&&db.packagePrices)||{};return PACKAGES.map(p=>ov[p.id]?Object.assign({},p,{amount:ov[p.id]}):p);}
+function pkgNorm(p){const q=Object.assign({coins:0,diamonds:0,bonusCoins:0,bonusDiamonds:0,vip:0,durationDays:30,currency:'SAR',icon:'🪙',desc:'',hidden:false},p);
+ q.totalCoins=(q.coins||0)+(q.bonusCoins||0);q.totalDiamonds=(q.diamonds||0)+(q.bonusDiamonds||0);return q;}
+function packagesList(includeHidden){const prices=(typeof db!=='undefined'&&db.packagePrices)||{};
+ const ov=(typeof db!=='undefined'&&db.packageOverrides&&typeof db.packageOverrides==='object')?db.packageOverrides:{};
+ const custom=(typeof db!=='undefined'&&Array.isArray(db.customPackages))?db.customPackages:[];
+ const base=PACKAGES.filter(p=>includeHidden||!(ov[p.id]&&ov[p.id].deleted)).map(p=>pkgNorm(Object.assign({},p,ov[p.id]||{},prices[p.id]?{amount:prices[p.id]}:{})));
+ const extra=custom.filter(p=>p&&p.id&&!PACKAGES.some(b=>b.id===p.id)).map(p=>pkgNorm(Object.assign({},p,prices[p.id]?{amount:prices[p.id]}:{})));
+ const all=base.concat(extra);return includeHidden?all:all.filter(p=>!p.hidden);}
 const pkgById=id=>packagesList().find(p=>p.id===id);
-const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,coins:o.coins,diamonds:o.diamonds||0,vip:o.vip,durationDays:o.durationDays||30,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null});
-app.get('/api/store',auth,(q,r)=>r.json({enabled:MOY_ON,publishableKey:MOY_ON?MOY_PK:null,packages:packagesList(),coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),orders:db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(o=>orderPub(o))}));
+const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,coins:o.coins,diamonds:o.diamonds||0,bonusCoins:o.bonusCoins||0,bonusDiamonds:o.bonusDiamonds||0,vip:o.vip,durationDays:o.durationDays||30,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null,refundedAt:o.refundedAt||null,refundId:o.refundId||null,refundReason:o.refundReason||'',payMethod:o.payMethod||null,payMethodAr:payMethodAr(o.payMethod),refundedAmount:o.refundedAmount||0,partialRefund:!!(o.refundedAmount&&o.refundedAmount<o.amount),balanceAfter:(o.balanceAfterCoins!==undefined||o.balanceAfterDiamonds!==undefined)?{coins:o.balanceAfterCoins||0,diamonds:o.balanceAfterDiamonds||0}:null,testMode:MOY_TEST});
+app.get('/api/store',auth,(q,r)=>r.json({enabled:MOY_ON,testMode:MOY_TEST,publishableKey:MOY_ON?MOY_PK:null,packages:packagesList(),coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),orders:db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(o=>orderPub(o))}));
 app.post('/api/store/order',auth,(q,r)=>{
  if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
  const p=pkgById(clean(q.body.packageId,40));
  if(!p)return r.status(400).json({error:'باقة غير موجودة'});
- const o={id:'ord_'+crypto.randomBytes(10).toString('hex'),userId:q.user.id,packageId:p.id,title:p.title,amount:p.amount,currency:p.currency,coins:p.coins,diamonds:p.diamonds||0,vip:p.vip,durationDays:p.durationDays||30,status:'pending',paymentId:null,created:Date.now(),paidAt:null};
+ const _recent=db.orders.find(o=>o.userId===q.user.id&&o.packageId===p.id&&o.status==='pending'&&!o.paymentId&&Date.now()-(o.created||0)<120000);
+ if(_recent){const origin2=(q.headers['x-forwarded-proto']?String(q.headers['x-forwarded-proto']).split(',')[0]:q.protocol)+'://'+q.get('host');
+  return r.json({order:orderPub(_recent),reused:true,form:{amount:_recent.amount,currency:_recent.currency,description:'ملتقى الأحبة - '+_recent.title+' - '+_recent.id,publishableKey:MOY_PK,callbackUrl:origin2+'/payment-return',metadata:{order_id:_recent.id,user_id:String(q.user.id),package_id:_recent.packageId}}});}
+ if(db.orders.filter(o=>o.userId===q.user.id&&o.status==='pending').length>=10)
+  return r.status(429).json({error:'عندك طلبات دفع معلّقة كثيرة، أكملها أو انتظر انتهاءها'});
+ const o={id:'ord_'+crypto.randomBytes(10).toString('hex'),userId:q.user.id,packageId:p.id,title:p.title,amount:p.amount,currency:p.currency,coins:p.totalCoins!==undefined?p.totalCoins:(p.coins||0)+(p.bonusCoins||0),diamonds:p.totalDiamonds!==undefined?p.totalDiamonds:(p.diamonds||0)+(p.bonusDiamonds||0),bonusCoins:p.bonusCoins||0,bonusDiamonds:p.bonusDiamonds||0,vip:p.vip,durationDays:p.durationDays||30,status:'pending',paymentId:null,created:Date.now(),paidAt:null};
  db.orders.unshift(o);/* orders kept (financial) */save();
  const origin=(q.headers['x-forwarded-proto']?String(q.headers['x-forwarded-proto']).split(',')[0]:q.protocol)+'://'+q.get('host');
  r.json({order:orderPub(o),form:{amount:p.amount,currency:p.currency,description:'ملتقى الأحبة - '+p.title+' - '+o.id,publishableKey:MOY_PK,callbackUrl:origin+'/payment-return',metadata:{order_id:o.id,user_id:String(q.user.id),package_id:p.id}}});
 });
-app.post('/api/store/attach',auth,(q,r)=>{
+app.post('/api/store/attach',auth,async(q,r)=>{
+ if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
  const o=db.orders.find(x=>x.id===clean(q.body.orderId,60)&&x.userId===q.user.id);
  const pid=clean(q.body.paymentId,80);
  if(!o||!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'طلب غير موجود'});
  if(o.status==='paid'||o.status==='refunded')return r.status(409).json({error:'الطلب مكتمل أصلًا'});
  if(db.orders.some(x=>x.id!==o.id&&x.paymentId===pid))return r.status(409).json({error:'رقم العملية مرتبط بطلب آخر'});
+ let pay;try{pay=await moyFetchPayment(pid);}catch(e){return r.status(502).json({error:'تعذر التحقق من رقم العملية'});}
+ const md=pay.metadata||{};
+ if(String(md.order_id||'')!==o.id||String(md.user_id||'')!==String(q.user.id)||(md.package_id&&String(md.package_id)!==String(o.packageId)))
+  return r.status(400).json({error:'رقم العملية لا يخص هذا الطلب'});
+ if(pay.amount!==o.amount||pay.currency!==o.currency){recordWrongPayment(o,pid,pay,q.user);
+  return r.status(400).json({error:'مبلغ الدفع لا يطابق الباقة — ما انربطت العملية بالطلب، وسُجّلت للمالك'});}
+ if(o.paymentId&&o.paymentId!==pid&&!(await oldBindingReplaceable(o,pid))){
+  if(pay.status==='paid'||pay.status==='captured')recordDuplicatePayment(o,pid,pay,q.user);
+  return r.status(409).json({error:'الطلب مرتبط بعملية جارية/مدفوعة أصلًا — دفعتك مسجلة إن كانت مدفوعة',order:orderPub(o)});}
+ if(PAY_TERMINAL.includes(pay.status)){o.lastFailedPaymentId=pid;o.lastFailedStatus=pay.status;save();
+  return r.json({ok:true,terminal:true,status:pay.status,order:orderPub(o),note:'عملية منتهية/فاشلة — ما انربطت نهائيًا، تقدر تعيد المحاولة'});}
  o.paymentId=pid;save();
  r.json({ok:true,order:orderPub(o)});
 });
@@ -331,36 +376,69 @@ app.post('/api/store/verify',auth,async(q,r)=>{
  if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
  const pid=clean(q.body.paymentId||q.body.id,80);
  if(!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'رقم عملية غير صحيح'});
- if(verifyingPids.has(pid))return r.status(409).json({error:'التحقق جارٍ، انتظر لحظة'});
+ if(verifyingPids.has(pid))return r.status(409).json({error:'التحقق جارٍ، انتظر لحظة',inProgress:true});
  verifyingPids.add(pid);
  try{
- const already=db.orders.find(o=>o.paymentId===pid&&o.status==='paid');
- if(already){
-   if(already.userId!==q.user.id)return r.status(403).json({error:'هذه العملية مسجلة لحساب آخر'});
-   return r.json({ok:true,already:true,order:orderPub(already),user:pub(q.user,true)});
- }
  let pay;
  try{pay=await moyFetchPayment(pid);}catch(e){console.error('moyasar verify failed:',e.message);return r.status(502).json({error:'تعذر التحقق من الدفع، حاول مرة ثانية'});}
  const md=pay.metadata||{};
- const o=db.orders.find(x=>x.id===String(md.order_id||''));
+ const o=db.orders.find(x=>x.id===String(md.order_id||''))||db.orders.find(x=>x.paymentId===pid);
  if(!o)return r.status(400).json({error:'طلب الشراء غير موجود'});
- if(o.userId!==q.user.id||String(md.user_id||'')!==String(q.user.id))return r.status(403).json({error:'هذه العملية ليست لحسابك'});
- if(o.status==='paid')return r.json({ok:true,already:true,order:orderPub(o),user:pub(q.user,true)});
+ if(o.userId!==q.user.id||(md.user_id&&String(md.user_id)!==String(q.user.id)))return r.status(403).json({error:'هذه العملية ليست لحسابك'});
+ if(md.package_id&&String(md.package_id)!==String(o.packageId))return r.status(400).json({error:'بيانات العملية لا تطابق الباقة'});
+ const paidLike=pay.status==='paid'||pay.status==='captured';
+ if((paidLike||pay.status==='refunded')&&(pay.amount!==o.amount||pay.currency!==o.currency)){
+   recordWrongPayment(o,pid,pay,q.user);
+   return r.status(400).json({error:'مبلغ الدفع لا يطابق الباقة — ما انربطت، ودفعتك مسجلة للمالك لاستردادها',order:orderPub(o)});}
+ // refund / void / partial on an already-paid order
+ if(o.status==='paid'&&o.paymentId===pid){
+   if(pay.status==='refunded'||pay.status==='voided'||(pay.refunded&&pay.refunded>=o.amount)){
+     o.status='refunded';o.refundedAt=Date.now();o.refundedAmount=o.amount;
+     o.refundId=pay.refund_reference||o.refundId||null;
+     if(!o.refundReason)o.refundReason=clean(pay.description,200)||'استرداد عبر Moyasar';
+     applyRefundClawback(o,'moyasar-verify');save();
+     return r.json({ok:true,refunded:true,order:orderPub(o),user:pub(q.user,true)});}
+   if(pay.refunded&&pay.refunded>0){applyPartialRefund(o,pay.refunded,pay);save();
+     return r.json({ok:true,partialRefund:true,refundedAmount:o.refundedAmount,order:orderPub(o),user:pub(q.user,true)});}
+   return r.json({ok:true,already:true,order:orderPub(o),user:pub(q.user,true)});}
+ if(o.status==='paid'||o.status==='refunded'){
+   if(o.paymentId===pid)return r.json({ok:true,already:true,refunded:o.status==='refunded',order:orderPub(o),user:pub(q.user,true)});
+   if(paidLike){recordDuplicatePayment(o,pid,pay,q.user);
+     return r.status(409).json({error:'هذا الطلب مدفوع أصلًا، ودفعتك الثانية مسجلة — تواصل مع الدعم لاستردادها',order:orderPub(o)});}
+   return r.json({ok:true,already:true,refunded:o.status==='refunded',order:orderPub(o),user:pub(q.user,true)});}
+ if(o.paymentId&&o.paymentId!==pid&&!(await oldBindingReplaceable(o,pid))){
+   if(paidLike){recordDuplicatePayment(o,pid,pay,q.user);
+     return r.status(409).json({error:'هذا الطلب مرتبط بعملية مدفوعة/جارية — دفعتك مسجلة للمالك لاستردادها',order:orderPub(o)});}
+   return r.status(402).json({error:'الدفع لم يكتمل ('+pay.status+') — ما انضافت عملات',order:orderPub(o)});}
+ if(pay.status==='refunded'||pay.status==='voided'){
+   o.lastFailedPaymentId=pid;o.lastFailedStatus=pay.status;
+   if(o.paymentId===pid)o.paymentId=null;
+   o.refundId=pay.refund_reference||o.refundId||null;save();
+   return r.json({ok:true,refunded:true,order:orderPub(o),user:pub(q.user,true)});}
+ if(!paidLike){
+   if(PAY_TERMINAL.includes(pay.status)){o.lastFailedPaymentId=pid;o.lastFailedStatus=pay.status;if(o.paymentId===pid)o.paymentId=null;save();
+     return r.json({ok:true,terminal:true,status:pay.status,order:orderPub(o),user:pub(q.user,true)});}
+   o.paymentId=pid;save();
+   return r.status(402).json({error:'الدفع لم يكتمل ('+pay.status+') — ما انضافت عملات، تقدر تعيد المحاولة',order:orderPub(o)});}
  o.paymentId=pid;
- if(pay.status!=='paid'){const _res=await settleOrderFromMoyasar(o);return r.status(402).json({error:'الدفع لم يكتمل ('+_res+')',order:orderPub(o)});}
- if(pay.amount!==o.amount||pay.currency!==o.currency){o.status='pending';save();return r.status(400).json({error:'مبلغ الدفع لا يطابق الباقة',order:orderPub(o)});}
- const p=pkgById(o.packageId);
- if(!p)return r.status(400).json({error:'باقة غير صالحة'});
- q.user.coins=(q.user.coins||0)+o.coins;q.user.diamonds=(q.user.diamonds||0)+(o.diamonds||0);
- if(o.vip>0&&!q.user.isAdmin){q.user.vip=Math.max(vipLevel(q.user),Math.min(10,o.vip));q.user.vipExpiresAt=Math.max(Date.now(),q.user.vipExpiresAt||0)+30*86400000;q.user.vipWarnedFor=null;if(typeof syncVipItems==='function')syncVipItems(q.user);else if(typeof grantAccessItems==='function')grantAccessItems(q.user);}
- o.status='paid';o.paidAt=Date.now();
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'purchase',orderId:o.id,title:o.title,coinsDelta:o.coins||0,diamondsDelta:o.diamonds||0,amount:o.amount,currency:o.currency,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'moyasar'});
+ o.payMethod=pay.source&&pay.source.type?String(pay.source.type):(o.payMethod||null);
+ grantPaidOrder(o,pid,pay);
+ if(pay.refunded&&pay.refunded>0&&pay.refunded<o.amount)applyPartialRefund(o,pay.refunded,pay);
  save();
- for(const sk of io.sockets.sockets.values())if(sk.data.userId===q.user.id&&o.vip>0){sk.data.vip=vipLevel(q.user);sk.emit('vipUpdated',{vip:vipLevel(q.user)});}
- notify(q.user.id,'تم الشراء بنجاح: '+o.title+' ✅','payment');
  r.json({ok:true,order:orderPub(o),user:pub(q.user,true)});
  }finally{verifyingPids.delete(pid);}
 });
+app.post('/api/store/order/cancel',auth,async(q,r)=>{
+ const o=db.orders.find(x=>x.id===clean(q.body.orderId,60)&&x.userId===q.user.id);
+ if(!o)return r.status(404).json({error:'الطلب غير موجود'});
+ if(o.status==='paid'||o.status==='refunded')return r.status(409).json({error:'طلب مكتمل ما ينلغي'});
+ if(o.status==='cancelled')return r.json({ok:true,already:true,order:orderPub(o)});
+ if(MOY_ON&&o.paymentId){try{const pay=await moyFetchPayment(o.paymentId);
+   if(pay.status==='paid'||pay.status==='captured'){await settleOrderFromMoyasar(o);
+     return r.status(409).json({error:'الدفع اكتمل أصلًا — انضافت الباقة',order:orderPub(o)});}
+  }catch(e){return r.status(502).json({error:'تعذر التحقق من حالة الدفع قبل الإلغاء، حاول مرة ثانية'});}}
+ o.status='cancelled';o.cancelledAt=Date.now();save();
+ r.json({ok:true,order:orderPub(o),note:'انلغي الطلب المعلّق. لو اكتمل دفع مرتبط به لاحقًا تُضاف الباقة أو يُراجع للاسترداد.'});});
 app.get('/api/store/orders',auth,(q,r)=>r.json(db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(o=>orderPub(o))));
 
 // --- Gifts & member support (coins, server-side balances) ---
@@ -389,9 +467,9 @@ function transferCoins(from,to,amount,rec){
  db.gifts.unshift(rec);db.gifts=db.gifts.slice(0,100000);
  db.balanceLog=db.balanceLog||[];
  const _kind=rec.type==='support'?'support':'gift';
- db.balanceLog.unshift({id:Date.now()+Math.random(),userId:to.id,kind:_kind+'-received',title:rec.title,giftId:rec.giftId,coinsDelta:amount,diamondsDelta:0,amount,currency:'coins',coins:to.coins||0,diamonds:to.diamonds||0,at:rec.at||Date.now(),by:from.name,otherId:from.id,otherName:from.name});
- db.balanceLog.unshift({id:Date.now()+Math.random(),userId:from.id,kind:_kind+'-sent',title:rec.title,giftId:rec.giftId,coinsDelta:-amount,diamondsDelta:0,amount,currency:'coins',coins:from.coins||0,diamonds:from.diamonds||0,at:rec.at||Date.now(),by:'self',otherId:to.id,otherName:to.name});
- db.balanceLog=db.balanceLog.slice(0,20000);
+ const _opId='op_'+crypto.randomBytes(8).toString('hex');rec.opId=_opId;
+ db.balanceLog.unshift({id:_opId+'-in',userId:to.id,kind:_kind+'-received',title:rec.title,giftId:rec.giftId,coinsDelta:amount,diamondsDelta:0,amount,currency:'coins',coins:to.coins||0,diamonds:to.diamonds||0,at:rec.at||Date.now(),by:from.name,otherId:from.id,otherName:from.name});
+ db.balanceLog.unshift({id:_opId+'-out',userId:from.id,kind:_kind+'-sent',title:rec.title,giftId:rec.giftId,coinsDelta:-amount,diamondsDelta:0,amount,currency:'coins',coins:from.coins||0,diamonds:from.diamonds||0,at:rec.at||Date.now(),by:'self',otherId:to.id,otherName:to.name});
  if(rec.type==='gift'&&typeof taskBump==='function')taskBump(from,'gift');if(typeof eventActivity==='function')eventActivity(from.id,rec.type==='gift'?5:10);save();
  return true;
 }
@@ -424,7 +502,7 @@ app.post('/api/gifts/send',auth,(q,r)=>{
 });
 app.post('/api/support/send',auth,(q,r)=>{
  if(idem(q,r))return;
- const to=byId(+q.body.toId),amount=Math.floor(+q.body.amount||0);
+ const to=byId(+q.body.toId),amount=Number(q.body.amount);if(!Number.isInteger(amount))return r.status(400).json({error:'مبلغ الدعم عدد صحيح — الكسور مرفوضة، ما انقصّ شي'});
  if(to&&((to.blocked||[]).includes(q.user.id)||(q.user.blocked||[]).includes(to.id)))return r.status(403).json({error:'لا يمكن الإرسال مع الحظر'});
  if(amount>=1&&!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
  if(!to||to.id===q.user.id)return r.status(400).json({error:'اختر عضو ثاني'});
@@ -444,11 +522,11 @@ const admin=(q,r,n)=>{if(!q.user.isAdmin)return r.status(403).json({error:'لل�
 const isOwnerUser=u=>!!(u&&db.firstAdminId&&u.id===db.firstAdminId);
 const ownerOnly=(q,r,n)=>{if(!isOwnerUser(q.user))return r.status(403).json({error:'هذه صلاحية المالك فقط (المدير الأول)'});n();};
 const moderatorOrAdmin=(q,r,n)=>{ensureExt();if(q.user.isAdmin||(db.staffRoles&&db.staffRoles[q.user.id]==='moderator'))return n();return r.status(403).json({error:'للمشرفين فقط'});};
-function legacyGrantLog(q,t,type,detail){try{const reason=clean(q.body&&q.body.reason,200)||'إجراء إداري (مسار قديم)';
- if(typeof grantLogAdd==='function')grantLogAdd(q,t,(/سحب|انشال|تخفيض|refund|revoke|VIP0(?!\d)/.test(detail+' '+type)?'revoke':'grant'),type,detail,reason);
+function legacyGrantLog(q,t,type,detail,action){try{const reason=clean(q.body&&q.body.reason,200)||'إجراء إداري (مسار قديم)';
+ if(typeof grantLogAdd==='function')grantLogAdd(q,t,action||(/سحب|انشال|تخفيض|refund|revoke|VIP0(?!\d)/.test(detail+' '+type)?'revoke':'grant'),type,detail,reason);
  else if(typeof logAdmin==='function')logAdmin(q.user,'legacy-'+type,t.username+' '+detail+' | '+reason);}catch(e){}}
-app.get('/api/admin',auth,admin,(q,r)=>r.json({stats:{users:db.users.length,rooms:rooms.length,reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length},users:db.users.map(u=>pub(u)),reports:db.reports.slice(0,50),rooms:roomList(),orders:db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف',username:(byId(o.userId)||{}).username||''}))}));
-app.post('/api/admin/delete-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===db.firstAdminId||t.isAdmin)return r.status(403).json({error:'حساب المدير محمي ولا يُحذف'});db.users=db.users.filter(u=>u.id!==t.id);for(const k in db.sessions)if(db.sessions[k]===t.id)delete db.sessions[k];logAdmin(q.user,'delete-user',t.username);save();r.json({ok:true});});
+app.get('/api/admin',auth,admin,(q,r)=>r.json({stats:{users:db.users.length,rooms:rooms.length,reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length},users:db.users.map(u=>pub(u)),reports:db.reports.slice(0,50),rooms:roomList(),orders:isOwnerUser(q.user)?db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف',username:(byId(o.userId)||{}).username||''})):[]}));
+app.post('/api/admin/delete-user',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===db.firstAdminId||t.isAdmin)return r.status(403).json({error:'حساب المدير محمي ولا يُحذف'});db.users=db.users.filter(u=>u.id!==t.id);for(const k in db.sessions)if(db.sessions[k]===t.id)delete db.sessions[k];logAdmin(q.user,'delete-user',t.username);save();r.json({ok:true});});
 app.post('/api/admin/set-vip',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'مستخدم غير موجود'});
  const v=t.isAdmin?10:Math.max(0,Math.min(10,Math.floor(+q.body.vip||0)));t.vip=v;t.vipExpiresAt=null;if(typeof syncVipItems==='function')syncVipItems(t);else if(v>0&&typeof grantAccessItems==='function')grantAccessItems(t);legacyGrantLog(q,t,'vip','VIP'+v+' (set-vip)');save();
  for(const sk of io.sockets.sockets.values())if(sk.data.userId===t.id){sk.data.vip=v;sk.emit('vipUpdated',{vip:v});
@@ -561,16 +639,17 @@ app.get('/api/wallet',auth,(q,r)=>{const charges=db.orders.filter(o=>o.userId===
   giftsRecv.map(g=>({kind:'هدية مستلمة',label:g.icon+' '+g.title+' من '+g.fromName,amount:g.cost,at:g.at})),
   supSent.map(g=>({kind:'دعم مرسل',label:'💎 إلى '+g.toName,amount:-g.cost,at:g.at})),
   supRecv.map(g=>({kind:'دعم مستلم',label:'💎 من '+g.fromName,amount:g.cost,at:g.at})),
-  (db.balanceLog||[]).filter(x=>x.userId===q.user.id&&!/^(gift|support)-(sent|received)$/.test(x.kind||'')).map(x=>({kind:x.kind||'رصيد',label:x.title||x.kind||'عملية رصيد',amount:x.coinsDelta!==undefined?x.coinsDelta:(x.price!==undefined?-x.price:(x.amount||0)),at:x.at}))).sort((a,b)=>b.at-a.at).slice(0,100);
+  (db.balanceLog||[]).filter(x=>x.userId===q.user.id&&!/^(gift|support)-(sent|received)$/.test(x.kind||'')&&x.kind!=='purchase'&&x.kind!=='refund').map(x=>({kind:({shop:'شراء من المتجر',convert:'تحويل عملات',daily:'مكافأة يومية','daily-event':'فعالية اليوم',task:'مهمة',event:'فعالية','vip-renew':'تجديد VIP','owner-grant':'منح المالك','owner-revoke':'خصم المالك','owner-adjust':'تعديل المالك',admin:'تعديل إدارة','admin-edit':'تعديل إدارة'}[x.kind]||'عملية رصيد'),label:x.title||x.itemName||x.kind||'عملية رصيد',amount:x.coinsDelta!==undefined?x.coinsDelta:(x.price!==undefined&&x.currency!=='diamonds'?-x.price:0),diamonds:x.diamondsDelta!==undefined?x.diamondsDelta:(x.price!==undefined&&x.currency==='diamonds'?-x.price:0),at:x.at}))).sort((a,b)=>b.at-a.at).slice(0,100);
  r.json({coins:q.user.coins||0,diamonds:q.user.diamonds||0,balanceLog:(db.balanceLog||[]).filter(x=>x.userId===q.user.id).slice(0,50),charges,giftsSent,giftsRecv,supSent,supRecv,tx,
   note:'النقاط والهدايا افتراضية داخل التطبيق، بلا قيمة نقدية ولا وعود بأرباح.'});});
-app.get('/api/store/receipt/:id',auth,(q,r)=>{const o=db.orders.find(x=>x.id===q.params.id&&(x.userId===q.user.id||q.user.isAdmin));
+app.get('/api/store/receipt/:id',auth,(q,r)=>{const o=db.orders.find(x=>x.id===q.params.id&&(x.userId===q.user.id||isOwnerUser(q.user)));
  if(!o)return r.status(404).json({error:'الإيصال غير موجود'});
- r.json({receipt:Object.assign(orderPub(o),{app:'ملتقى الأحبة',buyer:(byId(o.userId)||{}).name||q.user.name,note:'إيصال عملية شراء داخل التطبيق'})});});
+ const _bl=(db.balanceLog||[]).find(x=>x.orderId===o.id&&(x.kind==='purchase'||x.kind==='refund'));
+ r.json({receipt:Object.assign(orderPub(o),{app:'ملتقى الأحبة',buyer:(byId(o.userId)||{}).name||q.user.name,buyerId:o.userId,refundId:o.refundId||null,refundReason:o.refundReason||'',payMethod:o.payMethod||null,payMethodAr:payMethodAr(o.payMethod),currency:o.currency||'SAR',refundedAmount:o.refundedAmount||0,testMode:MOY_TEST,balanceAfter:(o.balanceAfterCoins!==undefined)?{coins:o.balanceAfterCoins||0,diamonds:o.balanceAfterDiamonds||0}:(_bl?{coins:_bl.coins||0,diamonds:_bl.diamonds||0}:null),note:o.status==='paid'?'إيصال عملية شراء داخل التطبيق':o.status==='refunded'?'عملية مستردة — استُرجعت العملات من الرصيد بقدر المتاح':'لم تُضف العملات — العملية غير مكتملة'})});});
 app.post('/api/support/room',auth,(q,r)=>{const room=rooms.find(x=>x.id===clean(q.body.roomId,40));
  if(idem(q,r))return;
  if(!room||!room.ownerId)return r.status(400).json({error:'الروم أو صاحبه غير موجود'});if(!Object.values(room.users).some(u=>u.userId===q.user.id))return r.status(403).json({error:'ادخل الروم أول عشان تدعم صاحبه'});
- const to=byId(room.ownerId),amount=Math.floor(+q.body.amount||0);
+ const to=byId(room.ownerId),amount=Number(q.body.amount);if(!Number.isInteger(amount))return r.status(400).json({error:'مبلغ الدعم عدد صحيح — الكسور مرفوضة، ما انقصّ شي'});
  if(to&&((to.blocked||[]).includes(q.user.id)||(q.user.blocked||[]).includes(to.id)))return r.status(403).json({error:'لا يمكن الدعم مع الحظر'});
  if(!giftRateOk(q.user.id,'paid'))return r.status(429).json({error:'عمليات كثيرة بسرعة، انتظر شوي'});
  if(amount>=1&&!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
@@ -630,15 +709,16 @@ app.post('/api/dms/delete',auth,(q,r)=>{const other=+q.body.id;
  save();r.json({ok:true});});
 // ---- expanded admin ----
 app.get('/api/admin/full',auth,admin,(q,r)=>{const search=clean(q.query.q,40).toLowerCase();
- const users=db.users.filter(u=>!search||String(u.id)===search||u.name.toLowerCase().includes(search)||u.username.includes(search)).map(u=>pub(u));
+ const users=db.users.filter(u=>!search||String(u.id)===search||u.name.toLowerCase().includes(search)||u.username.includes(search))
+  .map(u=>isOwnerUser(q.user)?Object.assign(pub(u),{coins:u.coins||0,diamonds:u.diamonds||0}):pub(u));
  const paid=db.orders.filter(o=>o.status==='paid');
  r.json({stats:{users:db.users.length,rooms:rooms.length,activeRooms:rooms.filter(x=>Object.keys(x.users).length).length,
    reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length,
-   orders:db.orders.length,paidOrders:paid.length,revenueSAR:paid.reduce((a,o)=>a+o.amount,0)/100,
+   orders:isOwnerUser(q.user)?db.orders.length:0,paidOrders:isOwnerUser(q.user)?paid.length:0,revenueSAR:isOwnerUser(q.user)?paid.reduce((a,o)=>a+o.amount,0)/100:0,
    roomMinutes:Math.round(rooms.reduce((a,x)=>a+(x.totalDuration||0),0)/60000),errors:(db.errorLog||[]).length},
   users,reports:db.reports.slice(0,100),rooms:roomList(),
-  orders:db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف'})),
-  gifts:allGifts(),announcements:db.announcements||[],content:db.content||{},adminLog:(db.adminLog||[]).slice(0,100),
+  orders:isOwnerUser(q.user)?db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف'})):[],
+  gifts:allGifts(),announcements:db.announcements||[],content:db.content||{},adminLog:isOwnerUser(q.user)?(db.adminLog||[]).slice(0,100):[],
   errorLog:(db.errorLog||[]).slice(0,50)});});
 app.post('/api/admin/suspend-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t||t.isAdmin)return r.status(400).json({error:'لا يمكن إيقاف هذا الحساب'});
  t.suspended=!!q.body.suspended;
@@ -651,19 +731,36 @@ app.post('/api/admin/suspend-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);i
  else notify(t.id,'تم فك إيقاف حسابك ✅','security');
  logAdmin(q.user,t.suspended?'suspend-user':'unsuspend-user',t.username+' '+t.suspendReason+' '+_days+'d');save();r.json({ok:true,user:pub(t)});});
 app.post('/api/admin/edit-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===q.user.id&&!isOwnerUser(q.user))return r.status(403).json({error:'لا يمكن تعديل حسابك من لوحة الإدارة'});
- if((q.body.coins!==undefined||q.body.diamonds!==undefined||q.body.title!==undefined)&&!isOwnerUser(q.user))return r.status(403).json({error:'منح العملات والألقاب صلاحية المالك فقط'});
+ const _money=q.body.coins!==undefined||q.body.diamonds!==undefined;
+ if((_money||q.body.title!==undefined)&&!isOwnerUser(q.user))return r.status(403).json({error:'منح العملات والألقاب صلاحية المالك فقط'});
+ if(q.body.xp!==undefined&&!isOwnerUser(q.user))return r.status(403).json({error:'تعديل XP صلاحية المالك فقط'});
+ let _nc,_nd;
+ if(_money){
+  if(idem(q,r))return;
+  const reason=clean(q.body.reason,200);
+  if(reason.length<2)return r.status(400).json({error:'اكتب سبب تعديل الرصيد'});
+  if(q.body.confirm!==true)return r.status(400).json({error:'لازم تأكيد تعديل الرصيد'});
+  const cap=(v,max)=>{const n=Number(v);if(!Number.isInteger(n)||n<0||n>max)return null;return n;};
+  _nc=q.body.coins!==undefined?cap(q.body.coins,10000000):(t.coins||0);
+  _nd=q.body.diamonds!==undefined?cap(q.body.diamonds,1000000):(t.diamonds||0);
+  if(_nc===null||_nd===null)return r.status(400).json({error:'رصيد صحيح ضمن الحد (كوينز حتى 10 ملايين، ماسات حتى مليون)'});
+  if(Math.abs(_nc-(t.coins||0))>1000000||Math.abs(_nd-(t.diamonds||0))>100000)return r.status(400).json({error:'فرق التعديل بعملية وحدة: كوينز ±1,000,000 وماسات ±100,000 (نفس حد تعديل المحفظة)'});}
  if(q.body.name)t.name=clean(q.body.name,30);if(q.body.title!==undefined)t.title=clean(q.body.title,30);
- if(q.body.coins!==undefined||q.body.diamonds!==undefined){const _oc=t.coins||0,_od=t.diamonds||0;
-  if(q.body.coins!==undefined)t.coins=Math.max(0,Math.floor(+q.body.coins||0));if(q.body.diamonds!==undefined)t.diamonds=Math.max(0,Math.floor(+q.body.diamonds||0));
-  db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:t.id,kind:'admin-edit',coinsDelta:t.coins-_oc,diamondsDelta:t.diamonds-_od,coins:t.coins,diamonds:t.diamonds,at:Date.now(),by:q.user.name});}if(q.body.verified!==undefined&&t.id!==db.firstAdminId)t.verified=!!q.body.verified;
- if(q.body.xp!==undefined&&!isOwnerUser(q.user))return r.status(403).json({error:'تعديل XP صلاحية المالك فقط'});if(q.body.xp!==undefined)t.xp=Math.max(0,Math.floor(+q.body.xp||0));
- legacyGrantLog(q,t,'edit-user','تعديل إداري'+(q.body.coins!==undefined?' كوينز='+t.coins:'')+(q.body.diamonds!==undefined?' ماسات='+t.diamonds:''));save();r.json({ok:true,user:pub(t)});});
+ let _dcRef=0,_ddRef=0;
+ if(_money){const _oc=t.coins||0,_od=t.diamonds||0;_dcRef=_nc-_oc;_ddRef=_nd-_od;t.coins=_nc;t.diamonds=_nd;
+  const _dc=_nc-_oc,_dd=_nd-_od;
+  if(_dc||_dd){db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'admin-edit',coinsDelta:_dc,diamondsDelta:_dd,coins:t.coins,diamonds:t.diamonds,beforeCoins:_oc,beforeDiamonds:_od,at:Date.now(),by:q.user.name,byId:q.user.id,reason:clean(q.body.reason,200)});
+   notify(t.id,'عدّل المالك رصيدك: كوينز '+(_dc>=0?'+':'')+_dc+' • ماسات '+(_dd>=0?'+':'')+_dd+' — السبب: '+clean(q.body.reason,200)+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'payment');}}
+ if(q.body.verified!==undefined&&t.id!==db.firstAdminId)t.verified=!!q.body.verified;
+ if(q.body.xp!==undefined)t.xp=Math.max(0,Math.floor(+q.body.xp||0));
+ legacyGrantLog(q,t,'edit-user','تعديل إداري'+(_money?' كوينز='+t.coins+' ماسات='+t.diamonds:''),_money?(((_dcRef<0||_ddRef<0)&&_dcRef<=0&&_ddRef<=0)?'revoke':'grant'):undefined);save();r.json({ok:true,user:Object.assign(pub(t),{coins:t.coins,diamonds:t.diamonds})});});
 app.post('/api/admin/stop-room',auth,admin,(q,r)=>{const room=rooms.find(x=>x.id===q.body.id);if(!room)return r.status(400).json({error:'غير موجود'});
  room.suspended=!!q.body.suspended;const meta=db.rooms.find(x=>x.id===room.id);if(meta)meta.suspended=room.suspended;
  if(room.suspended){io.to(room.id).emit('kicked','أوقف المشرف الروم');for(const sid of Object.keys(room.users)){const s=io.sockets.sockets.get(sid);if(s)leaveRoom(s);}}
  logAdmin(q.user,room.suspended?'stop-room':'unstop-room',room.name);save();broadcastRooms();r.json({ok:true});});
 app.post('/api/admin/gift-save',auth,ownerOnly,(q,r)=>{db.customGifts=db.customGifts||[];
- const title=clean(q.body.title,30),icon=clean(q.body.icon,8)||'🎁',cost=Math.max(0,Math.floor(+q.body.cost||0));
+ const title=clean(q.body.title,30),icon=clean(q.body.icon,8)||'🎁',cost=Number(q.body.cost||0);
+ if(!Number.isInteger(cost)||cost<0||cost>100000)return r.status(400).json({error:'سعر الهدية المخصصة عدد صحيح حتى 100,000 كوينز — الكسور مرفوضة'});
  if(!title)return r.status(400).json({error:'اكتب اسم الهدية'});
  let g=q.body.id?db.customGifts.find(x=>x.id===q.body.id):null;
  const img=(typeof q.body.image==='string'&&(q.body.image===''||(validImg(q.body.image))))?q.body.image:undefined;
@@ -689,7 +786,26 @@ app.get('/api/admin/backup',auth,ownerOnly,(q,r)=>{const copy=JSON.parse(JSON.st
  logAdmin(q.user,'backup','');save();
  r.set('Content-Disposition','attachment; filename="multaqa-backup.json"');r.json({app:'ملتقى الأحبة',exportedAt:new Date().toISOString(),data:copy});});
 app.post('/api/admin/restore',auth,ownerOnly,(q,r)=>{const data=q.body&&q.body.data;
+ if(q.body.confirm!==true||clean(q.body.reason,200).length<2)return r.status(400).json({error:'الاستعادة تحتاج سببًا وتأكيدًا'});
  if(!data||typeof data!=='object'||!Array.isArray(data.users)||!data.users.length)return r.status(400).json({error:'ملف نسخة غير صالح'});
+ if(!data.users.some(u=>u&&u.id===q.user.id))return r.status(400).json({error:'النسخة لا تحتوي حساب المالك الحالي — مرفوضة'});
+ for(const u of data.users){if(u&&(u.coins!==undefined&&(!Number.isInteger(u.coins)||u.coins<0||u.coins>100000000))||u&&(u.diamonds!==undefined&&(!Number.isInteger(u.diamonds)||u.diamonds<0||u.diamonds>10000000)))
+  return r.status(400).json({error:'ملف نسخة غير صالح: أرصدة سالبة/كسرية/فوق الحد (كوينز 100 مليون، ماسات 10 ملايين)'});}
+ const _finBad=m=>r.status(400).json({error:'ملف نسخة غير صالح: سجل مالي فاسد — '+m});
+ const _intOk=(v,max)=>v===undefined||v===null||(Number.isInteger(v)&&Math.abs(v)<=max);
+ if(data.balanceLog!==undefined){if(!Array.isArray(data.balanceLog))return _finBad('balanceLog');
+  for(const x of data.balanceLog){if(!x||typeof x!=='object'||!Number.isInteger(x.userId)||typeof x.kind!=='string'||!_intOk(x.coinsDelta,100000000)||!_intOk(x.diamondsDelta,10000000)||!_intOk(x.amount,100000000)||!_intOk(x.price,1000000)||(x.at!==undefined&&!(+x.at>=0)))return _finBad('balanceLog');}}
+ if(data.grantLog!==undefined){if(!Array.isArray(data.grantLog))return _finBad('grantLog');
+  for(const x of data.grantLog){if(!x||typeof x!=='object'||!Number.isInteger(x.toId)||!['grant','revoke'].includes(x.action))return _finBad('grantLog');}}
+ if(data.orders!==undefined){if(!Array.isArray(data.orders))return _finBad('orders');
+  const _oids=new Set();
+  for(const o of data.orders){if(!o||typeof o.id!=='string'||!o.id||_oids.has(o.id)||!Number.isInteger(o.userId)||!Number.isInteger(o.amount)||o.amount<0||o.amount>10000000||!_intOk(o.coins,10000000)||!_intOk(o.diamonds,1000000)||!['pending','paid','refunded','failed','expired','cancelled'].includes(o.status))return _finBad('orders');_oids.add(o.id);}}
+ if(data.customGifts!==undefined){if(!Array.isArray(data.customGifts))return _finBad('customGifts');
+  for(const g of data.customGifts){if(!g||typeof g.id!=='string'||typeof g.title!=='string'||!Number.isInteger(g.cost)||g.cost<0||g.cost>100000)return _finBad('customGifts');}}
+ if(data.customPackages!==undefined){if(!Array.isArray(data.customPackages))return _finBad('customPackages');
+  for(const p of data.customPackages){if(!p||typeof p.id!=='string'||!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(p.id)||!Number.isInteger(p.amount)||p.amount<100||p.amount>10000000||!_intOk(p.coins,10000000)||!_intOk(p.diamonds,1000000)||!_intOk(p.bonusCoins,10000000)||!_intOk(p.bonusDiamonds,1000000))return _finBad('customPackages');}}
+ if(data.staffRoles!==undefined){if(!data.staffRoles||typeof data.staffRoles!=='object'||Array.isArray(data.staffRoles))return _finBad('staffRoles');
+  for(const[k,v]of Object.entries(data.staffRoles)){if(!/^\d+$/.test(k)||!['moderator','support','viewer'].includes(v))return _finBad('staffRoles');}}
  const _ids=new Set(),_names=new Set();
  for(const u of data.users){
   if(!u||!Number.isInteger(u.id)||u.id<=0||typeof u.username!=='string'||!/^[a-z0-9_.-]{3,30}$/.test(u.username)||typeof u.pass!=='string'||!u.pass.includes(':'))
@@ -708,9 +824,9 @@ app.post('/api/admin/restore',auth,ownerOnly,(q,r)=>{const data=q.body&&q.body.d
  db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0},data);
  db.sessions=keepSessions;db.sessionMeta=keepMeta;
  db.seq=Math.max(db.seq||0,...db.users.map(u=>u.id),1000);
- if(keepFirst&&db.users.some(u=>u.id===keepFirst))db.firstAdminId=keepFirst;
+ db.firstAdminId=keepFirst||q.user.id;
  normalizeDb();if(typeof rebuildRooms==='function')rebuildRooms();if(typeof ensureExt==='function')ensureExt(true);
- logAdmin(q.user,'restore','users='+db.users.length);save();broadcastRooms();
+ logAdmin(q.user,'restore','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
  r.json({ok:true,users:db.users.length});});
 // error handler (reports, never leaks stack)
 app.use((err,q,r,next)=>{db.errorLog=db.errorLog||[];db.errorLog.unshift({msg:clean(err&&err.message,300),at:Date.now()});
@@ -1131,13 +1247,22 @@ io.on('connection',s=>{
 // ===== Audit-fix extension v2 (22 Dec 2026): gaps found re-reading the full spec =====
 const _idemFlight=new Set();
 function idem(q,r){const k=clean(q.body&&q.body.clientRequestId,80);if(!k)return false;
- ensureExt();const key=q.user.id+':'+k;
- if(db.processedReqs[key]){r.json({ok:true,duplicate:true,coins:q.user.coins||0,diamonds:q.user.diamonds||0});return true;}
+ ensureExt();
+ const path=String(q.path||q.url||'').split('?')[0];
+ const bodyCopy=Object.assign({},q.body);delete bodyCopy.clientRequestId;delete bodyCopy.pin;delete bodyCopy.confirm;
+ const hash=crypto.createHash('sha256').update(path+'|'+JSON.stringify(bodyCopy,Object.keys(bodyCopy).sort())).digest('hex').slice(0,32);
+ const key=q.user.id+':'+path+':'+k;
+ const prev=db.processedReqs[key];
+ if(prev){const prevHash=(prev&&typeof prev==='object')?prev.hash:null;
+  if(prevHash&&prevHash!==hash){r.status(409).json({error:'رقم الطلب مستخدم لعملية مختلفة — حدّث وحاول من جديد'});return true;}
+  r.json({ok:true,duplicate:true,coins:q.user.coins||0,diamonds:q.user.diamonds||0});return true;}
+ if(db.processedReqs[q.user.id+':'+k]){ // legacy pre-4.13 key
+  r.json({ok:true,duplicate:true,coins:q.user.coins||0,diamonds:q.user.diamonds||0});return true;}
  if(_idemFlight.has(key)){r.status(409).json({error:'العملية جارية، انتظر لحظة'});return true;}
  _idemFlight.add(key);
  const _json=r.json.bind(r);
  r.json=(body)=>{ _idemFlight.delete(key);
-   if(r.statusCode>=200&&r.statusCode<400){db.processedReqs[key]=Date.now();
+   if(r.statusCode>=200&&r.statusCode<400){db.processedReqs[key]={at:Date.now(),hash};
      const keys=Object.keys(db.processedReqs);
      if(keys.length>5000)for(const x of keys.slice(0,keys.length-5000))delete db.processedReqs[x];
      save();}
@@ -1149,8 +1274,13 @@ function checkWalletPin(q){if(!q.user||!q.user.walletPinHash)return true;
  if(ok){q.user.pinFails=0;}else{q.user.pinFails=(q.user.pinFails||0)+1;if(q.user.pinFails>=5){q.user.pinLockUntil=Date.now()+10*60*1000;q.user.pinFails=0;notify(q.user.id,'انقفل رمز PIN للمحفظة 10 دقائق بعد محاولات غلط 🔒','security');}save();}
  return ok;}
 app.post('/api/wallet/pin',auth,(q,r)=>{const pin=String(q.body.pin||'');
- if(q.user.walletPinHash&&!verify(String(q.body.oldPin||''),q.user.walletPinHash))
-  return r.status(403).json({error:'رمز PIN الحالي غلط'});
+ if(q.user.walletPinHash){
+  if(q.user.pinLockUntil&&q.user.pinLockUntil>Date.now())return r.status(403).json({error:'رمز PIN مقفل مؤقتًا بعد محاولات غلط'});
+  if(!verify(String(q.body.oldPin||''),q.user.walletPinHash)){
+   q.user.pinFails=(q.user.pinFails||0)+1;
+   if(q.user.pinFails>=5){q.user.pinLockUntil=Date.now()+10*60*1000;q.user.pinFails=0;notify(q.user.id,'انقفل رمز PIN للمحفظة 10 دقائق بعد محاولات غلط 🔒','security');}
+   save();return r.status(403).json({error:'رمز PIN الحالي غلط'});}
+  q.user.pinFails=0;}
  if(pin===''){delete q.user.walletPinHash;save();return r.json({ok:true,pinSet:false});}
  if(!/^\d{4,8}$/.test(pin))return r.status(400).json({error:'رمز PIN أرقام من 4 إلى 8'});
  q.user.walletPinHash=hash(pin);save();r.json({ok:true,pinSet:true});});
@@ -1161,7 +1291,7 @@ app.post('/api/daily',auth,(q,r)=>{const day=riyadhDay();
  if(q.user.lastDaily===day)return r.status(400).json({error:'أخذت مكافأة اليوم، تعال بكرة 🌅'});
  q.user.lastDaily=day;q.user.coins=(q.user.coins||0)+10;
  db.gifts.unshift({id:Date.now()+Math.random(),type:'reward',fromId:0,fromName:'التطبيق',toId:q.user.id,toName:q.user.name,giftId:'daily',icon:'🌅',title:'مكافأة نشاط يومية',cost:10,at:Date.now(),roomId:''});
- db.gifts=db.gifts.slice(0,100000);db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'daily',amount:10,currency:'coins',coins:q.user.coins,diamonds:q.user.diamonds||0,at:Date.now(),by:'daily'});addXp(q.user,20);save();
+ db.gifts=db.gifts.slice(0,100000);db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'daily',amount:10,currency:'coins',coins:q.user.coins,diamonds:q.user.diamonds||0,at:Date.now(),by:'daily'});addXp(q.user,20);save();
  r.json({ok:true,coins:q.user.coins,xp:q.user.xp,level:levelOf(q.user)});});
 // sessions / devices (metadata only; tokens never leave the server)
 db.sessionMeta=db.sessionMeta||{};
@@ -1206,7 +1336,7 @@ app.post('/api/fav-room',auth,(q,r)=>{const id=clean(q.body.roomId,40);
  q.user.favRooms=q.user.favRooms||[];const i=q.user.favRooms.indexOf(id);
  if(i>=0)q.user.favRooms.splice(i,1);else q.user.favRooms.push(id);
  save();r.json({ok:true,favRooms:q.user.favRooms,favorite:i<0});});
-app.post('/api/wallet/convert',auth,(q,r)=>{const dir=clean(q.body.dir,20),amount=Math.floor(+q.body.amount||0);
+app.post('/api/wallet/convert',auth,(q,r)=>{const dir=clean(q.body.dir,20),amount=Number(q.body.amount);if(!Number.isInteger(amount))return r.status(400).json({error:'كمية التحويل عدد صحيح — الكسور مرفوضة، ما انقصّ شي'});
  if(idem(q,r))return;
  if(!(amount>=1&&amount<=100000))return r.status(400).json({error:'اكتب مبلغ صحيح'});
  if(!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
@@ -1215,19 +1345,26 @@ app.post('/api/wallet/convert',auth,(q,r)=>{const dir=clean(q.body.dir,20),amoun
  else if(dir==='coins2dia'){const cost=amount*12;if((q.user.coins||0)<cost)return r.status(402).json({error:'تحتاج '+cost+' كوينز مقابل '+amount+' ماسة'});
   q.user.coins-=cost;q.user.diamonds=(q.user.diamonds||0)+amount;}
  else return r.status(400).json({error:'اتجاه تحويل غير صحيح'});
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'convert',dir,amount,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'convert',dir,amount,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
  /* balanceLog kept (financial) */save();
  r.json({ok:true,coins:q.user.coins,diamonds:q.user.diamonds,rate:'1 ماسة = 10 كوينز عند التحويل، وشراء الماسة بالكوينز = 12 كوينز'});});
 app.post('/api/admin/balance',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);
  if(!t)return r.status(400).json({error:'غير موجود'});
- const dc=Math.floor(+q.body.coins||0),dd=Math.floor(+q.body.diamonds||0);
+ if(idem(q,r))return;
+ const reason=clean(q.body.reason,200);
+ if(reason.length<2)return r.status(400).json({error:'اكتب سبب المنح/الخصم'});
+ if(q.body.confirm!==true)return r.status(400).json({error:'لازم تأكيد العملية'});
+ const dc=Number(q.body.coins||0),dd=Number(q.body.diamonds||0);
+ if(!Number.isInteger(dc)||!Number.isInteger(dd)||Math.abs(dc)>1000000||Math.abs(dd)>100000)
+  return r.status(400).json({error:'كمية صحيحة ضمن الحد (كوينز ±1,000,000، ماسات ±100,000)'});
  if(!dc&&!dd)return r.status(400).json({error:'اكتب مبلغ منح أو خصم'});
  if((t.coins||0)+dc<0||(t.diamonds||0)+dd<0)return r.status(400).json({error:'الخصم أكبر من الرصيد'});
- t.coins=(t.coins||0)+dc;t.diamonds=(t.diamonds||0)+dd;
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:t.id,kind:'admin',coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,at:Date.now(),by:q.user.name});
- /* balanceLog kept (financial) */
- legacyGrantLog(q,t,'currency','كوينز '+(dc>=0?'+':'')+dc+' ماسات '+(dd>=0?'+':'')+dd+' (balance)');save();
- notify(t.id,'عدّلت الإدارة رصيدك: كوينز '+(dc>=0?'+':'')+dc+' • ماسات '+(dd>=0?'+':'')+dd,'payment');
+ const _bc=t.coins||0,_bd=t.diamonds||0;
+ t.coins=_bc+dc;t.diamonds=_bd+dd;
+ const kind=(dc<0||dd<0)&&(dc<=0&&dd<=0)?'owner-revoke':((dc>0&&dd<0)||(dc<0&&dd>0)?'owner-adjust':'owner-grant');
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind,coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+ legacyGrantLog(q,t,'currency','كوينز '+(dc>=0?'+':'')+dc+' ماسات '+(dd>=0?'+':'')+dd+' (balance)',kind==='owner-revoke'?'revoke':'grant');save();
+ notify(t.id,'عدّل المالك رصيدك: كوينز '+(dc>=0?'+':'')+dc+' • ماسات '+(dd>=0?'+':'')+dd+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'payment');
  r.json({ok:true,user:Object.assign(pub(t),{coins:t.coins,diamonds:t.diamonds})});});
 app.post('/api/admin/set-verified',auth,admin,(q,r)=>{const t=byId(+q.body.id);
  if(!t)return r.status(400).json({error:'غير موجود'});
@@ -1244,7 +1381,7 @@ app.get('/api/events',auth,(q,r)=>{const day=riyadhDay(),dq=dailyQ();
 app.post('/api/events/answer',auth,(q,r)=>{const day=riyadhDay();
  if(q.user.lastEventDay===day)return r.status(400).json({error:'شاركت بفعالية اليوم، تعال بكرة 🎉'});
  const dq=dailyQ(),ok=+q.body.answer===dq[2];q.user.lastEventDay=day;
- if(ok){q.user.diamonds=(q.user.diamonds||0)+2;db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'daily-event',amount:2,currency:'diamonds',coins:q.user.coins||0,diamonds:q.user.diamonds,at:Date.now(),by:'event'});addXp(q.user,30);}
+ if(ok){q.user.diamonds=(q.user.diamonds||0)+2;db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'daily-event',amount:2,currency:'diamonds',coins:q.user.coins||0,diamonds:q.user.diamonds,at:Date.now(),by:'event'});addXp(q.user,30);}
  save();r.json({ok,correct:dq[1][dq[2]],diamonds:q.user.diamonds||0,xp:q.user.xp,level:levelOf(q.user)});});
 app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undefined'?APP_VERSION:null,at:Date.now()}));
 
@@ -1254,7 +1391,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.9.0';
+const APP_VERSION='4.14.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -1285,7 +1422,12 @@ function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters
  db.processedReqs=(db.processedReqs&&typeof db.processedReqs==='object')?db.processedReqs:{};
  db.verifyReqs=Array.isArray(db.verifyReqs)?db.verifyReqs:[];
  db.packagePrices=(db.packagePrices&&typeof db.packagePrices==='object')?db.packagePrices:{};
+ db.customPackages=Array.isArray(db.customPackages)?db.customPackages:[];
+ db.packageOverrides=(db.packageOverrides&&typeof db.packageOverrides==='object')?db.packageOverrides:{};
  db.grantLog=Array.isArray(db.grantLog)?db.grantLog:[];
+ if(!db.manualTopupSettings||typeof db.manualTopupSettings!=='object'||Array.isArray(db.manualTopupSettings))
+  db.manualTopupSettings={methodName:'',accountNumber:'',beneficiary:'',notes:'',enabled:true};
+ db.manualTopupRequests=Array.isArray(db.manualTopupRequests)?db.manualTopupRequests:[];
  _extReady=true;
 }
 function roomLog(r,action,by,detail){
@@ -1593,7 +1735,7 @@ app.post('/api/shop/buy',auth,(q,r)=>{
   const ov=db.shopPrices[it.id]||{price:it.price,currency:it.currency};ov.stock=Math.max(0,it.stock-1);db.shopPrices[it.id]=ov;
   const cust=db.shopCustom.find(x=>x.id===it.id);if(cust)cust.stock=ov.stock;}
  db.balanceLog=db.balanceLog||[];
- db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'shop',itemId:it.id,itemName:it.name,price:it.price,currency:cur,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
+ db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'shop',itemId:it.id,itemName:it.name,price:it.price,currency:cur,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
  /* balanceLog kept (financial) */save();
  r.json({ok:true,item:it,owned:q.user.ownedItems,ownedInfo:ownedInfo(q.user),coins:q.user.coins,diamonds:q.user.diamonds});});
 app.post('/api/shop/equip',auth,(q,r)=>{
@@ -1627,13 +1769,14 @@ app.post('/api/shop/unequip',auth,(q,r)=>{
 // Owner-only shop/entrance management: add, edit price/duration/access, hide/show. Ordinary admin cannot.
 function shopSaveHandler(q,r){
  ensureExt();
+ if(q.body.price!==undefined&&q.body.price!==''&&(!Number.isInteger(Number(q.body.price))||Number(q.body.price)<0||Number(q.body.price)>1000000))return r.status(400).json({error:'السعر عدد صحيح حتى مليون — الكسور مرفوضة، ما انقصّ شي'});
  const id=clean(q.body.id,60)||('shop-'+Date.now().toString(36));
  if(!/^[a-z0-9][a-z0-9_-]{1,59}$/i.test(id))return r.status(400).json({error:'معرف المنتج إنجليزي بدون مسافات'});
  const kind=SHOP_KINDS.includes(q.body.kind)?q.body.kind:'appearance';
  const fields={kind,name:clean(q.body.name,50),icon:clean(q.body.icon,8),
   desc:clean(q.body.desc,200),css:safeCss(q.body.css||''),value:clean(q.body.value,80),
   anim:['slide','zoom','bounce','glow','drop'].includes(q.body.anim)?q.body.anim:'zoom',
-  price:(q.body.price===undefined||q.body.price==='')?undefined:Math.max(0,Math.floor(+q.body.price||0)),
+  price:(q.body.price===undefined||q.body.price==='')?undefined:Number(q.body.price),
   currency:q.body.currency==='diamonds'?'diamonds':'coins',
   durationDays:(q.body.durationDays===undefined||q.body.durationDays==='')?undefined:Math.max(0,Math.min(3650,Math.floor(+q.body.durationDays||0))),
   access:['free','paid','vip','host','event','exclusive'].includes(q.body.access)?q.body.access:undefined,
@@ -1709,6 +1852,7 @@ function pushVipSockets(t){
 app.get('/api/owner/search',auth,ownerOnly,(q,r)=>{
  const s=clean(q.query.q,40).toLowerCase();
  const list=db.users.filter(u=>!s||String(u.id)===s||u.name.toLowerCase().includes(s)||u.username.includes(s))
+  .sort((a,b)=>(String(b.id)===s)-(String(a.id)===s)||a.id-b.id)
   .slice(0,30).map(u=>Object.assign(pub(u),{ownedCount:(u.ownedItems||[]).length,coins:u.coins||0,diamonds:u.diamonds||0}));
  r.json({users:list});});
 app.get('/api/owner/overview',auth,ownerOnly,(q,r)=>{
@@ -1716,6 +1860,7 @@ app.get('/api/owner/overview',auth,ownerOnly,(q,r)=>{
   hosts:db.users.filter(u=>u.hostBadge).map(u=>Object.assign(pub(u),{hostSince:u.hostSince||null})),
   grantLog:(db.grantLog||[]).slice(0,100)});});
 app.post('/api/owner/grant',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;
  const t=ownerTarget(q,r);if(!t)return;
  const type=clean(q.body.type,20),reason=clean(q.body.reason,200);
  let detail='';
@@ -1740,14 +1885,16 @@ app.post('/api/owner/grant',auth,ownerOnly,(q,r)=>{
   detail='VIP'+v+' '+(days>0?days+' يوم':'دائم');
   notify(t.id,'منحك المالك 👑 VIP'+v+(days>0?' لمدة '+days+' يوم':' (دائم)'),'vip');
  }else if(type==='currency'){
-  const coins=Math.max(0,Math.min(1000000,Math.floor(+q.body.coins||0)));
-  const diamonds=Math.max(0,Math.min(100000,Math.floor(+q.body.diamonds||0)));
+  const coins=Number(q.body.coins||0),diamonds=Number(q.body.diamonds||0);
+  if(!Number.isInteger(coins)||!Number.isInteger(diamonds)||coins<0||diamonds<0||coins>1000000||diamonds>100000)
+   return r.status(400).json({error:'كمية صحيحة ضمن الحد (كوينز حتى مليون، ماسات حتى 100 ألف) — ما انقصّ شي'});
   if(!coins&&!diamonds)return r.status(400).json({error:'اكتب كمية كوينز أو ماسات'});
-  t.coins=(t.coins||0)+coins;t.diamonds=(t.diamonds||0)+diamonds;
+  const _bc=t.coins||0,_bd=t.diamonds||0;
+  t.coins=_bc+coins;t.diamonds=_bd+diamonds;
   db.balanceLog=db.balanceLog||[];
-  db.balanceLog.unshift({id:Date.now()+Math.random(),userId:t.id,kind:'owner-grant',coinsDelta:coins,diamondsDelta:diamonds,coins:t.coins,diamonds:t.diamonds,at:Date.now(),by:q.user.name});
+  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-grant',coinsDelta:coins,diamondsDelta:diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
   detail='+'+coins+' كوينز +'+diamonds+' ماسة';
-  notify(t.id,'منحك المالك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':''),'grant');
+  notify(t.id,'منحك المالك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':'')+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'grant');
  }else if(type==='host'){
   t.hostBadge=true;t.hostSince=Date.now();grantAccessItems(t);pushVipSockets(t);
   detail='شارة مضيف 🎙️';
@@ -1756,6 +1903,7 @@ app.post('/api/owner/grant',auth,ownerOnly,(q,r)=>{
  const rec=grantLogAdd(q,t,'grant',type,detail,reason);save();
  r.json({ok:true,detail,log:rec,user:pub(t)});});
 app.post('/api/owner/revoke',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;
  const t=ownerTarget(q,r);if(!t)return;
  const type=clean(q.body.type,20),reason=clean(q.body.reason,200);
  let detail='';
@@ -1771,15 +1919,16 @@ app.post('/api/owner/revoke',auth,ownerOnly,(q,r)=>{
   detail='سحب VIP'+vipLevel(t);t.vip=0;t.vipExpiresAt=null;syncVipItems(t);pushVipSockets(t);
   notify(t.id,'انشالت عنك شارة VIP بقرار المالك','vip');
  }else if(type==='currency'){
-  const coins=Math.max(0,Math.floor(+q.body.coins||0));
-  const diamonds=Math.max(0,Math.floor(+q.body.diamonds||0));
+  const coins=Number(q.body.coins||0),diamonds=Number(q.body.diamonds||0);
+  if(!Number.isInteger(coins)||!Number.isInteger(diamonds)||coins<0||diamonds<0||coins>1000000||diamonds>100000)return r.status(400).json({error:'كمية سحب ضمن الحد (كوينز حتى مليون، ماسات حتى 100 ألف)'});
   if(!coins&&!diamonds)return r.status(400).json({error:'اكتب كمية السحب'});
   if(coins>(t.coins||0)||diamonds>(t.diamonds||0))return r.status(400).json({error:'السحب أكبر من رصيده'});
+  const _bc=t.coins||0,_bd=t.diamonds||0;
   t.coins-=coins;t.diamonds-=diamonds;
   db.balanceLog=db.balanceLog||[];
-  db.balanceLog.unshift({id:Date.now()+Math.random(),userId:t.id,kind:'owner-revoke',coinsDelta:-coins,diamondsDelta:-diamonds,coins:t.coins,diamonds:t.diamonds,at:Date.now(),by:q.user.name});
+  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-revoke',coinsDelta:-coins,diamondsDelta:-diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
   detail='-'+coins+' كوينز -'+diamonds+' ماسة';
-  notify(t.id,'سحب المالك من رصيدك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':''),'grant');
+  notify(t.id,'سحب المالك من رصيدك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':'')+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'grant');
  }else if(type==='host'){
   t.hostBadge=false;t.hostSince=null;pushVipSockets(t);
   detail='سحب شارة مضيف 🎙️';
@@ -1849,7 +1998,7 @@ app.post('/api/vip/renew',auth,(q,r)=>{
  q.user.diamonds-=cost;
  const base=Math.max(Date.now(),q.user.vipExpiresAt||0);
  q.user.vipExpiresAt=base+days*86400000;q.user.vipWarnedFor=null;syncVipItems(q.user);
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'vip-renew',days,price:cost,currency:'diamonds',coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'vip-renew',days,price:cost,currency:'diamonds',coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
  save();r.json({ok:true,vip:vipLevel(q.user),vipExpiresAt:q.user.vipExpiresAt,diamonds:q.user.diamonds});});
 // tasks daily/weekly
 const TASKS=[
@@ -1870,7 +2019,7 @@ app.post('/api/tasks/claim',auth,(q,r)=>{
  if(!t)return r.status(400).json({error:'المهمة غير موجودة'});
  if(!t.done)return r.status(400).json({error:'ما كملت المهمة بعد'});
  if(t.claimed)return r.status(400).json({error:'أخذت مكافأة المهمة'});
- q.user.taskClaims[t.id]=t.periodKey;q.user.coins=(q.user.coins||0)+t.rewardCoins;db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'task',title:t.title,amount:t.rewardCoins,currency:'coins',coins:q.user.coins,diamonds:q.user.diamonds||0,at:Date.now(),by:'task'});
+ q.user.taskClaims[t.id]=t.periodKey;q.user.coins=(q.user.coins||0)+t.rewardCoins;db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'task',title:t.title,amount:t.rewardCoins,currency:'coins',coins:q.user.coins,diamonds:q.user.diamonds||0,at:Date.now(),by:'task'});
  addXp(q.user,t.rewardXp);save();
  r.json({ok:true,coins:q.user.coins,xp:q.user.xp,tasks:taskState(q.user)});});
 app.get('/api/rankings2',auth,(q,r)=>{
@@ -1903,8 +2052,8 @@ app.post('/api/admin/event-save',auth,admin,(q,r)=>{
   _raIn=isNaN(_num)?0:_num;_rcIn=/ماس|diamond/i.test(String(q.body.reward))?'diamonds':'coins';}
  const _rc=['coins','diamonds'].includes(_rcIn)?_rcIn:(_prev.rewardCurrency||'coins');
  const _ra=(_raIn===undefined||_raIn==='')?(_prev.rewardAmount||0):Math.max(0,Math.min(100000,Math.floor(+_raIn||0)));
- if(_ra>0&&!isOwnerUser(q.user)&&_ra!==(_prev.rewardAmount||0))
-  return r.status(403).json({error:'إنشاء فعالية بمكافأة مالية صلاحية المالك فقط 👑'});
+ if((_ra>0||(_prev.rewardAmount||0)>0)&&!isOwnerUser(q.user))
+  return r.status(403).json({error:'الفعاليات ذات المكافأة المالية صلاحية المالك فقط 👑'});
  const ev=Object.assign({},_prev,{id,title:clean(q.body.title,80)||'فعالية',desc:clean(q.body.desc,300),
   period:['weekly','monthly','daily','seasonal'].includes(q.body.period)?q.body.period:'weekly',
   seasonal:!!q.body.seasonal||q.body.period==='seasonal',
@@ -2039,7 +2188,7 @@ app.get('/api/messages/search',auth,(q,r)=>{
   .slice(-50).reverse().map(m=>({id:m.id,from:m.from,fromName:m.fromName||(byId(m.from)||{}).name||'',to:m.to,groupId:m.groupId||null,text:m.text,at:m.at}));
  r.json({results});});
 // admin period reports + staff roles
-app.get('/api/admin/reports-period',auth,admin,(q,r)=>{
+app.get('/api/admin/reports-period',auth,ownerOnly,(q,r)=>{
  const period=['day','week','month'].includes(q.query.period)?q.query.period:'week';
  const since=Date.now()-(period==='day'?1:period==='week'?7:30)*86400000;
  const paid=db.orders.filter(o=>o.status==='paid'&&o.paidAt>=since);
@@ -2190,7 +2339,7 @@ app.post('/api/admin-events/claim',auth,(q,r)=>{
  if(isDia)q.user.diamonds=(q.user.diamonds||0)+amount;else q.user.coins=(q.user.coins||0)+amount;
  if(ev.rewardBadge){q.user.badges=q.user.badges||[];if(!q.user.badges.includes(ev.rewardBadge))q.user.badges.push(ev.rewardBadge);
   q.user.badgeLog=q.user.badgeLog||[];q.user.badgeLog.unshift({id:ev.rewardBadge,name:ev.rewardBadge,icon:'🏅',at:now});}
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:Date.now()+Math.random(),userId:q.user.id,kind:'event',title:ev.title,amount,currency:isDia?'diamonds':'coins',coins:q.user.coins||0,diamonds:q.user.diamonds||0,at:now,by:'event'});
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'event',title:ev.title,amount,currency:isDia?'diamonds':'coins',coins:q.user.coins||0,diamonds:q.user.diamonds||0,at:now,by:'event'});
  notify(q.user.id,'استلمت جائزة فعالية '+ev.title+': '+amount+(isDia?' ماسة 💎':' كوينز 🪙'),'event');
  save();r.json({ok:true,amount,currency:isDia?'diamonds':'coins',coins:q.user.coins||0,diamonds:q.user.diamonds||0});});
 app.post('/api/verify/request',auth,(q,r)=>{
@@ -3352,39 +3501,83 @@ function revokeOrderVip(o,u){
 function applyRefundClawback(o,byName){
  if(!o||o.refundClawed)return false;o.refundClawed=true;
  const u=byId(o.userId);if(!u)return false;
- const dc=Math.min(u.coins||0,o.coins||0),dd=Math.min(u.diamonds||0,o.diamonds||0);
- u.coins-=dc;u.diamonds-=dd;
+ const remC=Math.max(0,(o.coins||0)-(o.partialClawedCoins||0)),remD=Math.max(0,(o.diamonds||0)-(o.partialClawedDiamonds||0));
+ const dc=Math.min(u.coins||0,remC),dd=Math.min(u.diamonds||0,remD);
+ const shortCoins=remC-dc,shortDiamonds=remD-dd;
+ o.refundShortfall=(shortCoins||shortDiamonds)?{coins:shortCoins,diamonds:shortDiamonds}:null;
+ u.coins-=dc;u.diamonds-=dd;o.balanceAfterCoins=u.coins;o.balanceAfterDiamonds=u.diamonds;
  const vipRevoked=revokeOrderVip(o,u);
  db.balanceLog=db.balanceLog||[];
- db.balanceLog.unshift({id:Date.now()+Math.random(),userId:u.id,kind:'refund',orderId:o.id,title:o.title,
-  coinsDelta:-dc,diamondsDelta:-dd,amount:o.amount,currency:o.currency,coins:u.coins,diamonds:u.diamonds,vipRevoked,at:Date.now(),by:byName||'moyasar'});
+ db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'refund',orderId:o.id,title:o.title,
+  coinsDelta:-dc,diamondsDelta:-dd,amount:o.amount,currency:o.currency,coins:u.coins,diamonds:u.diamonds,vipRevoked,reason:(o.refundReason||'')+((shortCoins||shortDiamonds)?' • فرق غير مسترد عملات (انصرف قبل الاسترداد): '+shortCoins+' كوينز '+shortDiamonds+' ماسة':''),at:Date.now(),by:byName||'moyasar'});
+ if(shortCoins||shortDiamonds){const _own=byId(db.firstAdminId);if(_own)notify(_own.id,'⚠️ استرداد '+o.id+' بفرق عملات منصرفة: '+shortCoins+' كوينز '+shortDiamonds+' ماسة','payment');}
  for(const sk of io.sockets.sockets.values())if(sk.data.userId===u.id){sk.data.vip=vipLevel(u);sk.emit('vipUpdated',{vip:vipLevel(u)});}
  return true;}
-function grantPaidOrder(o,paymentId){
- if(!o||o.status==='paid')return false;
+function applyPartialRefund(o,refundedHalalas,pay){
+ // proportional clawback, cumulative & idempotent by refundedAmount
+ if(!o||o.status!=='paid'||!(refundedHalalas>0)||refundedHalalas>=o.amount)return false;
+ if((o.refundedAmount||0)>=refundedHalalas)return false;
+ const u=byId(o.userId);if(!u)return false;
+ const frac=refundedHalalas/o.amount;
+ const targetC=Math.round((o.coins||0)*frac),targetD=Math.round((o.diamonds||0)*frac);
+ const wantC=Math.max(0,targetC-(o.partialClawedCoins||0)),wantD=Math.max(0,targetD-(o.partialClawedDiamonds||0));
+ const dc=Math.min(u.coins||0,wantC),dd=Math.min(u.diamonds||0,wantD);
+ u.coins-=dc;u.diamonds-=dd;
+ o.partialClawedCoins=(o.partialClawedCoins||0)+dc;o.partialClawedDiamonds=(o.partialClawedDiamonds||0)+dd;
+ o.refundedAmount=refundedHalalas;o.partialRefundNoted=refundedHalalas;
+ o.refundId=(pay&&pay.refund_reference)||o.refundId||null;
+ if(pay&&pay.description&&!o.refundReason)o.refundReason=clean(pay.description,200);
+ o.balanceAfterCoins=u.coins;o.balanceAfterDiamonds=u.diamonds;
+ db.balanceLog=db.balanceLog||[];
+ db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'refund',partial:true,orderId:o.id,title:o.title,
+  coinsDelta:-dc,diamondsDelta:-dd,amount:refundedHalalas,currency:o.currency,coins:u.coins,diamonds:u.diamonds,
+  reason:'استرداد جزئي '+(refundedHalalas/100)+' '+(o.currency||'SAR')+((wantC-dc||wantD-dd)?' • فرق منصرف: '+(wantC-dc)+' كوينز '+(wantD-dd)+' ماسة':''),at:Date.now(),by:'moyasar'});
+ const owner=byId(db.firstAdminId);
+ if(owner&&owner.id!==u.id)notify(owner.id,'⚠️ استرداد جزئي على الطلب '+o.id+' بمبلغ '+(refundedHalalas/100)+' ر.س — استُرجع من العملات بقدر النسبة المتاح','payment');
+ notify(u.id,'استرداد جزئي لعملية '+o.title+': '+(refundedHalalas/100)+' ر.س ↩️ رصيدك 🪙 '+u.coins+' 💎 '+u.diamonds,'payment');
+ save();return true;}
+function grantPaidOrder(o,paymentId,pay){
+ if(!o||o.status==='paid'||o.status==='refunded')return false;
  const u=byId(o.userId);if(!u)return false;
  u.coins=(u.coins||0)+(o.coins||0);u.diamonds=(u.diamonds||0)+(o.diamonds||0);
  if(o.vip>0&&!u.isAdmin){o.vipGranted={level:Math.min(10,o.vip),prevVip:u.vip||0,prevExpiresAt:u.vipExpiresAt||null,at:Date.now()};
   u.vip=Math.max(vipLevel(u),Math.min(10,o.vip));
   u.vipExpiresAt=Math.max(Date.now(),u.vipExpiresAt||0)+(o.durationDays||30)*86400000;u.vipWarnedFor=null;syncVipItems(u);}
- o.status='paid';o.paidAt=Date.now();if(paymentId)o.paymentId=paymentId;
+ o.status='paid';o.paidAt=Date.now();if(paymentId)o.paymentId=paymentId;o.balanceAfterCoins=u.coins;o.balanceAfterDiamonds=u.diamonds;
+ if(pay&&pay.source&&pay.source.type)o.payMethod=String(pay.source.type);
  db.balanceLog=db.balanceLog||[];
- db.balanceLog.unshift({id:Date.now()+Math.random(),userId:u.id,kind:'purchase',orderId:o.id,title:o.title,
+ db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'purchase',orderId:o.id,title:o.title,
   coinsDelta:o.coins||0,diamondsDelta:o.diamonds||0,amount:o.amount,currency:o.currency,
   coins:u.coins,diamonds:u.diamonds,at:Date.now(),by:'moyasar'});
  for(const sk of io.sockets.sockets.values())if(sk.data.userId===u.id&&o.vip>0){sk.data.vip=vipLevel(u);sk.emit('vipUpdated',{vip:vipLevel(u)});}
  notify(u.id,'تم الشراء بنجاح: '+o.title+' ✅','payment');save();return true;}
 async function settleOrderFromMoyasar(o){
  if(!MOY_ON||!o||!o.paymentId)return 'skipped';
+ o.lastCheckedAt=Date.now();
  const pay=await moyFetchPayment(o.paymentId);
  const md=pay.metadata||{};
- if(String(md.order_id||'')!==o.id)return 'mismatch';
- if(pay.status==='paid'){
-  if(pay.amount!==o.amount||pay.currency!==o.currency)return 'amount-mismatch';
-  return grantPaidOrder(o,o.paymentId)?'paid':'already';}
- if(pay.status==='refunded'){const wasPaid=o.status==='paid';o.status='refunded';o.refundedAt=Date.now();if(wasPaid)applyRefundClawback(o,'moyasar-webhook');save();return 'refunded';}
- if(pay.status==='failed'){o.status='failed';save();return 'failed';}
- return 'pending';}
+ if((md.order_id&&String(md.order_id)!==o.id)||(md.user_id&&String(md.user_id)!==String(o.userId))||(md.package_id&&String(md.package_id)!==String(o.packageId)))return 'mismatch';
+ const paidLike=pay.status==='paid'||pay.status==='captured';
+ if((paidLike||pay.status==='refunded')&&(pay.amount!==o.amount||pay.currency!==o.currency)){
+  recordWrongPayment(o,o.paymentId,pay,null);save();return 'amount-mismatch';}
+ if(pay.status==='refunded'||pay.status==='voided'||(pay.refunded&&pay.refunded>=o.amount&&o.status==='paid')){
+  const wasPaid=o.status==='paid';o.status='refunded';o.refundedAt=o.refundedAt||Date.now();o.refundedAmount=o.amount;
+  o.refundId=pay.refund_reference||o.refundId||null;
+  if(!o.refundReason&&pay.description)o.refundReason=clean(pay.description,200);
+  if(wasPaid)applyRefundClawback(o,'moyasar-settle');
+  const owner=byId(db.firstAdminId);if(owner&&wasPaid)notify(owner.id,'↩️ استرداد كامل/إلغاء على الطلب '+o.id+' — استُرجعت العملات بقدر المتاح','payment');
+  save();return 'refunded';}
+ if(paidLike){
+  if(o.status==='paid'){if(pay.refunded&&pay.refunded>0){applyPartialRefund(o,pay.refunded,pay);save();return 'partial-refund';}save();return 'already';}
+  if(o.status==='refunded'){recordDuplicatePayment(o,o.paymentId,pay,null);save();return 'duplicate';}
+  const g=grantPaidOrder(o,o.paymentId,pay);
+  if(g&&pay.refunded&&pay.refunded>0&&pay.refunded<o.amount)applyPartialRefund(o,pay.refunded,pay);
+  save();return g?'paid':'already';}
+ if(PAY_TERMINAL.includes(pay.status)){
+  o.lastFailedPaymentId=o.paymentId;o.lastFailedStatus=pay.status;
+  if(o.status==='pending'||o.status==='expired'||o.status==='failed'){o.status='pending';o.paymentId=null;}
+  save();return 'failed-replaceable';}
+ save();return 'pending';}
 app.post('/api/moyasar/webhook',async(q,r)=>{
  try{
   const secret=(process.env.MOYASAR_WEBHOOK_SECRET||'').trim();
@@ -3392,64 +3585,137 @@ app.post('/api/moyasar/webhook',async(q,r)=>{
    const okSecret=given.length===secret.length&&crypto.timingSafeEqual(Buffer.from(given),Buffer.from(secret));
    if(!okSecret)return r.status(401).json({error:'unauthorized'});}
   if(!MOY_ON)return r.status(503).json({error:'payment not enabled'});
-  const pid=clean((q.body&&(q.body.id||q.body.payment_id||(q.body.data&&q.body.data.id)))||'',80);
+  const pid=clean((q.body&&((q.body.data&&q.body.data.id)||q.body.payment_id||q.body.id))||'',80);
   if(!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'bad payment id'});
   // never trust the body: fetch the payment from Moyasar with the secret key
   const pay=await moyFetchPayment(pid);
   const md=pay.metadata||{};
   const o=db.orders.find(x=>x.id===String(md.order_id||''))||db.orders.find(x=>x.paymentId===pid);
   if(!o)return r.status(404).json({error:'order not found'});
-  if(o.paymentId&&o.paymentId!==pid)return r.status(409).json({error:'payment mismatch'});
+  if((md.user_id&&String(md.user_id)!==String(o.userId))||(md.package_id&&String(md.package_id)!==String(o.packageId)))
+   return r.status(409).json({error:'metadata mismatch'});
+  const paidLike=pay.status==='paid'||pay.status==='captured';
+  if((paidLike||pay.status==='refunded')&&(pay.amount!==o.amount||pay.currency!==o.currency)){
+   recordWrongPayment(o,pid,pay,null); // recorded + owner notified, NOT bound
+   return r.json({ok:true,result:'amount-mismatch-recorded'});}
+  if(o.paymentId&&o.paymentId!==pid&&!(await oldBindingReplaceable(o,pid))){
+   if(paidLike)recordDuplicatePayment(o,pid,pay,null);
+   return r.json({ok:true,result:paidLike?'duplicate-recorded':'binding-in-progress'});}
+  if(PAY_TERMINAL.includes(pay.status)&&o.status!=='paid'){
+   o.lastFailedPaymentId=pid;o.lastFailedStatus=pay.status;if(o.paymentId===pid)o.paymentId=null;save();
+   return r.json({ok:true,result:'terminal-not-bound'});}
   o.paymentId=pid;
   const result=await settleOrderFromMoyasar(o);
   r.json({ok:true,result});
  }catch(e){console.error('moyasar webhook',e&&e.message);r.status(502).json({error:'verify failed'});}});
+const _refundingOrders=new Set();
+async function moyRefundPayment(pid,amountHalalas,desc){
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
+ try{const res=await fetch(MOY_BASE+'/v1/payments/'+encodeURIComponent(pid)+'/refund',
+  {method:'POST',headers:{Authorization:'Basic '+Buffer.from(MOY_SK+':').toString('base64'),'Content-Type':'application/json'},
+   body:JSON.stringify({amount:amountHalalas,description:desc}),signal:ctl.signal});
+  const j=await res.json().catch(()=>null);return{res,j};
+ }finally{clearTimeout(t);}}
 app.post('/api/admin/store/refund',auth,ownerOnly,async(q,r)=>{
  if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
+ const reason=clean(q.body.reason,200);
+ if(reason.length<2||q.body.confirm!==true)return r.status(400).json({error:'الاسترداد الإداري يحتاج سببًا وتأكيدًا'});
  const o=db.orders.find(x=>x.id===clean(q.body.orderId,60));
  if(!o||!o.paymentId)return r.status(404).json({error:'الطلب غير موجود أو بلا رقم عملية'});
  if(o.status==='refunded')return r.status(409).json({error:'الطلب مسترد أصلًا'});
  if(o.status!=='paid')return r.status(409).json({error:'الاسترداد لطلب مدفوع فقط'});
+ if(_refundingOrders.has(o.id))return r.status(409).json({error:'الاسترداد جارٍ، انتظر لحظة'});
+ _refundingOrders.add(o.id);
  try{
-  const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),12000);
-  let res;try{res=await fetch(MOY_BASE+'/v1/payments/'+encodeURIComponent(o.paymentId)+'/refund',
-   {method:'POST',headers:{Authorization:'Basic '+Buffer.from(MOY_SK+':').toString('base64'),'Content-Type':'application/json'},
-    body:JSON.stringify({amount:o.amount,description:clean(q.body.reason,120)||'استرداد من إدارة ملتقى الأحبة'}),signal:ctl.signal});}
-  finally{clearTimeout(t);}
-  const j=await res.json().catch(()=>null);
-  if(!res.ok)throw new Error('moyasar refund http '+res.status);
-  if(!j||j.status!=='refunded')throw new Error('moyasar refund not confirmed: '+((j&&j.status)||'no-status'));
-  o.status='refunded';o.refundedAt=Date.now();o.refundReason=clean(q.body.reason,200);o.refundId=j.id||null;
+  const remain=o.amount-(o.refundedAmount||0);
+  const{res,j}=await moyRefundPayment(o.paymentId,remain,reason);
+  if(!res.ok||!j||!['refunded','paid','captured'].includes(j.status))throw new Error('moyasar refund http '+res.status+' '+((j&&j.status)||''));
+  const refundedTotal=(j.refunded!==undefined&&j.refunded!==null)?j.refunded:(j.status==='refunded'?o.amount:0);
+  o.refundReason=reason;o.refundId=j.refund_reference||o.refundId||null;
   const u=byId(o.userId);
-  applyRefundClawback(o,q.user.name);
-  if(u)notify(u.id,'تم استرداد عملية '+o.title+' لمحفظتك/وسيلة دفعك ↩️','payment');
-  legacyGrantLog(q,u||{id:0,username:'',name:''},'refund','استرداد طلب '+o.id+' '+(o.amount/100)+' ر.س');
-  save();r.json({ok:true,order:orderPub(o),refund:j&&j.id?{id:j.id,status:j.status}:null});
- }catch(e){console.error('refund failed',e&&e.message);r.status(502).json({error:'تعذر الاسترداد من Moyasar، حاول مرة ثانية'});}});
+  if(refundedTotal>=o.amount){o.status='refunded';o.refundedAt=Date.now();o.refundedAmount=o.amount;applyRefundClawback(o,q.user.name);}
+  else if(refundedTotal>0){applyPartialRefund(o,refundedTotal,j);}
+  else throw new Error('moyasar refund not confirmed');
+  if(u)notify(u.id,'تم استرداد عملية '+o.title+' — السبب: '+reason+' ↩️','payment');
+  legacyGrantLog(q,u||{id:0,username:'',name:''},'refund','استرداد طلب '+o.id+' '+(refundedTotal/100)+' ر.س | '+reason);
+  save();r.json({ok:true,order:orderPub(o),refund:{id:j.id||null,status:j.status,refunded:refundedTotal}});
+ }catch(e){
+  // reconcile: response may have failed after Moyasar processed it
+  try{const pay=await moyFetchPayment(o.paymentId);
+   if(pay.status==='refunded'||(pay.refunded&&pay.refunded>=o.amount)){
+    o.status='refunded';o.refundedAt=Date.now();o.refundedAmount=o.amount;o.refundReason=reason;
+    o.refundId=pay.refund_reference||o.refundId||null;applyRefundClawback(o,q.user.name);save();
+    return r.json({ok:true,reconciled:true,order:orderPub(o)});}
+   if(pay.refunded&&pay.refunded>0){o.refundReason=reason;applyPartialRefund(o,pay.refunded,pay);save();
+    return r.json({ok:true,reconciled:true,partialRefund:true,order:orderPub(o)});}
+  }catch(e2){}
+  console.error('refund failed',e&&e.message);r.status(502).json({error:'تعذر الاسترداد من Moyasar، حاول مرة ثانية'});}
+ finally{_refundingOrders.delete(o.id);}});
+/* owner: duplicate / wrong-amount payments, refundable by payment id */
+app.get('/api/owner/payment-issues',auth,ownerOnly,(q,r)=>{
+ const issues=[];
+ for(const o of db.orders){
+  for(const x of (o.duplicatePayments||[]))issues.push({kind:'duplicate',kindAr:'دفعة مكررة',orderId:o.id,orderStatus:o.status,title:o.title,userId:o.userId,userName:(byId(o.userId)||{}).name||'',paymentId:x.paymentId,amount:x.amount,currency:x.currency||o.currency,at:x.at,refundedAt:x.refundedAt||null,refundId:x.refundId||null});
+  for(const x of (o.wrongPayments||[]))issues.push({kind:'wrong-amount',kindAr:'مبلغ خاطئ',orderId:o.id,orderStatus:o.status,title:o.title,userId:o.userId,userName:(byId(o.userId)||{}).name||'',paymentId:x.paymentId,amount:x.amount,currency:x.currency||o.currency,expectedAmount:o.amount,at:x.at,refundedAt:x.refundedAt||null,refundId:x.refundId||null});}
+ issues.sort((a,b)=>(b.at||0)-(a.at||0));
+ r.json({issues:issues.slice(0,200),paymentEnabled:MOY_ON,testMode:MOY_TEST});});
+app.post('/api/owner/payment-refund',auth,ownerOnly,async(q,r)=>{
+ if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
+ const pid=clean(q.body.paymentId,80),reason=clean(q.body.reason,200);
+ if(!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'رقم عملية غير صحيح'});
+ if(reason.length<2||q.body.confirm!==true)return r.status(400).json({error:'الاسترداد يحتاج سببًا وتأكيدًا'});
+ let o=null,entry=null,kind='';
+ for(const x of db.orders){for(const k of['duplicatePayments','wrongPayments']){
+  const e=(x[k]||[]).find(y=>y.paymentId===pid);if(e){o=x;entry=e;kind=k;break;}}if(o)break;}
+ if(!o)return r.status(404).json({error:'هذه العملية غير مسجلة كمكررة/خاطئة المبلغ'});
+ if(entry.refundedAt)return r.status(409).json({error:'استُردت هذه العملية أصلًا'});
+ if(_refundingOrders.has('pay:'+pid))return r.status(409).json({error:'الاسترداد جارٍ'});
+ _refundingOrders.add('pay:'+pid);
+ try{
+  const pay=await moyFetchPayment(pid);
+  const remain=(pay.amount||0)-(pay.refunded||0);
+  if(pay.status==='refunded'||remain<=0){entry.refundedAt=Date.now();entry.refundId=pay.refund_reference||null;save();
+   return r.json({ok:true,already:true});}
+  if(!['paid','captured'].includes(pay.status))return r.status(409).json({error:'العملية غير مدفوعة ('+pay.status+') — لا استرداد'});
+  const{res,j}=await moyRefundPayment(pid,remain,reason);
+  if(!res.ok||!j)throw new Error('moyasar refund http '+res.status);
+  entry.refundedAt=Date.now();entry.refundId=j.refund_reference||null;entry.refundReason=reason;
+  const u=byId(o.userId);
+  if(u)notify(u.id,'تم استرداد دفعة '+(kind==='duplicatePayments'?'مكررة':'بمبلغ خاطئ')+' بقيمة '+(remain/100)+' ر.س — السبب: '+reason+' ↩️','payment');
+  legacyGrantLog(q,u||{id:0,username:'',name:''},'refund','استرداد عملية '+pid+' ('+kind+') '+(remain/100)+' ر.س | '+reason);
+  save();r.json({ok:true,paymentId:pid,refunded:remain});
+ }catch(e){
+  try{const pay=await moyFetchPayment(pid);
+   if(pay.status==='refunded'||(pay.refunded&&pay.refunded>=(pay.amount||0))){
+    entry.refundedAt=Date.now();entry.refundId=pay.refund_reference||null;entry.refundReason=reason;save();
+    return r.json({ok:true,reconciled:true,paymentId:pid});}}catch(e2){}
+  console.error('payment refund failed',e&&e.message);r.status(502).json({error:'تعذر الاسترداد من Moyasar، حاول مرة ثانية'});}
+ finally{_refundingOrders.delete('pay:'+pid);}});
 app.post('/api/admin/store/settle-pending',auth,ownerOnly,async(q,r)=>{
  if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
- const pending=db.orders.filter(o=>o.status==='pending'&&o.paymentId).slice(0,20);
+ const pending=settleCandidates(20);
  const results=[];
  for(const o of pending){try{results.push({orderId:o.id,result:await settleOrderFromMoyasar(o)});}
   catch(e){results.push({orderId:o.id,result:'error'});}}
  expirePendingOrders();save();
  r.json({ok:true,checked:pending.length,results});});
 function expirePendingOrders(){
- const cut=Date.now()-24*3600000;let n=0;
- for(const o of db.orders)if(o.status==='pending'&&o.created<cut){o.status='expired';n++;}
+ const cut=Date.now()-24*3600000,cut7=Date.now()-7*24*3600000;let n=0;
+ for(const o of db.orders)if(o.status==='pending'&&((!o.paymentId&&o.created<cut)||o.created<cut7)){o.status='expired';n++;}
  if(n)save();return n;}
 /* --- restore snapshot rollback --- */
 app.get('/api/admin/restore-snapshot',auth,ownerOnly,(q,r)=>{
  const snap=global._preRestoreSnapshot;
  r.json({available:!!snap,at:snap?snap.at:null,users:snap&&snap.data?snap.data.users.length:0});});
 app.post('/api/admin/restore-rollback',auth,ownerOnly,(q,r)=>{
+ if(q.body.confirm!==true||clean(q.body.reason,200).length<2)return r.status(400).json({error:'التراجع عن الاستعادة يحتاج سببًا وتأكيدًا'});
  const snap=global._preRestoreSnapshot;
  if(!snap||!snap.data)return r.status(404).json({error:'لا توجد لقطة قبل الاستعادة'});
  const keepSessions=db.sessions,keepMeta=db.sessionMeta,keepFirst=db.firstAdminId;
  db=JSON.parse(JSON.stringify(snap.data));db.sessions=keepSessions;db.sessionMeta=keepMeta;
  if(keepFirst)db.firstAdminId=keepFirst;
  normalizeDb();rebuildRooms();ensureExt(true);ensureV46();
- logAdmin(q.user,'restore-rollback','users='+db.users.length);save();broadcastRooms();
+ logAdmin(q.user,'restore-rollback','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
  r.json({ok:true,users:db.users.length});});
 /* --- reports / games / moderation settings --- */
 app.post('/api/admin/report-update',auth,moderatorOrAdmin,(q,r)=>{
@@ -3758,12 +4024,329 @@ io.on('connection',s=>{
 });
 /* auto-settle pending Moyasar orders hourly (server-verified only) */
 let _settleBusy=false;
+function settleCandidates(limit){
+ const withPay=db.orders.filter(o=>o.paymentId);
+ const pending=withPay.filter(o=>['pending','expired','failed','cancelled'].includes(o.status))
+  .sort((a,b)=>(a.lastCheckedAt||a.created||0)-(b.lastCheckedAt||b.created||0));
+ const paid=withPay.filter(o=>o.status==='paid')
+  .sort((a,b)=>(a.lastCheckedAt||0)-(b.lastCheckedAt||0)); // rotation: least-recently checked first
+ return pending.concat(paid).slice(0,limit||20);}
 async function autoSettlePending(){if(!MOY_ON||_settleBusy)return;_settleBusy=true;
- try{const pending=db.orders.filter(o=>o.status==='pending'&&o.paymentId).slice(0,20);
-  for(const o of pending){try{await settleOrderFromMoyasar(o);}catch(e){}}
+ try{for(const o of settleCandidates(20)){try{await settleOrderFromMoyasar(o);}catch(e){}}
   expirePendingOrders();}catch(e){}finally{_settleBusy=false;}}
 const _settleTimer=setInterval(autoSettlePending,3600000);if(_settleTimer.unref)_settleTimer.unref();
+const _settleBoot=setTimeout(autoSettlePending,20000);if(_settleBoot.unref)_settleBoot.unref();
 
+
+
+/* ===== Stage 4.10.0: professional coin wallet ===== */
+function walletDelta(x){
+ let c=0,d=0;
+ if(x.coinsDelta!==undefined||x.diamondsDelta!==undefined){c=x.coinsDelta||0;d=x.diamondsDelta||0;}
+ else if(x.kind==='convert'){const a=x.amount||0;if(x.dir==='dia2coins'){c=a*10;d=-a;}else if(x.dir==='coins2dia'){c=-a*12;d=a;}}
+ else if(x.kind==='shop'||x.kind==='vip-renew'){const pr=x.price||0;if(x.currency==='diamonds')d=-pr;else c=-pr;}
+ else if(x.amount!==undefined){if(x.currency==='diamonds')d=x.amount;else c=x.amount;}
+ return{coins:c,diamonds:d};}
+const WALLET_KIND_AR={purchase:'شحن 💳','manual-topup':'شحن يدوي 🏦',refund:'استرداد ↩️','gift-sent':'هدية مرسلة 🎁','gift-received':'هدية مستلمة 🎁','support-sent':'دعم مرسل 💎','support-received':'دعم مستلم 💎',admin:'تعديل إدارة','admin-edit':'تعديل إدارة','owner-grant':'منح المالك 👑','owner-revoke':'خصم المالك 👑','owner-adjust':'تعديل المالك 👑',shop:'شراء من المتجر 🛍️',convert:'تحويل عملات 🔄',daily:'مكافأة يومية 🎉','daily-event':'فعالية اليوم 🎉',task:'مهمة ✅',event:'فعالية 🎉','vip-renew':'تجديد VIP 👑'};
+app.get('/api/wallet/pro',auth,(q,r)=>{
+ const uid=q.user.id;
+ const logs=(db.balanceLog||[]).filter(x=>x.userId===uid);
+ let coinsEarned=0,coinsSpent=0,diamondsEarned=0,diamondsSpent=0,refundedCoins=0,refundedDiamonds=0,purchaseCoins=0,purchaseDiamonds=0;
+ const tx=logs.map(x=>{const dl=walletDelta(x);
+  if(x.kind==='refund'){refundedCoins+=-dl.coins;refundedDiamonds+=-dl.diamonds;}
+  else if(x.kind==='purchase'){purchaseCoins+=dl.coins;purchaseDiamonds+=dl.diamonds;coinsEarned+=dl.coins;diamondsEarned+=dl.diamonds;}
+  else if(x.kind!=='convert'){if(dl.coins>0)coinsEarned+=dl.coins;else coinsSpent+=-dl.coins;
+   if(dl.diamonds>0)diamondsEarned+=dl.diamonds;else diamondsSpent+=-dl.diamonds;}
+  const ord=x.orderId?db.orders.find(o=>o.id===x.orderId):null;
+  return{id:String(x.id),kind:x.kind||'balance',kindAr:WALLET_KIND_AR[x.kind]||'عملية رصيد',
+   label:x.title||x.itemName||WALLET_KIND_AR[x.kind]||'عملية رصيد',
+   coinsDelta:dl.coins,diamondsDelta:dl.diamonds,at:x.at||0,
+   status:x.kind==='refund'?'refunded':'done',ref:x.orderId||x.manualRequestId||String(x.id),
+   paymentId:ord?(ord.paymentId||null):null,amount:(x.kind==='purchase'||x.kind==='refund')?(x.amount!==undefined?x.amount:(ord?ord.amount:null)):null,
+   otherName:x.otherName||'',reason:x.reason||'',by:x.by||'',
+   balanceAfter:(x.coins!==undefined||x.diamonds!==undefined)?{coins:x.coins||0,diamonds:x.diamonds||0}:null};});
+ const loggedOrders=new Set(logs.map(x=>x.orderId).filter(Boolean));
+ for(const o of db.orders.filter(o=>o.userId===uid)){
+  if(loggedOrders.has(o.id))continue;
+  if(o.status==='paid'){coinsEarned+=o.coins||0;diamondsEarned+=o.diamonds||0;}
+  tx.push({id:o.id,kind:'order',kindAr:o.status==='paid'?'شحن 💳':o.status==='refunded'?'استرداد ↩️':'طلب دفع 💳',
+   label:o.title,coinsDelta:o.status==='paid'?(o.coins||0):0,diamondsDelta:o.status==='paid'?(o.diamonds||0):0,
+   amount:o.amount,currency:o.currency,at:o.status==='refunded'?(o.refundedAt||o.paidAt||o.created||0):(o.paidAt||o.created||0),
+   status:o.status,ref:o.id,paymentId:o.paymentId||null,otherName:'',reason:o.refundReason||'',by:'moyasar',balanceAfter:null});}
+ coinsEarned=Math.max(0,coinsEarned);diamondsEarned=Math.max(0,diamondsEarned);
+ tx.sort((a,b)=>b.at-a.at);
+ const filter=clean(q.query.filter,20)||'all';
+ const group=t=>{if(t.kind==='refund')return 'refund';
+  if(t.kind==='order'||t.kind==='purchase'||t.kind==='manual-topup')return 'charge';
+  if(/^(gift|support)-sent$/.test(t.kind))return 'gift-sent';
+  if(/^(gift|support)-received$/.test(t.kind))return 'gift-received';
+  if(t.kind==='convert')return 'convert';
+  if(t.kind==='shop'||t.kind==='vip-renew')return 'shop';
+  if(/^owner-/.test(t.kind)||t.kind==='admin'||t.kind==='admin-edit')return 'owner';
+  if(['daily','daily-event','task','event'].includes(t.kind))return 'rewards';
+  if(t.coinsDelta<0||t.diamondsDelta<0)return 'spent';
+  return 'earned';};
+ const search=clean(q.query.q,80).toLowerCase();
+ let filtered=filter==='all'?tx:filter==='earned'?tx.filter(t=>t.kind!=='convert'&&t.kind!=='refund'&&(t.coinsDelta>0||t.diamondsDelta>0))
+  :filter==='spent'?tx.filter(t=>t.kind!=='convert'&&t.kind!=='refund'&&(t.coinsDelta<0||t.diamondsDelta<0))
+  :tx.filter(t=>group(t)===filter);
+ if(search)filtered=filtered.filter(t=>[t.ref,t.paymentId,t.otherName,t.reason,t.label,t.kindAr].some(v=>String(v||'').toLowerCase().includes(search)));
+ const offset=Math.max(0,Math.floor(+q.query.offset||0));
+ const limit=Math.max(1,Math.min(100,Math.floor(+q.query.limit||40)));
+ const charges=db.orders.filter(o=>o.userId===uid&&(o.status==='paid'||o.status==='refunded')&&o.paidAt)
+  .sort((a,b)=>(b.paidAt||0)-(a.paidAt||0)); // by successful charge date
+ const dupPays=db.orders.filter(o=>o.userId===uid).flatMap(o=>(o.duplicatePayments||[]).map(x=>Object.assign({orderId:o.id},x)));
+ const wrongPays=db.orders.filter(o=>o.userId===uid).flatMap(o=>(o.wrongPayments||[]).map(x=>Object.assign({orderId:o.id},x)));
+ r.json({coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),
+  paymentEnabled:MOY_ON,testMode:MOY_TEST,packages:packagesList(),
+  lastCharge:charges.length?orderPub(charges[0]):null,
+  totals:{coinsEarned,coinsSpent,diamondsEarned,diamondsSpent,refundedCoins,refundedDiamonds,purchaseCoins,purchaseDiamonds,duplicatePayments:dupPays.length,duplicateAmount:dupPays.reduce((a,x)=>a+(x.amount||0),0),wrongAmountPayments:wrongPays.length},
+  tx:filtered.slice(offset,offset+limit),txTotal:filtered.length,txOffset:offset,txFilter:filter,
+  orders:db.orders.filter(o=>o.userId===uid).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).map(o=>orderPub(o)),
+  manualTopup:(typeof manualTopupFor==='function'?manualTopupFor(q.user):null),
+  note:'العملات والماسات افتراضية داخل التطبيق، بلا قيمة نقدية ولا سحب نقدي. الإجماليات حسب سجل العمليات المحفوظ، والتحويل بين العملات لا يُحسب مكتسبًا ولا مستخدمًا.'});});
+app.get('/api/owner/packages',auth,ownerOnly,(q,r)=>r.json({packages:packagesList(true),paymentEnabled:MOY_ON}));
+app.post('/api/owner/package-save',auth,ownerOnly,(q,r)=>{
+ ensureExt();
+ const id=clean(q.body.id,40).toLowerCase().replace(/[^a-z0-9_-]/g,'');
+ if(!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id))return r.status(400).json({error:'معرف الباقة: أحرف إنجليزية وأرقام فقط'});
+ const title=clean(q.body.title,60);if(!title)return r.status(400).json({error:'اكتب اسم الباقة'});
+ const amount=Number(q.body.amount);
+ if(!Number.isInteger(amount)||!(amount>=100&&amount<=10000000))return r.status(400).json({error:'السعر بالهللات عدد صحيح، 100 على الأقل (1 ر.س) — ما انقصّ شي'});
+ const num=(v,max)=>Number(v||0);
+ const _nums=[[q.body.coins,10000000],[q.body.bonusCoins,10000000],[q.body.diamonds,1000000],[q.body.bonusDiamonds,1000000],[q.body.vip,10],[q.body.durationDays===undefined?30:q.body.durationDays,3650]];
+ if(_nums.some(([v,max])=>!Number.isInteger(Number(v||0))||Number(v||0)<0||Number(v||0)>max))
+  return r.status(400).json({error:'كميات الباقة أعداد صحيحة ضمن الحد — السالب والكسور مرفوضة، ما انقصّ شي'});
+ if(Number(q.body.vip||0)>0&&Number(q.body.durationDays===undefined?30:q.body.durationDays)<1)
+  return r.status(400).json({error:'باقة VIP لازم مدتها يوم على الأقل'});
+ const pkg={id,title,desc:clean(q.body.desc,160),icon:clean(q.body.icon,8)||'🪙',amount,currency:'SAR',
+  coins:num(q.body.coins,10000000),bonusCoins:num(q.body.bonusCoins,10000000),
+  diamonds:num(q.body.diamonds,1000000),bonusDiamonds:num(q.body.bonusDiamonds,1000000),
+  vip:num(q.body.vip,10),
+  durationDays:q.body.durationDays===undefined?30:num(q.body.durationDays,3650),
+  hidden:!!q.body.hidden};
+ if(!pkg.coins&&!pkg.bonusCoins&&!pkg.diamonds&&!pkg.bonusDiamonds&&!pkg.vip)
+  return r.status(400).json({error:'الباقة لازم تعطي كوينز أو ماسات أو VIP'});
+ if(PACKAGES.some(p=>p.id===id)){
+  if(db.packageOverrides[id]&&db.packageOverrides[id].deleted&&q.body.restore!==true)
+   return r.status(409).json({error:'هذه الباقة محذوفة — استخدم زر الاسترجاع، الإخفاء/الحفظ العادي ما يرجّعها'});
+  db.packageOverrides[id]=Object.assign({},pkg);delete db.packageOverrides[id].id;delete db.packageOverrides[id].deleted;}
+ else{const i=db.customPackages.findIndex(p=>p.id===id);
+  if(i>=0)db.customPackages[i]=pkg;else db.customPackages.push(pkg);}
+ db.packagePrices[id]=amount;
+ logAdmin(q.user,'package-save',id+' '+title+' '+(amount/100)+'SAR');save();
+ r.json({ok:true,package:pkgNorm(pkg),packages:packagesList(true)});});
+app.post('/api/owner/package-delete',auth,ownerOnly,(q,r)=>{
+ ensureExt();const id=clean(q.body.id,40).toLowerCase().replace(/[^a-z0-9_-]/g,'');
+ if(q.body.confirm!==true)return r.status(400).json({error:'لازم تأكيد الحذف'});
+ if(PACKAGES.some(p=>p.id===id)){db.packageOverrides[id]=Object.assign({},db.packageOverrides[id]||{},{deleted:true});}
+ else{const before=db.customPackages.length;db.customPackages=db.customPackages.filter(p=>p.id!==id);
+  if(db.customPackages.length===before)return r.status(404).json({error:'الباقة غير موجودة'});}
+ delete db.packagePrices[id];
+ logAdmin(q.user,'package-delete',id);save();
+ r.json({ok:true,packages:packagesList(true)});});
+app.post('/api/owner/wallet-adjust',auth,ownerOnly,(q,r)=>{
+ const t=byId(+q.body.id);if(!t)return r.status(404).json({error:'المستخدم غير موجود، تأكد من ID'});
+ if(idem(q,r))return;
+ const reason=clean(q.body.reason,200);
+ if(reason.length<2)return r.status(400).json({error:'اكتب سبب المنح/الخصم'});
+ if(q.body.confirm!==true)return r.status(400).json({error:'لازم تأكيد العملية'});
+ const dc=Number(q.body.coins||0),dd=Number(q.body.diamonds||0);
+ if(!Number.isInteger(dc)||!Number.isInteger(dd)||Math.abs(dc)>1000000||Math.abs(dd)>100000)
+  return r.status(400).json({error:'كمية صحيحة ضمن الحد (كوينز ±1,000,000، ماسات ±100,000) — ما انقصّ شي'});
+ if(!dc&&!dd)return r.status(400).json({error:'اكتب كمية كوينز أو ماسات (+منح / -خصم)'});
+ if((t.coins||0)+dc<0||(t.diamonds||0)+dd<0)return r.status(400).json({error:'الخصم أكبر من رصيده'});
+ const beforeCoins=t.coins||0,beforeDiamonds=t.diamonds||0;
+ t.coins=beforeCoins+dc;t.diamonds=beforeDiamonds+dd;
+ const kind=(dc<0||dd<0)&&(dc<=0&&dd<=0)?'owner-revoke':((dc>0&&dd<0)||(dc<0&&dd>0)?'owner-adjust':'owner-grant');
+ const opId='op_'+crypto.randomBytes(8).toString('hex');
+ db.balanceLog=db.balanceLog||[];
+ db.balanceLog.unshift({id:opId,userId:t.id,kind,
+  title:kind==='owner-revoke'?'خصم المالك':kind==='owner-adjust'?'تعديل المالك':'منح المالك',
+  coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,
+  beforeCoins,beforeDiamonds,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+ const detail='كوينز '+(dc>=0?'+':'')+dc+' ماسات '+(dd>=0?'+':'')+dd+' (محفظة '+opId+')';
+ if(typeof grantLogAdd==='function')grantLogAdd(q,t,kind==='owner-revoke'?'revoke':'grant','currency',detail,reason);
+ else logAdmin(q.user,'wallet-adjust',t.username+' '+detail+' | '+reason);
+ save();
+ notify(t.id,(kind==='owner-revoke'?'خصم المالك من رصيدك: ':kind==='owner-adjust'?'عدّل المالك رصيدك: ':'منحك المالك: ')+
+  (dc?'🪙 '+(dc>0?'+':'')+dc+' كوينز ':'')+(dd?'💎 '+(dd>0?'+':'')+dd+' ماسة':'')+
+  ' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'payment');
+ r.json({ok:true,opId,before:{coins:beforeCoins,diamonds:beforeDiamonds},
+  user:Object.assign(pub(t),{coins:t.coins,diamonds:t.diamonds})});});
+
+/* ===== Stage 4.14.0: manual top-up (bank transfer, owner-approved) =====
+   For owners who cannot use Moyasar (e.g. Yemeni account): the owner sets the
+   transfer method/account/beneficiary in the panel (empty until he does — no
+   real account number is baked in), users request a package or a custom
+   amount with an optional transfer reference, and only the owner can accept
+   (coins/diamonds/VIP granted once, logged) or reject with a reason. */
+function ensureManual(){
+ if(!db.manualTopupSettings||typeof db.manualTopupSettings!=='object'||Array.isArray(db.manualTopupSettings))
+  db.manualTopupSettings={methodName:'',accountNumber:'',beneficiary:'',notes:'',enabled:true};
+ const s=db.manualTopupSettings;
+ s.methodName=clean(s.methodName,60);s.accountNumber=clean(s.accountNumber,80);
+ s.beneficiary=clean(s.beneficiary,80);s.notes=clean(s.notes,300);
+ s.enabled=s.enabled!==false;
+ if(!Array.isArray(db.manualTopupRequests))db.manualTopupRequests=[];
+ // sanitize restored/legacy rows: drop anything malformed or out of bounds
+ db.manualTopupRequests=db.manualTopupRequests.filter(x=>x&&typeof x==='object'
+  &&typeof x.id==='string'&&/^mt_[A-Za-z0-9_-]{4,40}$/.test(x.id)
+  &&Number.isInteger(x.userId)
+  &&['pending','approved','rejected','cancelled'].includes(x.status)
+  &&Number.isInteger(x.coins||0)&&(x.coins||0)>=0&&(x.coins||0)<=10000000
+  &&Number.isInteger(x.diamonds||0)&&(x.diamonds||0)>=0&&(x.diamonds||0)<=1000000
+  &&Number.isInteger(x.vip||0)&&(x.vip||0)>=0&&(x.vip||0)<=10);
+ return s;}
+function manualConfigured(s){return !!(s&&s.methodName&&s.accountNumber&&s.beneficiary);}
+function manualSettingsPub(){const s=ensureManual();
+ return{methodName:s.methodName,accountNumber:s.accountNumber,beneficiary:s.beneficiary,
+  notes:s.notes,enabled:s.enabled,configured:manualConfigured(s)};}
+function manualPub(x){const u=byId(x.userId);
+ return{id:x.id,userId:x.userId,userName:u?u.name:'محذوف',username:u?u.username:'',
+  packageId:x.packageId||'',title:x.title||'',coins:x.coins||0,diamonds:x.diamonds||0,
+  bonusCoins:x.bonusCoins||0,bonusDiamonds:x.bonusDiamonds||0,
+  vip:x.vip||0,durationDays:x.durationDays||30,
+  amountHalalas:x.amountHalalas||0,currency:x.currency||'SAR',
+  transferAmountText:x.transferAmountText||'',reference:x.reference||'',
+  status:x.status,created:x.created||0,decidedAt:x.decidedAt||null,
+  decisionReason:x.decisionReason||'',decidedByName:x.decidedByName||'',
+  balanceAfter:(x.balanceAfterCoins!==undefined||x.balanceAfterDiamonds!==undefined)
+   ?{coins:x.balanceAfterCoins||0,diamonds:x.balanceAfterDiamonds||0}:null};}
+function manualTopupFor(u){ensureManual();
+ return{settings:manualSettingsPub(),packages:packagesList(),
+  requests:db.manualTopupRequests.filter(x=>x.userId===u.id)
+   .sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).map(manualPub)};}
+app.get('/api/manual-topup',auth,(q,r)=>r.json(manualTopupFor(q.user)));
+app.post('/api/manual-topup/request',auth,(q,r)=>{
+ const s=ensureManual();
+ if(!manualConfigured(s))return r.status(503).json({error:'الشحن اليدوي غير مضبوط بعد — المالك ما حط وسيلة التحويل'});
+ if(!s.enabled)return r.status(503).json({error:'الشحن اليدوي موقوف حاليًا من المالك'});
+ if(idem(q,r))return;
+ const mine=db.manualTopupRequests.filter(x=>x.userId===q.user.id);
+ if(mine.filter(x=>x.status==='pending').length>=5)
+  return r.status(429).json({error:'عندك 5 طلبات شحن يدوي معلّقة — انتظر قرار المالك فيها أول'});
+ const dayAgo=Date.now()-86400000;
+ if(mine.filter(x=>(x.created||0)>dayAgo).length>=10)
+  return r.status(429).json({error:'طلبات شحن يدوي كثيرة اليوم، حاول بكرة'});
+ const reference=clean(q.body.reference,300);
+ const transferAmountText=clean(q.body.transferAmountText,60);
+ let snap;
+ const packageId=clean(q.body.packageId,40);
+ if(packageId){
+  const p=pkgById(packageId);
+  if(!p)return r.status(400).json({error:'باقة غير موجودة أو مخفية'});
+  snap={packageId:p.id,title:p.title,
+   coins:p.totalCoins!==undefined?p.totalCoins:(p.coins||0)+(p.bonusCoins||0),
+   diamonds:p.totalDiamonds!==undefined?p.totalDiamonds:(p.diamonds||0)+(p.bonusDiamonds||0),
+   bonusCoins:p.bonusCoins||0,bonusDiamonds:p.bonusDiamonds||0,
+   vip:p.vip||0,durationDays:p.durationDays||30,
+   amountHalalas:p.amount,currency:p.currency||'SAR'};
+ }else{
+  const coins=Number(q.body.coins||0),diamonds=Number(q.body.diamonds||0);
+  if(!Number.isInteger(coins)||!Number.isInteger(diamonds)||coins<0||diamonds<0
+   ||coins>1000000||diamonds>100000)
+   return r.status(400).json({error:'كمية مخصصة صحيحة ضمن الحد (كوينز حتى 1,000,000، ماسات حتى 100,000) — الكسور مرفوضة، ما انقصّ شي'});
+  if(!coins&&!diamonds)return r.status(400).json({error:'اختر باقة أو اكتب كمية كوينز/ماسات مخصصة'});
+  if(!transferAmountText)return r.status(400).json({error:'اكتب مبلغ التحويل اللي حوّلته (مثال: 5000 ريال يمني)'});
+  snap={packageId:'',title:'شحن يدوي مخصص',coins,diamonds,bonusCoins:0,bonusDiamonds:0,
+   vip:0,durationDays:30,amountHalalas:0,currency:'SAR'};
+ }
+ const req=Object.assign({id:'mt_'+crypto.randomBytes(8).toString('hex'),
+  userId:q.user.id,transferAmountText,reference,status:'pending',
+  created:Date.now(),decidedAt:null,decisionReason:'',decidedByName:''},snap);
+ db.manualTopupRequests.unshift(req);save();
+ const owner=byId(db.firstAdminId);
+ if(owner&&owner.id!==q.user.id)
+  notify(owner.id,'🏦 طلب شحن يدوي جديد من '+q.user.name+': '+req.title
+   +(req.coins?' 🪙 '+req.coins:'')+(req.diamonds?' 💎 '+req.diamonds:'')
+   +(req.vip?' 👑 VIP'+req.vip:'')
+   +(transferAmountText?' • حوّل: '+transferAmountText:'')
+   +' — راجعه في لوحة التحكم','payment',{kind:'manual-topup',id:req.id});
+ notify(q.user.id,'وصل طلب الشحن اليدوي: '+req.title+' — بانتظار تأكيد المالك 🏦','payment',
+  {kind:'manual-topup',id:req.id});
+ r.json({ok:true,request:manualPub(req),
+  note:'ما تُضاف العملات إلا بعد ما يؤكد المالك وصول التحويل ويقبل الطلب.'});});
+app.post('/api/manual-topup/cancel',auth,(q,r)=>{
+ ensureManual();
+ const req=db.manualTopupRequests.find(x=>x.id===clean(q.body.id,60)&&x.userId===q.user.id);
+ if(!req)return r.status(404).json({error:'الطلب غير موجود'});
+ if(req.status==='cancelled')return r.json({ok:true,already:true,request:manualPub(req)});
+ if(req.status!=='pending')return r.status(409).json({error:'طلب محسوم ما ينلغي',request:manualPub(req)});
+ req.status='cancelled';req.decidedAt=Date.now();req.decisionReason='ألغاه المستخدم';
+ req.decidedByName=q.user.name;save();
+ r.json({ok:true,request:manualPub(req)});});
+app.get('/api/owner/manual-topup',auth,ownerOnly,(q,r)=>{
+ ensureManual();
+ const all=db.manualTopupRequests.slice()
+  .sort((a,b)=>((a.status==='pending'?0:1)-(b.status==='pending'?0:1))||((b.created||0)-(a.created||0)));
+ r.json({settings:manualSettingsPub(),
+  pendingCount:all.filter(x=>x.status==='pending').length,
+  requests:all.slice(0,100).map(manualPub)});});
+app.post('/api/owner/manual-topup/settings',auth,ownerOnly,(q,r)=>{
+ ensureManual();const s=db.manualTopupSettings;
+ s.methodName=clean(q.body.methodName,60);
+ s.accountNumber=clean(q.body.accountNumber,80);
+ s.beneficiary=clean(q.body.beneficiary,80);
+ s.notes=clean(q.body.notes,300);
+ s.enabled=q.body.enabled!==false;
+ logAdmin(q.user,'manual-topup-settings',
+  (manualConfigured(s)?'مضبوط: '+s.methodName:'غير مكتمل')+(s.enabled?'':' • موقوف'));
+ save();r.json({ok:true,settings:manualSettingsPub()});});
+app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
+ ensureManual();
+ if(idem(q,r))return;
+ const req=db.manualTopupRequests.find(x=>x.id===clean(q.body.id,60));
+ if(!req)return r.status(404).json({error:'الطلب غير موجود'});
+ if(req.status!=='pending')
+  return r.status(409).json({error:'الطلب محسوم أصلًا ('+req.status+') — ما انضافت عملات مرة ثانية',
+   request:manualPub(req)});
+ if(q.body.confirm!==true)return r.status(400).json({error:'لازم تأكيد القرار'});
+ const action=clean(q.body.action,10);
+ const reason=clean(q.body.reason,200);
+ const u=byId(req.userId);
+ if(action==='reject'){
+  if(reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
+  req.status='rejected';req.decidedAt=Date.now();req.decisionReason=reason;
+  req.decidedByName=q.user.name;
+  logAdmin(q.user,'manual-topup-reject',req.id+' | '+reason);save();
+  if(u)notify(u.id,'انرفض طلب الشحن اليدوي: '+req.title+' — السبب: '+reason,'payment',
+   {kind:'manual-topup',id:req.id});
+  return r.json({ok:true,request:manualPub(req)});}
+ if(action!=='accept')return r.status(400).json({error:'قرار غير معروف'});
+ if(!u)return r.status(400).json({error:'حساب صاحب الطلب محذوف — ارفض الطلب بسبب'});
+ const finalReason=reason||'تأكد وصول التحويل اليدوي';
+ // grant exactly the snapshot taken at request time, exactly once (status guard above)
+ u.coins=(u.coins||0)+(req.coins||0);u.diamonds=(u.diamonds||0)+(req.diamonds||0);
+ if(req.vip>0&&!u.isAdmin){
+  req.vipGranted={level:Math.min(10,req.vip),prevVip:u.vip||0,
+   prevExpiresAt:u.vipExpiresAt||null,at:Date.now()};
+  u.vip=Math.max(vipLevel(u),Math.min(10,req.vip));
+  u.vipExpiresAt=Math.max(Date.now(),u.vipExpiresAt||0)+(req.durationDays||30)*86400000;
+  u.vipWarnedFor=null;if(typeof syncVipItems==='function')syncVipItems(u);
+  if(typeof pushVipSockets==='function')pushVipSockets(u);}
+ req.status='approved';req.decidedAt=Date.now();req.decisionReason=finalReason;
+ req.decidedByName=q.user.name;
+ req.balanceAfterCoins=u.coins;req.balanceAfterDiamonds=u.diamonds;
+ db.balanceLog=db.balanceLog||[];
+ db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,
+  kind:'manual-topup',manualRequestId:req.id,title:req.title,
+  coinsDelta:req.coins||0,diamondsDelta:req.diamonds||0,
+  coins:u.coins,diamonds:u.diamonds,at:Date.now(),by:q.user.name,byId:q.user.id,
+  reason:finalReason});
+ const detail='شحن يدوي '+req.id+': '+req.title
+  +(req.coins?' 🪙 +'+req.coins:'')+(req.diamonds?' 💎 +'+req.diamonds:'')
+  +(req.vip?' 👑 VIP'+req.vip+' ('+(req.durationDays||30)+' يوم)':'');
+ if(typeof grantLogAdd==='function')grantLogAdd(q,u,'grant','manual-topup',detail,finalReason);
+ else logAdmin(q.user,'manual-topup-accept',u.username+' '+detail+' | '+finalReason);
+ save();
+ notify(u.id,'تم قبول طلب الشحن اليدوي: '+req.title+' ✅'
+  +(req.coins?' 🪙 +'+req.coins:'')+(req.diamonds?' 💎 +'+req.diamonds:'')
+  +(req.vip?' 👑 VIP'+req.vip:'')
+  +' — رصيدك الآن 🪙 '+u.coins+' 💎 '+u.diamonds,'payment',
+  {kind:'manual-topup',id:req.id});
+ r.json({ok:true,request:manualPub(req),
+  user:Object.assign(pub(u),{coins:u.coins,diamonds:u.diamonds})});});
 
 app.use((err,q,r,n)=>{console.error('route error',err&&err.message);
  if(r.headersSent)return n(err);
