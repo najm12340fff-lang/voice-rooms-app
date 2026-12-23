@@ -515,20 +515,20 @@ app.use((err,q,r,next)=>{db.errorLog=db.errorLog||[];db.errorLog.unshift({msg:cl
  db.errorLog=db.errorLog.slice(0,200);save();r.status(500).json({error:'صار خطأ بالخادم'});});
 
 const FIXED=['ملتقى الأحبة','عمار شهد نتالي','ملتقى الأحبة عمار شهد نتالي'];
-let rooms=FIXED.map((name,i)=>({id:'room'+(i+1),name,ownerId:null,ownerName:'نجم',fixed:true,passHash:null,bg:'',desc:'',category:'عام',cover:'',seatsCount:9,speakMode:'open',locked:false,suspended:false,mods:{},lockedSeats:[],visits:0,activity:0,createdAt:Date.now(),totalDuration:0,gameScores:{},seats:Array(9).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null}));
-for(const x of db.rooms){const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,mods:x.mods||{},lockedSeats:x.lockedSeats||[],visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null});}
+let rooms=FIXED.map((name,i)=>({id:'room'+(i+1),name,ownerId:null,ownerName:'نجم',fixed:true,passHash:null,bg:'',desc:'',category:'عام',cover:'',seatsCount:9,speakMode:'open',locked:false,suspended:false,mods:{},lockedSeats:[],visits:0,activity:0,createdAt:Date.now(),totalDuration:0,gameScores:{},seats:Array(9).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null}));
+for(const x of db.rooms){const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,mods:x.mods||{},lockedSeats:x.lockedSeats||[],visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
 const roomList=()=>rooms.map(r=>({id:r.id,name:r.name,ownerId:r.ownerId,ownerName:r.ownerName,count:Object.keys(r.users).length,private:!!r.passHash,fixed:r.fixed,desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',seatsCount:r.seatsCount||9,entryMode:r.entryMode||'public',locked:!!r.locked,suspended:!!r.suspended,visits:r.visits||0,activity:r.activity||0,createdAt:r.createdAt||null}));
 const broadcastRooms=()=>io.emit('rooms',roomList());
 const findRoom=s=>rooms.find(x=>x.id===s.data.roomId);
 const hostId=r=>r.ownerId||(r.seats[0]&&r.users[r.seats[0]]?r.users[r.seats[0]].userId:null);
 function sync(r){io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hostId(r),ownerId:r.ownerId,bg:r.bg||'',desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',
  seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},count:Object.keys(r.users).length,
- supporters:supportersOf(g=>g.roomId===r.id).slice(0,10),gameScores:r.gameScores||{},
+ supporters:supportersOf(g=>g.roomId===r.id).slice(0,10),gameScores:r.gameScores||{},ludo:ludoPub(r),
  seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
  users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId)})),requests:r.requests});}
 function leaveRoom(s){const r=findRoom(s);if(!r)return;const u=r.users[s.id];if(u&&u.joinedAt)r.totalDuration=(r.totalDuration||0)+(Date.now()-u.joinedAt);
  if(u&&u.seat!==null)r.seats[u.seat]=null;delete r.users[s.id];delete r.muted[s.id];
- r.requests=r.requests.filter(x=>x.socketId!==s.id);s.leave(r.id);s.data.roomId=null;sync(r);broadcastRooms();}
+ r.requests=r.requests.filter(x=>x.socketId!==s.id);ludoLeave(r,s);s.leave(r.id);s.data.roomId=null;sync(r);broadcastRooms();}
 const QUESTIONS=[
  ['عاصمة السعودية؟',['الرياض','جدة','مكة'],0,'ثقافة'],['كم عدد أيام الأسبوع؟',['5','7','10'],1,'عام'],['أكبر كوكب؟',['الأرض','المريخ','المشتري'],2,'ثقافة'],
  ['لون السماء الصافية؟',['أزرق','أخضر','أحمر'],0,'عام'],['كم 5+7؟',['10','12','14'],1,'ألعاب'],['أسرع حيوان بري؟',['الأسد','الفهد','الحصان'],1,'ثقافة'],
@@ -539,6 +539,53 @@ const QUESTIONS=[
  ['عاصمة اليابان؟',['سيول','طوكيو','بكين'],1,'ثقافة'],['أقرب كوكب للشمس؟',['عطارد','الزهرة','الأرض'],0,'ثقافة'],
  ['كم عدد ألوان قوس قزح؟',['5','6','7'],2,'عام'],['أكبر قارة؟',['أفريقيا','آسيا','أوروبا'],1,'ثقافة']];
 const WORDS=[['قهوة','مشروب عربي مشهور'],['مطر','ينزل من السحاب'],['قمر','يضيء الليل'],['بحر','ماء واسع ومالح'],['كتاب','تقرأ فيه'],['سيارة','وسيلة نقل'],['وردة','زهرة جميلة'],['نجم','يلمع بالسماء'],['باب','تدخل منه'],['شمس','تشرق كل صباح']];
+
+// ===== Ludo (اللودو الأصلي) — server-authoritative, inside rooms =====
+const LUDO_COLORS=[{id:'red',name:'الأحمر',hex:'#e11d48',offset:0},{id:'green',name:'الأخضر',hex:'#16a34a',offset:13},
+ {id:'yellow',name:'الأصفر',hex:'#ca8a04',offset:26},{id:'blue',name:'الأزرق',hex:'#2563eb',offset:39}];
+const LUDO_SAFE=[0,8,13,21,26,34,39,47]; // start squares + star squares
+function ludoPub(r){const g=r.ludo;if(!g)return null;
+ return {phase:g.phase,creatorSocketId:g.creatorSocketId,creatorUserId:g.creatorUserId,turn:g.turn,dice:g.dice,
+  movable:g.movable||[],winner:g.winner||null,lastEvent:g.lastEvent||'',
+  players:g.players.map((pl,i)=>({idx:i,socketId:pl.socketId,userId:pl.userId,name:pl.name,
+   color:LUDO_COLORS[pl.color].id,colorName:LUDO_COLORS[pl.color].name,hex:LUDO_COLORS[pl.color].hex,
+   pieces:pl.pieces.slice(),finished:pl.pieces.filter(x=>x===56).length,connected:pl.connected!==false,out:!!pl.out}))};}
+function ludoEmit(r){io.to(r.id).emit('ludo',ludoPub(r));}
+function ludoChat(r,text){io.to(r.id).emit('chat',{name:'🎲 لودو',text});}
+function ludoMovable(pl,dice){const out=[];pl.pieces.forEach((pos,i)=>{if(pos===56)return;
+ if(pos===-1){if(dice===6)out.push(i);}else if(pos+dice<=56)out.push(i);});return out;}
+function ludoNextTurn(r,extra){const g=r.ludo;if(!g||g.phase==='finished')return;
+ g.dice=null;g.movable=[];g.phase='rolling';g.sixStreak=extra?(g.sixStreak||0):0;
+ if(extra&&!g.players[g.turn].out)return;
+ const n=g.players.length;
+ for(let k=0;k<n;k++){g.turn=(g.turn+1)%n;if(!g.players[g.turn].out)return;}}
+function ludoFinish(r,pl,reason){const g=r.ludo;g.phase='finished';g.dice=null;g.movable=[];
+ g.winner={idx:g.players.indexOf(pl),name:pl.name,color:LUDO_COLORS[pl.color].id};
+ g.lastEvent='🏆 فاز '+pl.name+' بلعبة اللودو'+(reason?' ('+reason+')':'');
+ if(pl.userId){const u=byId(pl.userId);if(u){u.points=(u.points||0)+50;addXp(u,50);save();}}
+ r.gameScores=r.gameScores||{};r.gameScores[pl.name]=(r.gameScores[pl.name]||0)+50;
+ r.activity=(r.activity||0)+5;
+ ludoChat(r,g.lastEvent+' +50 نقطة خبرة 🎉');ludoEmit(r);sync(r);}
+function ludoLeave(r,s){const g=r.ludo;if(!g)return;
+ const i=g.players.findIndex(pl=>pl.socketId===s.id);if(i<0)return;
+ if(g.phase==='lobby'){g.players.splice(i,1);g.players.forEach((pl,k)=>pl.color=k);
+  if(!g.players.length)r.ludo=null;
+  else if(g.creatorSocketId===s.id){g.creatorSocketId=g.players[0].socketId;g.creatorUserId=g.players[0].userId;}
+  ludoEmit(r);return;}
+ if(g.phase==='finished')return;
+ const pl=g.players[i];pl.out=true;pl.connected=false;pl.pieces=[-1,-1,-1,-1];
+ g.lastEvent=pl.name+' انسحب من لعبة اللودو';
+ const alive=g.players.filter(x=>!x.out);
+ if(alive.length===1){ludoFinish(r,alive[0],'انسحاب الباقين');return;}
+ if(g.turn===i)ludoNextTurn(r,false);
+ ludoChat(r,g.lastEvent);ludoEmit(r);}
+function ludoStartGame(r){const g=r.ludo;if(!g)return;
+ g.players.forEach(pl=>{pl.pieces=[-1,-1,-1,-1];pl.out=false;pl.connected=true;});
+ g.phase='rolling';g.turn=0;g.dice=null;g.movable=[];g.winner=null;g.sixStreak=0;
+ g.lastEvent='بدأت لعبة اللودو 🎲 دور '+g.players[0].name;
+ r.activity=(r.activity||0)+3;
+ ludoChat(r,g.lastEvent+' — اللاعبون: '+g.players.map(pl=>pl.name+' ('+LUDO_COLORS[pl.color].name+')').join('، '));
+ ludoEmit(r);}
 io.on('connection',s=>{
  const token=s.handshake.auth&&s.handshake.auth.token;const uid=token&&db.sessions[token];const me=uid&&byId(uid);
  s.data={roomId:null,userId:me?me.id:null,name:me?me.name:'ضيف',color:me?me.color:'#888',vip:me?vipLevel(me):0,isAdmin:!!(me&&me.isAdmin),lastChat:0};
@@ -556,7 +603,7 @@ io.on('connection',s=>{
   const meta={id,name,ownerId:s.data.userId,ownerName:s.data.name,passHash:p.password?hash(String(p.password).slice(0,50)):null,
    desc:clean(p.desc,160),category:CATEGORIES.includes(p.category)?p.category:'عام',cover,bg,seatsCount:sc,
    speakMode:p.speakMode==='request'?'request':'open',entryMode:p.entryMode==='friends'?'friends':'public',locked:false,suspended:false,mods:{},lockedSeats:[],visits:0,activity:0,createdAt:Date.now(),totalDuration:0};
-  db.rooms.push(meta);save();rooms.push({...meta,fixed:false,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null});
+  db.rooms.push(meta);save();rooms.push({...meta,fixed:false,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});
   const meU=byId(s.data.userId);if(meU)addXp(meU,10);
   broadcastRooms();ack&&ack({ok:true,room:{id,name}});});
  s.on('join',(p,ack)=>{const r=rooms.find(x=>x.id===(p&&p.roomId));if(!r)return ack&&ack({ok:false,error:'الروم غير موجود'});
@@ -674,6 +721,63 @@ io.on('connection',s=>{
    r.gameScores=r.gameScores||{};r.gameScores[s.data.name]=(r.gameScores[s.data.name]||0)+15;
    io.to(r.id).emit('chat',{name:'🔤 تخمين كلمة',text:s.data.name+' خمّن صح 🎉 الكلمة: '+r.wordGame.word+' +15 نقطة'});
    r.wordGame=null;sync(r);}else s.emit('roomError','تخمين غلط، حاول مرة ثانية');});
+ s.on('ludoCreate',()=>{const r=findRoom(s);if(!r||!r.users[s.id])return;
+  if(r.ludo&&r.ludo.phase!=='finished')return s.emit('roomError','في لعبة لودو شغالة بالغرفة 🎲');
+  r.ludo={phase:'lobby',creatorSocketId:s.id,creatorUserId:s.data.userId,turn:0,dice:null,movable:[],winner:null,sixStreak:0,
+   lastEvent:s.data.name+' فتح طاولة لودو، بانتظار لاعبين (2 إلى 4)',
+   players:[{socketId:s.id,userId:s.data.userId,name:s.data.name,color:0,pieces:[-1,-1,-1,-1],connected:true,out:false}]};
+  ludoChat(r,'🎲 '+s.data.name+' فتح لعبة لودو — اضغط «العب لودو» للانضمام');ludoEmit(r);});
+ s.on('ludoJoin',()=>{const r=findRoom(s);if(!r||!r.users[s.id]||!r.ludo)return;
+  const g=r.ludo;
+  if(g.players.some(pl=>pl.socketId===s.id||(s.data.userId&&pl.userId===s.data.userId)))return s.emit('roomError','أنت أصلًا باللعبة 🎲');
+  if(g.phase!=='lobby')return s.emit('roomError','اللعبة بدأت، تقدر تتفرج 👀');
+  if(g.players.length>=4)return s.emit('roomError','الطاولة مليانة (4 لاعبين)');
+  g.players.push({socketId:s.id,userId:s.data.userId,name:s.data.name,color:g.players.length,pieces:[-1,-1,-1,-1],connected:true,out:false});
+  g.lastEvent=s.data.name+' انضم للودو ('+g.players.length+'/4)';ludoEmit(r);});
+ s.on('ludoStart',()=>{const r=findRoom(s);if(!r||!r.ludo)return;const g=r.ludo;
+  const isCreator=g.creatorSocketId===s.id||(s.data.userId&&g.creatorUserId===s.data.userId);
+  if(!isCreator&&!canManage(r,s.data.userId))return s.emit('roomError','بدء اللعبة من صاحب الطاولة أو مشرف الغرفة');
+  if(g.phase==='rolling'||g.phase==='moving')return s.emit('roomError','اللعبة شغالة أصلًا');
+  if(g.players.length<2)return s.emit('roomError','يلزم لاعبين على الأقل لبدء اللودو');
+  ludoStartGame(r);});
+ s.on('ludoEnd',()=>{const r=findRoom(s);if(!r||!r.ludo)return;const g=r.ludo;
+  const isPlayer=g.players.some(pl=>pl.socketId===s.id);
+  const isCreator=g.creatorSocketId===s.id||(s.data.userId&&g.creatorUserId===s.data.userId);
+  if(!isPlayer&&!isCreator&&!canManage(r,s.data.userId))return s.emit('roomError','إنهاء اللعبة من اللاعبين أو مشرف الغرفة');
+  r.ludo=null;ludoChat(r,'انتهت طاولة اللودو 🎲');io.to(r.id).emit('ludo',null);});
+ s.on('ludoRoll',()=>{const r=findRoom(s);if(!r||!r.ludo)return;const g=r.ludo;
+  if(g.phase!=='rolling')return;
+  const pl=g.players[g.turn];if(!pl||pl.socketId!==s.id)return s.emit('roomError','مو دورك الحين 🎲');
+  const dice=1+Math.floor(Math.random()*6);g.dice=dice;
+  g.sixStreak=dice===6?(g.sixStreak||0)+1:0;
+  if(g.sixStreak>=3){g.lastEvent=pl.name+' جاب 6 ثلاث مرات ورا بعض، راح دوره 😅';
+   ludoChat(r,g.lastEvent);ludoNextTurn(r,false);ludoEmit(r);return;}
+  g.movable=ludoMovable(pl,dice);
+  if(!g.movable.length){g.lastEvent=pl.name+' رمى '+dice+' وما عنده حركة ممكنة';
+   ludoChat(r,g.lastEvent);ludoNextTurn(r,false);ludoEmit(r);return;}
+  g.phase='moving';g.lastEvent=pl.name+' رمى النرد: '+dice+(dice===6?' 🎉 دور إضافي بعد الحركة':'');
+  ludoEmit(r);});
+ s.on('ludoMove',idx=>{const r=findRoom(s);if(!r||!r.ludo)return;const g=r.ludo;
+  if(g.phase!=='moving')return;
+  const pl=g.players[g.turn];if(!pl||pl.socketId!==s.id)return s.emit('roomError','مو دورك الحين 🎲');
+  const i=+idx;if(!Number.isInteger(i)||!g.movable.includes(i))return s.emit('roomError','هذي القطعة ما تقدر تتحرك بالنرد الحالي');
+  const dice=g.dice;let extra=dice===6,captured=[],reached=false;
+  if(pl.pieces[i]===-1){pl.pieces[i]=0;g.lastEvent=pl.name+' طلّع قطعة من البيت 🏠';}
+  else{pl.pieces[i]+=dice;g.lastEvent=pl.name+' حرّك قطعة إلى '+pl.pieces[i];}
+  const pos=pl.pieces[i];
+  if(pos===56){reached=true;extra=true;g.lastEvent=pl.name+' وصّل قطعة للمركز ⭐ ('+pl.pieces.filter(x=>x===56).length+'/4)';}
+  else if(pos>=0&&pos<=50){const global=(LUDO_COLORS[pl.color].offset+pos)%52;
+   if(!LUDO_SAFE.includes(global)){
+    for(const op of g.players){if(op===pl||op.out)continue;
+     op.pieces.forEach((opPos,oi)=>{if(opPos>=0&&opPos<=50&&(LUDO_COLORS[op.color].offset+opPos)%52===global){
+      op.pieces[oi]=-1;captured.push(op.name);}});}
+    if(captured.length){extra=true;g.lastEvent=pl.name+' أكل قطعة '+captured.join(' و')+' ورجعها البيت 💥 دور إضافي';}}}
+  if(pl.pieces.every(x=>x===56)){ludoFinish(r,pl,'أدخل قطعه الأربع');return;}
+  ludoChat(r,g.lastEvent);
+  ludoNextTurn(r,extra);
+  if(extra&&g.phase!=='finished')g.lastEvent+=' — دورك مرة ثانية يا '+pl.name;
+  else if(g.phase!=='finished')g.lastEvent+=' — الدور على '+g.players[g.turn].name;
+  ludoEmit(r);});
  s.on('disconnect',()=>{leaveRoom(s);broadcastActive();});
 });
 
