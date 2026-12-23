@@ -196,7 +196,7 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('giftReceived',m=>toast(m.type==='support'?('💎 '+m.fromName+' دعمك بـ '+m.cost+' كوينز'):('🎁 '+m.fromName+' أرسل لك '+m.icon+' '+m.title)));
  socket.on('react',m=>fly(m.emoji));
  socket.on('dm',onDm);socket.on('dmBlocked',()=>toast('هذا الشخص حاظرك'));
- socket.on('notif',n=>{toast('🔔 '+n.text);loadNotifs();});
+ socket.on('notif',n=>{if(n.type!=='dm')toast('🔔 '+n.text);loadNotifs();});
  socket.on('invite',m=>{if(confirm(m.from+' دعاك لروم '+m.roomName+'، تدخل؟'))joinRoom(m.roomId);});
  socket.on('kicked',t=>{toast(t);exitRoomUI();});
  socket.on('forceMute',v=>{forceMuted=v;applyMute();toast(v?'كتمك المضيف':'فك المضيف الكتم');});
@@ -231,10 +231,10 @@ window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,password
 window.joinRoom=id=>{const pw='';socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:pw},r=>{
  if(r&&!r.ok){if(r.needPass){const p=prompt('هذا روم خاص، اكتب كلمة السر');if(p)socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:p},r2=>{if(r2&&!r2.ok)toast(r2.error);else enterRoom(id);});}
   else toast(r.error);return;}enterRoom(id);});};
-function enterRoom(id){curRoom=id;mySeat=null;$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
+function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
-function exitRoomUI(){curRoom=null;mySeat=null;stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
+function exitRoomUI(){curRoom=null;mySeat=null;window._histFor=null;window._chatBuf=[];stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
 $('exitRoom').onclick=()=>{socket.emit('leave');exitRoomUI();};
 $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
  if(navigator.share)try{await navigator.share({title:'ملتقى الأحبة',url});return;}catch(e){}
@@ -286,7 +286,7 @@ $('emojiBtn').onclick=()=>panel('<h3>إيموجي</h3><div class="emojiRow">'+['
 $('giftBtn').onclick=()=>openGiftPanel();
 $('imgBtn').onclick=()=>$('imgFile').click();
 $('imgFile').onchange=()=>{const f=$('imgFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const sc=Math.min(1,800/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
- const url=c.toDataURL('image/jpeg',.72);if(dmTarget)socket.emit('dm',{toUserId:dmTarget.id,to:dmTarget.socketId,image:url});else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
+ const url=c.toDataURL('image/jpeg',.72);if(dmTarget&&dmTarget.id&&$('dmBox')&&!$('panel').hidden){const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);dmBubble('<img src="'+url+'"><div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);socket.emit('dm',{toUserId:dmTarget.id,image:url},res=>{const el=document.getElementById(sid);if(!el)return;el.textContent=(res&&res.ok)?(res.delivered?'✓✓ مستلمة':'✓ مرسلة'):('❌ لم تُرسل'+(res&&res.error?' — '+res.error:''));if(res&&res.id)el.dataset.dmid=res.id;});}else if(dmTarget&&$('panel')&&!$('panel').hidden){toast('سجّل دخولك للرسائل الخاصة');}else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
 let recorder=null,chunks=[];
 $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';return;}
  try{const st=await navigator.mediaDevices.getUserMedia({audio:true});recorder=new MediaRecorder(st);chunks=[];
@@ -374,12 +374,19 @@ async function onSignal({from,data}){if(!curRoom||!data)return;const p=ensurePee
    else p._iceQueue.push(data.ice);}
  }catch(e){console.warn('signal error',e&&e.message);}}
 /* DM */
-window.openDm=(id,name)=>{dmTarget={id,name};showDm();};
+window.openDm=(id,name)=>{if(id&&window.openDmRead&&!window._inDmRead){window._inDmRead=true;Promise.resolve(openDmRead(id,name)).finally(()=>window._inDmRead=false);return;}dmTarget={id,name};showDm();};
 window.openDmSocket=(socketId,name)=>{dmTarget={socketId,name};showDm();};
 function showDm(){panel('<h3>خاص مع '+esc(dmTarget.name)+'</h3><div id="dmBox"></div><div class="row"><input id="dmInput" class="field grow" placeholder="اكتب رسالتك..."><button class="small" onclick="sendDm()">إرسال</button><button class="small2" onclick="document.getElementById(\'imgFile\').click()">🖼️</button></div>');
  $('dmInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendDm();});}
 window.sendDm=()=>{const t=$('dmInput').value.trim();if(!t)return;$('dmInput').value='';
- if(!dmTarget.id)return toast('الخاص للأعضاء المسجلين فقط');socket.emit('dm',{toUserId:dmTarget.id,text:t,replyTo:window._dmReply||null});window._dmReply=null;dmBubble(t,true);};
+ if(!dmTarget.id)return toast('الخاص للأعضاء المسجلين فقط');
+ const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);
+ dmBubble(esc(t)+'<div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);
+ socket.emit('dm',{toUserId:dmTarget.id,text:t,replyTo:window._dmReply||null},res=>{
+  const el=document.getElementById(sid);if(!el)return;
+  if(res&&res.ok){el.textContent=res.delivered?'✓✓ مستلمة':'✓ مرسلة';el.dataset.dmid=res.id;}
+  else el.textContent='❌ لم تُرسل'+(res&&res.error?' — '+res.error:'');});
+ window._dmReply=null;};
 function dmBubble(html,mine){const b=$('dmBox');if(!b)return;const d=document.createElement('div');d.className='dmMsg'+(mine?' me':'');d.innerHTML=html;b.appendChild(d);}
 function onDm(m){if(blocked.includes(m.fromUserId))return;
  if(!dmTarget||(dmTarget.id!==m.fromUserId&&dmTarget.socketId!==m.from)){dmTarget={id:m.fromUserId,socketId:m.from,name:m.name};showDm();toast('رسالة خاصة من '+m.name);}
@@ -854,7 +861,7 @@ window.toggleMotion=v=>{localStorage.reduceMotion=v?'1':'0';document.body.classL
 window.friendRespond=async(id,accept)=>{try{await api('/api/friends/respond',{id,accept});toast(accept?'صار صديقك 👥':'انرفض الطلب');renderMe();}catch(e){toast(e.message);}};
 window.friendRemove=async id=>{try{await api('/api/friends/remove',{id});renderMe();}catch(e){toast(e.message);}};
 window.savePrivacy=async()=>{const prefs={};document.querySelectorAll('.notifPref').forEach(c=>prefs[c.dataset.k]=c.checked);
- try{const j=await api('/api/profile',{privacy:{showProfile:$('privProfile').checked,allowDm:$('privDm').checked},notifPrefs:prefs});
+ try{const j=await api('/api/profile',{privacy:{showProfile:$('privProfile').checked,dmFrom:(document.getElementById('dmFromSel')||{}).value||(me.privacy&&me.privacy.dmFrom)||($('privDm').checked?'all':'friends')},notifPrefs:prefs});
  me=j.user;toast('انحفظت الإعدادات ✓');}catch(e){toast(e.message);}};
 /* store: wallet + receipt */
 const _loadStore=loadStore;
@@ -1239,7 +1246,7 @@ renderMe=async function(){await _renderMe3();if(!me)return;
  $('meBox').appendChild(div);};
 window.saveSeenPrivacy=async function(){localStorage.soundFx=$('soundFx').checked?'1':'0';
  try{const j=await api('/api/profile',{privacy:{showProfile:!me.privacy||me.privacy.showProfile!==false,
-  allowDm:!me.privacy||me.privacy.allowDm!==false,showLastSeen:$('privSeen').checked}});
+  dmFrom:(me.privacy&&me.privacy.dmFrom)||'all',showLastSeen:$('privSeen').checked}});
   me=j.user;toast('انحفظت الإعدادات ✓');}catch(e){toast(e.message);}};
 /* --- admin: balance grant/deduct + verification --- */
 const _loadAdmin3=window.loadAdmin;
@@ -1396,7 +1403,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.1.0';
+const APP_VERSION='4.2.4';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1481,7 +1488,7 @@ const nav=document.querySelector('.nav');
 if(nav){nav.innerHTML=
  '<button data-v="home" class="on">🏠<br>الرئيسية</button>'+
  '<button data-v="discover">🔎<br>اكتشاف</button>'+
- '<button data-v="messages">✉️<br>الرسائل</button>'+
+ '<button data-v="messages">✉️<br>الرسائل <span id="dmBadge" class="badge" hidden>0</span></button>'+
  '<button data-v="friends">👥<br>الأصدقاء</button>'+
  '<button data-v="store">🛒<br>المتجر</button>'+
  '<button data-v="me">👤<br>حسابي</button>';
@@ -1539,7 +1546,7 @@ window.loadConversations=async function(){
    ||'<p class="mut">لا محادثات بعد</p>';
  }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
 };
-window.muteChatV4=async key=>{try{const j=await api('/api/dms/mute',{key});toast(j.muted?'كتمت المحادثة 🔕':'فكيت الكتم 🔔');loadConversations();}catch(e){toast(e.message);}};
+window.muteChatV4=async key=>{try{const j=await api('/api/dms/mute',{key});if(me)me.mutedChats=j.mutedChats||[];toast(j.muted?'كتمت المحادثة 🔕':'فكيت الكتم 🔔');loadConversations();}catch(e){toast(e.message);}};
 window.openDmRead=async(id,name)=>{openDm(id,name);
  try{await api('/api/dms/read',{id});const j=await api('/api/dms/'+id);
   const b=document.getElementById('dmBox');if(b)b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+esc(m.text||'')+(m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+'</div></div>').join('');
@@ -1718,7 +1725,7 @@ connect=function(){_connectV4();
   if(el)el.textContent=Object.entries(m.reactions||{}).filter(([,v])=>v.length).map(([e,v])=>e+' '+v.length).join(' ');});
  socket.on('chatDelete',m=>{const el=document.querySelector('[data-mid="'+m.id+'"]');if(el)el.remove();});
  socket.on('groupDm',m=>{if(curGroup&&m.groupId===curGroup.id)openGroup(curGroup.id,curGroup.name);
-  else toast('👥 '+m.groupName+': '+m.name);});
+  else if(!((me&&me.mutedChats)||[]).includes(m.groupId))toast('👥 '+m.groupName+': '+m.name);});
  socket.on('dmRead',()=>toast('✓✓ قُرئت رسالتك'));
  socket.on('appSettings',()=>loadAppSettings());
  socket.on('adminEvent',ev=>toast('🎉 فعالية: '+ev.title));
@@ -1727,8 +1734,11 @@ connect=function(){_connectV4();
   d.style.background=socket.connected?'#22c55e':'#ef4444';d.title=socket.connected?'متصل':'منقطع';};
  socket.on('connect',dot);socket.on('disconnect',dot);dot();
  /* chat history on join */
- socket.on('sync',d=>{if(d.roomId===curRoom&&window._histFor!==d.roomId){window._histFor=d.roomId;
-  socket.emit('chatHistory',res=>{if(res&&res.ok)res.messages.forEach(m=>renderChatMsg(m));});}});
+ socket.on('sync',d=>{if(d.roomId===curRoom&&window._histFor!==d.roomId){window._histFor=d.roomId;const _room=d.roomId;
+  socket.emit('chatHistory',res=>{if(!res||!res.ok||curRoom!==_room)return;window._chatBuf=res.messages||[];
+   document.querySelectorAll('#chatBox [data-mid]').forEach(el=>el.remove());
+   window._chatBuf.slice(-10).forEach(m=>renderChatMsg(m));});}});
+ socket.on('disconnect',()=>{window._histFor=null;});
 };
 /* ---- me extras: username/self-suspend/tasks/vip/support/shop ---- */
 const _renderMe=renderMe;
@@ -2013,8 +2023,9 @@ window.giftRankingV5=async function(){try{const j=await api('/api/gifts/ranking'
 /* DM sticker/reply/delete-one */
 window.dmStickerV5=function(st){
  if(!dmTarget||!dmTarget.id)return toast('افتح محادثة عضو مسجل');
- socket.emit('dm',{toUserId:dmTarget.id,text:'',sticker:st});
- const b=$id('dmBox');if(b){const d=document.createElement('div');d.className='dmMsg me';d.textContent=st;b.appendChild(d);}};
+ const b=$id('dmBox');let sid=null;
+ if(b){sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);const d=document.createElement('div');d.className='dmMsg me';d.innerHTML='<span style="font-size:30px">'+esc(st)+'</span><div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>';b.appendChild(d);}
+ socket.emit('dm',{toUserId:dmTarget.id,text:'',sticker:st},res=>{const el=sid&&document.getElementById(sid);if(!el)return;el.textContent=(res&&res.ok)?(res.delivered?'✓✓ مستلمة':'✓ مرسلة'):('❌ لم تُرسل'+(res&&res.error?' — '+res.error:''));if(res&&res.id)el.dataset.dmid=res.id;});};
 window.dmReplyV5=function(id,name,text){window._dmReply={id,name,text};
  const inp=$id('dmInput');if(inp){inp.placeholder='رد على '+name+': '+text;inp.focus();}};
 window.dmDeleteOneV5=async function(id){if(!confirm('حذف الرسالة للطرفين؟'))return;
@@ -2171,12 +2182,16 @@ setInterval(()=>{
   socket.on('dm',m=>{
    if(blocked.includes(m.fromUserId))return;
    const panelOpen=$id('panel')&&!$id('panel').hidden;
-   const inDm=dmTarget&&dmTarget.id===m.fromUserId&&$id('dmBox');
+   const inDm=panelOpen&&dmTarget&&dmTarget.id===m.fromUserId&&$id('dmBox');
    if(inDm){const b=$id('dmBox');const d=document.createElement('div');
     d.className='dmMsg';d.innerHTML=(m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
-     esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+(m.image?'<img src="'+m.image+'">':'');
-    b.appendChild(d);}
-   else toast('💬 رسالة خاصة من '+m.name+(m.text?': '+m.text.slice(0,60):''));
+     esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+(m.image?'<img src="'+m.image+'">':'')+
+     '<div class="mut" style="font-size:10px">'+new Date(m.at||Date.now()).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+'</div>';
+    b.appendChild(d);b.scrollTop=b.scrollHeight;
+    if(window.api)api('/api/dms/read',{id:m.fromUserId}).catch(()=>{});}
+   else if(!((me&&me.mutedChats)||[]).includes('u'+m.fromUserId)&&!(me&&me.notifPrefs&&me.notifPrefs.dm===false))toast('💬 رسالة خاصة من '+m.name+(m.text?': '+m.text.slice(0,60):''));
+   if(window.loadConversations&&$id('v-messages')&&$id('v-messages').classList.contains('on'))loadConversations();
+   if(window.refreshDmBadge)refreshDmBadge();
   });
   socket.on('notif',()=>{if(window.loadNotifsV4)loadNotifsV4();});
  }
@@ -2207,4 +2222,184 @@ setInterval(()=>{
 })();
 </script>
 
+<script>
+/* v6: room chat display limit (latest 10, gradual fade) + follower DM completion */
+(function(){
+const $id=id=>document.getElementById(id);
+/* ---- 1) room chat: show latest 10 only; older fade out of view, log/DB untouched ---- */
+const st=document.createElement('style');
+st.textContent='#chatBox .bubble{transition:opacity .48s ease,transform .48s ease,max-height .48s ease,padding .48s ease}'
++'#chatBox .bubble.chatFadeOut{opacity:0;transform:translateY(-10px) scale(.98);pointer-events:none;overflow:hidden}'
++'.dmMsg{word-break:break-word}.dmStatusRead{color:#0284c7;font-weight:800}';
+document.head.appendChild(st);
+const CHAT_LIMIT=10;
+function isPendingBubble(el){const st=el.querySelector&&el.querySelector('.msgStatus');return !!(st&&!st.textContent.includes('فشل'));}
+function isWrittenBubble(el){return !!((el.dataset&&el.dataset.mid)||(el.querySelector&&el.querySelector('.msgStatus')));}
+function fadeOutBubble(el){
+ if(el.dataset)el.dataset.fading='1';
+ if(localStorage.reduceMotion==='1'){el.remove();return;}
+ try{if(el.offsetHeight)el.style.maxHeight=el.offsetHeight+'px';}catch(e){}
+ el.classList&&el.classList.add('chatFadeOut');
+ requestAnimationFrame(()=>{try{el.style.maxHeight='0px';el.style.paddingTop='0px';el.style.paddingBottom='0px';}catch(e){}});
+ setTimeout(()=>{el.remove();},500);
+}
+function trimChatBox(){
+ const box=$id('chatBox');if(!box||!box.children)return;
+ const live=[...box.children].filter(el=>!(el.dataset&&el.dataset.fading==='1')&&!isPendingBubble(el));
+ const written=live.filter(isWrittenBubble),others=live.filter(el=>!isWrittenBubble(el));
+ let excess=written.length-CHAT_LIMIT;
+ for(const el of written){if(excess<=0)break;excess--;fadeOutBubble(el);}
+ excess=others.length-5;
+ for(const el of others){if(excess<=0)break;excess--;fadeOutBubble(el);}
+}
+window.trimChatBoxV6=trimChatBox;window.CHAT_DISPLAY_LIMIT=CHAT_LIMIT;
+const chatBoxEl=$id('chatBox');
+if(chatBoxEl&&window.MutationObserver)
+ new MutationObserver(()=>trimChatBox()).observe(chatBoxEl,{childList:true});
+trimChatBox();
+/* ---- 2) DM status: delivered/read updates on own bubbles ---- */
+setInterval(()=>{
+ if(typeof socket==='undefined'||!socket||socket._dmV6)return;
+ socket._dmV6=true;
+ const mark=(id,txt,cls)=>{document.querySelectorAll('[data-dmstat="'+id+'"],span[data-dmid="'+id+'"]').forEach(el=>{
+  el.textContent=txt;if(cls)el.classList.add(cls);});};
+ socket.on('dmDelivered',m=>mark(m.id,'✓✓ مستلمة'));
+ socket.on('dmRead',m=>{if(!dmTarget||(m&&m.by&&dmTarget.id!==m.by))return;document.querySelectorAll('#dmBox .dmMsg.me [data-dmstat]').forEach(el=>{
+  if(el.textContent.includes('مستلمة')||el.textContent.includes('مرسلة')){
+   el.textContent='✓✓ مقروءة';el.classList.add('dmStatusRead');}});});
+ socket.on('dmDeleted',m=>{if(window.loadConversations&&$id('v-messages')&&$id('v-messages').classList.contains('on'))loadConversations();});
+ socket.on('dm',()=>{if(window.loadConversations&&$id('v-messages')&&$id('v-messages').classList.contains('on'))loadConversations();});
+ socket.on('chat',m=>{if(m&&m.id){window._chatBuf=window._chatBuf||[];if(!window._chatBuf.some(x=>x.id===m.id))window._chatBuf.push(m);}});
+ socket.on('chatDelete',m=>{window._chatBuf=(window._chatBuf||[]).filter(x=>x.id!==m.id);
+  setTimeout(()=>{const box=$id('chatBox');if(!box)return;
+   const shown=new Set([...box.querySelectorAll('[data-mid]')].map(el=>el.dataset.mid));
+   const missing=(window._chatBuf||[]).filter(x=>x.id&&!shown.has(x.id)).slice(-(10-shown.size));
+   if(shown.size<10&&missing.length){missing.forEach(x=>renderChatMsg(x));
+    const first=box.querySelector('[data-mid]');
+    missing.forEach(x=>{const el=box.querySelector('[data-mid="'+x.id+'"]');if(el&&first&&el!==first)box.insertBefore(el,first);});}
+  },60);});
+},1000);
+/* ---- DM view: status text, emoji row, mute/block tools ---- */
+function dmStatusText(m){
+ if(!m.mine)return '';
+ if(m.status==='read'||m.read)return ' • <span class="dmStatusRead" data-dmstat="'+(m.id||'')+'">✓✓ مقروءة</span>';
+ if(m.status==='delivered'||m.delivered)return ' • <span data-dmstat="'+(m.id||'')+'">✓✓ مستلمة</span>';
+ return ' • <span data-dmstat="'+(m.id||'')+'">✓ مرسلة</span>';
+}
+const _openDmReadV6=window.openDmRead;
+window.openDmRead=async function(id,name){
+ await _openDmReadV6(id,name);
+ const b=$id('dmBox');if(!b)return;
+ try{const j=await api('/api/dms/'+id);
+  b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+
+   (m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
+   esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+
+   (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
+   '<div class="mut" style="font-size:10px" data-dmid="'+(m.id||'')+'">'+
+   new Date(m.at).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+dmStatusText(m)+
+   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+esc(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
+   (m.mine&&m.id?' <button class="small2" onclick="dmDeleteOneV5(\''+m.id+'\')">حذف</button>':'')+'</div></div>').join('')
+   ||'<p class="mut">ابدأ المحادثة 💬</p>';
+  b.scrollTop=b.scrollHeight;
+ }catch(e){}
+ if(window.refreshDmBadge)refreshDmBadge();
+ /* emoji row + mute/block in DM panel */
+ const panelEl=$id('panel');
+ if(panelEl&&!$id('dmEmojiRow')){
+  const inp=$id('dmInput');
+  if(inp&&inp.parentNode){
+   const d=document.createElement('div');d.id='dmEmojiRow';
+   d.innerHTML=['😀','😂','❤️','🔥','👏','😍','🥳','👍','🌹','💎'].map(e=>
+    '<button class="small2" onclick="dmEmojiV6(\''+e+'\')">'+e+'</button>').join(' ');
+   inp.parentNode.parentNode.insertBefore(d,inp.parentNode);
+  }
+ }
+ if(panelEl&&!$id('dmToolsV6')){
+  const d=document.createElement('div');d.id='dmToolsV6';d.className='row';d.style.marginBottom='8px';
+  d.innerHTML='<button class="small2" onclick="muteChatV4(\'u'+id+'\')">🔕 كتم/فك كتم المحادثة</button>'+
+   '<button class="small2" onclick="blockUser('+id+')">'+(blocked.includes(id)?'فك الحظر':'🚫 حظر')+'</button>';
+  b.parentNode.insertBefore(d,b);
+ }
+};
+window.dmEmojiV6=function(e){const inp=$id('dmInput');if(inp){inp.value+=e;inp.focus();}};
+window.refreshDmBadge=async function(){const b=$id('dmBadge');if(!b||!me)return;
+ try{const j=await api('/api/conversations');
+  const n=j.conversations.reduce((a,c)=>a+(c.muted?0:(c.unread||0)),0)+j.groups.reduce((a,g)=>a+(g.muted?0:(g.unread||0)),0);
+  b.hidden=!n;b.textContent=n;}catch(e){}};
+setTimeout(()=>{if(window.refreshDmBadge)refreshDmBadge();},2500);
+/* ---- conversations list: avatar image, time, delete from my inbox ---- */
+const _loadConversationsV6=window.loadConversations;
+window.loadConversations=async function(){
+ const box=$id('convBox');if(!box||!me)return _loadConversationsV6&&_loadConversationsV6();
+ try{const j=await api('/api/conversations');
+  const when=at=>at?new Date(at).toLocaleString('ar',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+  box.innerHTML=(j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div>'+
+    '<div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+
+    '<div class="mut">'+esc(g.last||'')+'</div><div class="mut" style="font-size:11px">'+when(g.at)+'</div></div>'+
+    '<button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button>'+
+    '<button class="small2" onclick="muteChatV4(\''+g.groupId+'\')">'+(g.muted?'🔔':'🔕')+'</button></div>').join('')+
+   j.conversations.map(c=>'<div class="card row"><div class="avatar" style="background:'+(c.color||'#341c63')+'">'+
+    (c.avatar?'<img src="'+esc(c.avatar)+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc((c.name||'?')[0]))+'</div>'+
+    '<div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+
+    '<div class="mut">'+esc(c.last||'')+'</div><div class="mut" style="font-size:11px">'+when(c.at)+'</div></div>'+
+    '<button class="small" onclick="openDmRead('+c.userId+',\''+esc(c.name)+'\')">فتح</button>'+
+    '<button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button>'+
+    '<button class="small2" onclick="deleteConvV6('+c.userId+')">🗑️</button></div>').join(''))
+   ||'<p class="mut">لا محادثات بعد — تابع شخصًا وراسله من ملفه 💬</p>';
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+ if(window.refreshDmBadge)refreshDmBadge();
+};
+window.deleteConvV6=async function(id){
+ if(!confirm('حذف المحادثة من صندوقك؟'))return;
+ try{await api('/api/dms/delete',{id});toast('انحذفت المحادثة من صندوقك');loadConversations();}
+ catch(e){toast(e.message);}
+};
+/* ---- profile: private-message / follow / block / report buttons ---- */
+const _showProfileV6=window.showProfile;
+window.showProfile=async function(id){
+ await _showProfileV6(id);
+ const p=$id('panel');if(!p||p.hidden||!me||id===me.id||$id('profileDmBtns'))return;
+ try{const j=await api('/api/profile/'+id);if(!j.user)return;
+  const d=document.createElement('div');d.id='profileDmBtns';
+  d.innerHTML='<button class="btn" onclick="openDmRead('+id+',\''+esc(j.user.name)+'\')">💬 رسالة خاصة</button>'+
+   '<button class="btn2" onclick="followUser('+id+')">'+(following.includes(id)?'إلغاء المتابعة':'➕ متابعة')+'</button>'+
+   '<button class="btn2" onclick="blockUser('+id+')">'+(blocked.includes(id)?'فك الحظر':'🚫 حظر')+'</button>'+
+   '<button class="btn2" onclick="reportUser('+id+')">🚩 إبلاغ</button>';
+  p.appendChild(d);
+ }catch(e){}
+};
+/* ---- privacy: who can message me (all / follow / friends / none) ---- */
+setInterval(()=>{
+ const chk=$id('privDm');
+ if(!chk||$id('dmFromSel')||!me)return;
+ const wrap=document.createElement('div');
+ const cur=(me.privacy&&me.privacy.dmFrom)||(me.privacy&&me.privacy.allowDm===false?'friends':'all');
+ wrap.innerHTML='<label class="mut">من يستطيع مراسلتي خاص؟</label>'+
+  '<select id="dmFromSel" class="field">'+
+  [['all','الكل'],['follow','المتابِعون ومن أتابعهم والأصدقاء'],['friends','الأصدقاء فقط'],['none','لا أحد']]
+  .map(o=>'<option value="'+o[0]+'"'+(cur===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>';
+ chk.closest('label').after(wrap);chk.closest('label').style.display='none';
+ $id('dmFromSel').onchange=async e=>{
+  try{const j=await api('/api/profile',{privacy:{dmFrom:e.target.value}});
+   me=j.user;toast('انحفظ إعداد المراسلة ✓');}
+  catch(err){toast(err.message);}
+ };
+},1500);
+/* ---- friends/followers lists: DM button for following & followers too ---- */
+const _loadFriendsV6=window.loadFriendsV4;
+window.loadFriendsV4=async function(){
+ await _loadFriendsV6();
+ const box=$id('friendsBox');if(!box)return;
+ box.querySelectorAll('.card.row').forEach(row=>{
+  if(row.querySelector('[data-dmbtn]'))return;
+  const m=row.innerHTML.match(/showProfile\((\d+)\)/);
+  if(!m)return;
+  const b=document.createElement('button');b.className='small2';b.dataset.dmbtn='1';b.textContent='💬 خاص';
+  const nm=(row.querySelector('b')||{}).textContent||'';
+  b.onclick=()=>openDmRead(+m[1],nm.replace(/^[🟢⚪]\s*/,''));
+  row.appendChild(b);
+ });
+};
+})();
+</script>
 </body></html>
