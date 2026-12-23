@@ -400,12 +400,12 @@ app.post('/api/recover',(q,r)=>r.status(503).json({error:'استعادة الح�
 app.post('/api/client-error',auth,(q,r)=>{db.errorLog=db.errorLog||[];db.errorLog.unshift({userId:q.user.id,msg:clean(q.body.msg,300),at:Date.now()});db.errorLog=db.errorLog.slice(0,200);save();r.json({ok:true});});
 // profile of another user (privacy-aware)
 app.get('/api/profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return r.status(404).json({error:'غير موجود'});
- if(t.privacy&&t.privacy.showProfile===false&&t.id!==q.user.id&&!q.user.isAdmin)return r.json({user:{id:t.id,name:t.name,username:t.username,private:true}});
+ if(t.privacy&&t.privacy.showProfile===false&&t.id!==q.user.id&&!q.user.isAdmin)return r.json({user:{id:t.id,name:t.name,username:t.username,private:true},dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)}});
  const roomsOwned=db.rooms.filter(x=>x.ownerId===t.id&&(t.id===q.user.id||q.user.isAdmin||!x.passHash)).map(x=>({id:x.id,name:x.name,private:!!x.passHash}));
  const giftsReceived=db.gifts.filter(g=>g.toId===t.id&&g.type==='gift').slice(0,20);
  const medals=(t.badgeLog||[]).slice(0,20);
  r.json({user:pub(t),rooms:roomsOwned,isFriend:(q.user.friends||[]).includes(t.id),
-  friendReqSent:(q.user.friendReqOut||[]).includes(t.id),supporters:supportersOf(g=>g.toId===t.id).slice(0,10),giftsReceived,medals});});
+  friendReqSent:(q.user.friendReqOut||[]).includes(t.id),dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)},supporters:supportersOf(g=>g.toId===t.id).slice(0,10),giftsReceived,medals});});
 // friends
 app.get('/api/friends',auth,(q,r)=>{const online=new Set();for(const s of io.sockets.sockets.values())if(s.data.userId)online.add(s.data.userId);
  const map=ids=>(ids||[]).map(id=>byId(id)).filter(Boolean).map(u=>Object.assign(pub(u),{online:online.has(u.id)}));
@@ -663,6 +663,17 @@ function dmAllowed(sender,target){
  // 'follow': sender follows target OR target follows sender (followed can message follower and vice versa); friends too
  return isFriend||(sender.following||[]).includes(target.id)||(target.following||[]).includes(sender.id);
 }
+function dmDenyReason(sender,target){
+ if(!sender)return 'guest';
+ if(!target||sender.id===target.id)return 'self';
+ if((target.blocked||[]).includes(sender.id)||(sender.blocked||[]).includes(target.id))return 'blocked';
+ const mode=(target.privacy&&target.privacy.dmFrom)||((target.privacy&&target.privacy.allowDm===false)?'friends':'all');
+ if(mode==='none')return 'none';
+ if(sender.age&&target.age&&((sender.age<18)!==(target.age<18)))return 'age';
+ if(dmAllowed(sender,target))return null;
+ return mode; // 'follow' or 'friends'
+}
+const DM_DENY_TEXT={guest:'سجّل دخولك أول عشان ترسل رسالة خاصة',self:'ما تقدر تراسل نفسك',blocked:'ما تقدر تراسل هذا الشخص (فيه حظر بينكم) 🚫',none:'هذا الشخص مقفل الرسائل الخاصة 🔒',age:'ما تقدر تراسل هذا الشخص بسبب اختلاف الفئة العمرية',follow:'هذا الشخص يستقبل الخاص من المتابِعين فقط — تابعه أول ثم أرسل له ➕',friends:'هذا الشخص يستقبل الخاص من الأصدقاء فقط — أرسل له طلب صداقة أول 👥'};
 io.on('connection',s=>{
  const _on=s.on.bind(s);
  s.on=(ev,fn)=>_on(ev,(...a)=>{try{const r=fn(...a);if(r&&r.catch)r.catch(e=>console.error('socket',ev,e&&e.message));}catch(e){console.error('socket',ev,e&&e.message);}});
@@ -805,14 +816,14 @@ io.on('connection',s=>{
  s.on('gift',g=>{if(!rate())return;const r=findRoom(s),x=clean(g,8);if(r&&['🌹','❤️','👏'].includes(x))io.to(r.id).emit('gift',{name:s.data.name,vip:s.data.vip||0,gift:x,free:true});});
  s.on('react',e=>{if(!rate())return;const r=findRoom(s),x=clean(e,8);if(r&&x)io.to(r.id).emit('react',{name:s.data.name,emoji:x});});
  s.on('voice',d=>{if(!rate())return;const r=findRoom(s);if(r&&validAudio(d))io.to(r.id).emit('voice',{name:s.data.name,vip:s.data.vip||0,data:d});});
- s.on('dm',({toUserId,text,image,sticker,replyTo}={},ack)=>{const _ack=r=>{if(typeof ack==='function')ack(r);};if(!rate())return _ack({ok:false,error:'رسائل كثيرة بسرعة'});if(!s.data.userId){s.emit('dmBlocked');return _ack({ok:false,error:'سجل دخولك'});}
+ s.on('dm',({toUserId,text,image,sticker,replyTo}={},ack)=>{const _ack=r=>{if(typeof ack==='function')ack(r);};const _now=Date.now();s.data.dmTimes=(s.data.dmTimes||[]).filter(x=>_now-x<10000);if(s.data.dmTimes.length>=30)return _ack({ok:false,reason:'rate',error:'رسائل كثيرة بسرعة، انتظر شوي وحاول'});s.data.dmTimes.push(_now);if(!s.data.userId)return _ack({ok:false,reason:'guest',error:DM_DENY_TEXT.guest});
    const t=clean(text,1000);const img=validImg(image)?image:null;if(image&&!img)return _ack({ok:false,error:'صورة غير صالحة أو كبيرة'});if(img&&img.length>=400000)return _ack({ok:false,error:'الصورة كبيرة، جرّب أصغر'});
    const stk=['😂','❤️','🔥','👏','😍','🥳','👑','💎','🌹','🎉','😎','🤣','🧸'].includes(clean(sticker,16))?clean(sticker,16):null;
    if(!t&&!img&&!stk)return _ack({ok:false,error:'رسالة فاضية'});
    const target=byId(+toUserId);if(!target)return _ack({ok:false,error:'مستخدم غير موجود'});
    const senderU=byId(s.data.userId);
-   if(!dmAllowed(senderU,target)){s.emit('dmBlocked');return _ack({ok:false,error:'لا يمكن مراسلة هذا المستخدم (خصوصية أو حظر)'});}
-   if(senderU&&senderU.age&&target.age&&((senderU.age<18)!==(target.age<18))){s.emit('dmBlocked');return _ack({ok:false,error:'لا يمكن مراسلة هذا المستخدم'});}
+   const _deny=dmDenyReason(senderU,target);
+   if(_deny)return _ack({ok:false,reason:_deny,error:DM_DENY_TEXT[_deny]||'ما تقدر تراسل هذا الشخص'});
    const dmId='m'+Date.now()+Math.floor(Math.random()*1e6);
    const reply=replyTo?{id:clean(replyTo.id,60),name:clean(replyTo.name,40),text:clean(replyTo.text,120)}:null;
    const rec={id:dmId,from:s.data.userId,fromName:s.data.name,to:target.id,text:t,sticker:stk,replyTo:reply,image:img,at:Date.now(),readBy:[s.data.userId],deliveredAt:null};
@@ -1031,7 +1042,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.2.4';
+const APP_VERSION='4.2.5';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
