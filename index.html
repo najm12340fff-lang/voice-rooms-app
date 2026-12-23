@@ -170,9 +170,12 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
 async function api(path,body){const r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined});
  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'صار خطأ');return j;}
-function panel(html){$('panel').innerHTML=html;$('panel').hidden=false;}
+let _panelGen=0,_clickPanelGen=0;
+function panel(html){$('panel').innerHTML=html;$('panel').hidden=false;_panelGen++;}
 function closePanel(){$('panel').hidden=true;}
-document.addEventListener('click',e=>{if(!$('panel').hidden&&!$('panel').contains(e.target)&&!e.target.closest('.rbar')&&!e.target.closest('#plusBtn'))closePanel();});
+/* لا تغلق اللوحة إذا فُتحت/استُبدلت بنفس النقرة (زر خارجها أو زر داخلها استُبدل محتواها) */
+document.addEventListener('click',()=>{_clickPanelGen=_panelGen;},true);
+document.addEventListener('click',e=>{if(_panelGen!==_clickPanelGen)return;if(!$('panel').hidden&&!$('panel').contains(e.target)&&!(e.target.closest&&e.target.closest('.rbar'))&&!(e.target.closest&&e.target.closest('#plusBtn')))closePanel();});
 /* auth */
 $('tabLogin').onclick=()=>{authMode='login';$('tabLogin').classList.add('on');$('tabReg').classList.remove('on');$('authName').hidden=true;$('authBtn').textContent='دخول';};
 $('tabReg').onclick=()=>{authMode='register';$('tabReg').classList.add('on');$('tabLogin').classList.remove('on');$('authName').hidden=false;$('authBtn').textContent='إنشاء حساب';};
@@ -1404,7 +1407,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.2.5';
+const APP_VERSION='4.2.6';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
