@@ -7,6 +7,7 @@ function tokHash(t){return crypto.createHash('sha256').update(String(t||'')).dig
 const io=new Server(server,{maxHttpBufferSize:2e6});
 app.use(express.json({limit:'1mb'}));
 const _apiHits=new Map();
+app.use('/api',(q,r,n)=>{try{if(typeof secGuard417==='function'&&secGuard417(q,r))return;}catch(e){}n();});
 app.use('/api',(q,r,n)=>{const now=Date.now();const key=(q.ip||'x')+(q.method==='GET'?':g':':w');
  const lim=q.method==='GET'?900:240;let a=(_apiHits.get(key)||[]).filter(x=>now-x<60000);
  if(a.length>=lim)return r.status(429).json({error:'طلبات كثيرة بسرعة، انتظر لحظة وحاول مرة ثانية'});
@@ -29,7 +30,11 @@ app.get('/payment-return',sendIndex);
 app.get('/api/ice',(q,r)=>{
  const iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
  const _t=(q.headers.authorization||'').replace('Bearer ','');
- const _authed=typeof db!=='undefined'&&db.sessions&&!!db.sessions[tokHash(_t)];
+ const _uid418=(typeof db!=='undefined'&&db.sessions)?db.sessions[tokHash(_t)]:null;
+ const _u418=_uid418&&typeof byId==='function'?byId(_uid418):null;
+ const _authed=!!(_u418&&!_u418.suspended&&!(_u418.selfSuspendedUntil&&_u418.selfSuspendedUntil>Date.now())
+  &&!(typeof sessionExpired==='function'&&sessionExpired(_t))
+  &&!(typeof sessionIdleExpired418==='function'&&sessionIdleExpired418(_t)));
  const urls=_authed?(process.env.TURN_URLS||'').split(',').map(x=>x.trim()).filter(x=>/^turns?:/.test(x)):[];
  if(urls.length){const turn={urls};const un=(process.env.TURN_USERNAME||'').trim(),cr=(process.env.TURN_CREDENTIAL||'').trim();
   if(un)turn.username=un;if(cr)turn.credential=cr;iceServers.push(turn);}
@@ -57,7 +62,7 @@ function normalizeDb(){
   u.friendReqIn=Array.isArray(u.friendReqIn)?u.friendReqIn:[];u.friendReqOut=Array.isArray(u.friendReqOut)?u.friendReqOut:[];
   u.badges=Array.isArray(u.badges)?u.badges:[];u.badgeLog=Array.isArray(u.badgeLog)?u.badgeLog:[];u.title=u.title||'';u.frame=u.frame||'none';u.avatar=u.avatar||'';u.avatarEmoji=u.avatarEmoji||'';u.lastDaily=u.lastDaily||'';
   u.email=u.email||'';u.phone=u.phone||'';u.suspended=!!u.suspended;u.gender=u.gender||'';u.country=u.country||'';u.city=u.city||'';u.birthdate=u.birthdate||'';u.favPeople=Array.isArray(u.favPeople)?u.favPeople:[];u.profileViews=u.profileViews||0;u.profileViewLog=(u.profileViewLog&&typeof u.profileViewLog==='object')?u.profileViewLog:{};
-  if(!u.privacy||typeof u.privacy!=='object')u.privacy={showProfile:true,allowDm:true,showLastSeen:true,dmFrom:'all'};if(u.privacy.showLastSeen===undefined)u.privacy.showLastSeen=true;if(u.privacy.showOnline===undefined)u.privacy.showOnline=true;u.interests=Array.isArray(u.interests)?u.interests:[];{const _np=normalizePhone(u.phone);if(_np)u.phone=_np;}if(!['all','follow','friends','none'].includes(u.privacy.dmFrom))u.privacy.dmFrom=u.privacy.allowDm===false?'friends':'all';u.privacy.allowDm=u.privacy.dmFrom==='all';
+  if(!u.privacy||typeof u.privacy!=='object')u.privacy={showProfile:true,allowDm:true,showLastSeen:true,dmFrom:'all'};if(u.privacy.showLastSeen===undefined)u.privacy.showLastSeen=true;if(u.privacy.showDetails===undefined)u.privacy.showDetails=false;if(u.privacy.showFollowers===undefined)u.privacy.showFollowers=true;if(u.privacy.showFollowing===undefined)u.privacy.showFollowing=true;if(u.privacy.showOnline===undefined)u.privacy.showOnline=true;u.interests=Array.isArray(u.interests)?u.interests:[];{const _np=normalizePhone(u.phone);if(_np)u.phone=_np;}if(!['all','follow','friends','none'].includes(u.privacy.dmFrom))u.privacy.dmFrom=u.privacy.allowDm===false?'friends':'all';u.privacy.allowDm=u.privacy.dmFrom==='all';
   if(!u.notifPrefs||typeof u.notifPrefs!=='object')u.notifPrefs={friend:true,invite:true,gift:true,dm:true,announce:true,payment:true,follow:true,roomJoin:true,roomLeave:true,friendRoom:true,vip:true,grant:true,event:true,security:true,support:true,badge:true,level:true,info:true};});
  const admins=db.users.filter(u=>u.isAdmin).sort((a,b)=>a.id-b.id);if(admins.length&&!db.firstAdminId)db.firstAdminId=admins[0].id;if(db.firstAdminId){const fa=db.users.find(u=>u.id===db.firstAdminId);if(fa){fa.isAdmin=true;fa.verified=true;fa.suspended=false;fa.vip=10;}}
 }
@@ -156,7 +161,7 @@ const hash=p=>{const s=crypto.randomBytes(16).toString('hex');return s+':'+crypt
 const verify=(p,h)=>{if(!h||!h.includes(':'))return false;const[s,x]=h.split(':');try{return crypto.timingSafeEqual(Buffer.from(x,'hex'),crypto.scryptSync(p,s,32));}catch(e){return false;}};
 const COLORS=['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'];
 const vipLevel=u=>u?(u.isAdmin?10:((u.vipExpiresAt&&u.vipExpiresAt<Date.now())?0:Math.max(0,Math.min(10,Math.floor(u.vip||0))))):0;
-const pub=(u,full)=>({id:u.id,username:u.username,name:u.name,color:u.color,bio:u.bio||'',points:u.points||0,coins:full?(u.coins||0):undefined,diamonds:full?(u.diamonds||0):undefined,verified:!!u.verified||!!u.isAdmin,favRooms:full?(u.favRooms||[]):undefined,xp:u.xp||0,level:typeof levelOf==='function'?levelOf(u):1,title:u.title||'',frame:u.frame||'none',badges:u.badges||[],badgeLog:full?(u.badgeLog||[]):undefined,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',pinSet:full?!!u.walletPinHash:undefined,lastDaily:full?(u.lastDaily||''):undefined,suspended:!!u.suspended,isAdmin:!!u.isAdmin,vip:vipLevel(u),presenceStatus:(u.privacy&&u.privacy.showOnline===false)?'invisible':(u.presenceStatus||'available'),followers:db.users.filter(x=>(x.following||[]).includes(u.id)).length,following:(u.following||[]).length,friends:(u.friends||[]).length,created:u.created,lastSeen:(full||!u.privacy||u.privacy.showLastSeen!==false)?(u.lastSeen||null):null,cover:u.cover||'',coverBg:u.coverBg||'',email:full?(u.email||''):undefined,phone:full?(u.phone||''):undefined,privacy:full?(u.privacy||{}):undefined,notifPrefs:full?(u.notifPrefs||{}):undefined,age:full?(u.age||null):undefined,nameColor:u.nameColor||'',vipExpiresAt:full?(u.vipExpiresAt||null):undefined,lang:full?(u.lang||'ar'):undefined,ownedItems:full?(u.ownedItems||[]):undefined,coverBg:full?(u.coverBg||''):undefined,staffRole:full?((db.staffRoles||{})[u.id]||''):undefined,favPeople:full?(u.favPeople||[]):undefined,profileViews:u.profileViews||0,gender:(full||!u.privacy||u.privacy.showDetails!==false)?(u.gender||''):undefined,country:(full||!u.privacy||u.privacy.showDetails!==false)?(u.country||''):undefined,city:(full||!u.privacy||u.privacy.showDetails!==false)?(u.city||''):undefined,birthdate:(full||!u.privacy||u.privacy.showDetails!==false)?(u.birthdate||''):undefined,agePublic:(!u.privacy||u.privacy.showDetails!==false)?(u.age||null):undefined,mutedChats:full?(u.mutedChats||[]):undefined,hostBadge:!!u.hostBadge,isOwner:u.id===db.firstAdminId,entranceId:u.entranceId||'',entranceOff:!!u.entranceOff,frameCss:(typeof frameCssOf==='function'?frameCssOf(u):''),roomEffect:u.roomEffect||'',roomBgItem:u.roomBgItem||'',itemGrants:full?(u.itemGrants||{}):undefined,interests:u.interests||[],giftsReceivedCount:(typeof db!=='undefined'&&Array.isArray(db.gifts))?db.gifts.filter(g=>g.toId===u.id&&g.type==='gift').length:0,online:(full||!u.privacy||u.privacy.showOnline!==false)?undefined:false,showOnline:!u.privacy||u.privacy.showOnline!==false,badgeNames:(u.badges||[]).map(b=>({first:'أول خطوة 🌱',social:'اجتماعي 🤝',star:'نجم الرومات ⭐','legend':'أسطورة 🏆',giver:'كريم 🎁',supporter:'داعم 💎','vip-shop':'شارة VIP 👑','crown-shop':'شارة التاج 👑','gem-shop':'شارة الجوهرة 💠','star-shop':'شارة النجمة ⭐','event-shop':'شارة المناسبة 🌙'}[b]||b))});
+const pub=(u,full)=>({id:u.id,username:u.username,name:u.name,color:u.color,bio:u.bio||'',points:u.points||0,coins:full?(u.coins||0):undefined,diamonds:full?(u.diamonds||0):undefined,verified:!!u.verified||!!u.isAdmin,favRooms:full?(u.favRooms||[]):undefined,xp:u.xp||0,level:typeof levelOf==='function'?levelOf(u):1,title:u.title||'',frame:u.frame||'none',badges:u.badges||[],badgeLog:full?(u.badgeLog||[]):undefined,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',pinSet:full?!!u.walletPinHash:undefined,lastDaily:full?(u.lastDaily||''):undefined,suspended:!!u.suspended,isAdmin:!!u.isAdmin,vip:vipLevel(u),presenceStatus:(u.privacy&&u.privacy.showOnline===false)?'invisible':(u.presenceStatus||'available'),followers:db.users.filter(x=>(x.following||[]).includes(u.id)).length,following:(u.following||[]).length,friends:(u.friends||[]).length,created:u.created,lastSeen:(full||!u.privacy||u.privacy.showLastSeen!==false)?(u.lastSeen||null):null,cover:u.cover||'',coverBg:u.coverBg||'',email:full?(u.email||''):undefined,phone:full?(u.phone||''):undefined,privacy:full?(u.privacy||{}):undefined,notifPrefs:full?(u.notifPrefs||{}):undefined,age:full?(u.age||null):undefined,nameColor:u.nameColor||'',vipExpiresAt:full?(u.vipExpiresAt||null):undefined,lang:full?(u.lang||'ar'):undefined,ownedItems:full?(u.ownedItems||[]):undefined,coverBg:full?(u.coverBg||''):undefined,staffRole:full?((db.staffRoles||{})[u.id]||''):undefined,favPeople:full?(u.favPeople||[]):undefined,profileViews:u.profileViews||0,gender:(full||(u.privacy&&u.privacy.showDetails===true))?(u.gender||''):undefined,country:(full||(u.privacy&&u.privacy.showDetails===true))?(u.country||''):undefined,city:(full||(u.privacy&&u.privacy.showDetails===true))?(u.city||''):undefined,birthdate:full?(u.birthdate||''):undefined,agePublic:(u.privacy&&u.privacy.showDetails===true)?(u.age||null):undefined,mutedChats:full?(u.mutedChats||[]):undefined,hostBadge:!!u.hostBadge,isOwner:u.id===db.firstAdminId,entranceId:u.entranceId||'',entranceOff:!!u.entranceOff,frameCss:(typeof frameCssOf==='function'?frameCssOf(u):''),roomEffect:u.roomEffect||'',roomBgItem:u.roomBgItem||'',itemGrants:full?(u.itemGrants||{}):undefined,interests:u.interests||[],giftsReceivedCount:(typeof db!=='undefined'&&Array.isArray(db.gifts))?db.gifts.filter(g=>g.toId===u.id&&g.type==='gift').length:0,online:(full||!u.privacy||u.privacy.showOnline!==false)?undefined:false,showOnline:!u.privacy||u.privacy.showOnline!==false,badgeNames:(u.badges||[]).map(b=>({first:'أول خطوة 🌱',social:'اجتماعي 🤝',star:'نجم الرومات ⭐','legend':'أسطورة 🏆',giver:'كريم 🎁',supporter:'داعم 💎','vip-shop':'شارة VIP 👑','crown-shop':'شارة التاج 👑','gem-shop':'شارة الجوهرة 💠','star-shop':'شارة النجمة ⭐','event-shop':'شارة المناسبة 🌙'}[b]||b))});
 const byId=id=>db.users.find(u=>u.id===id);
 let _chatSaveT=null;
 function persistRoomChat(r){if(!r||!r.id)return;if(!db.roomChat||typeof db.roomChat!=='object')db.roomChat={};
@@ -164,9 +169,11 @@ function persistRoomChat(r){if(!r||!r.id)return;if(!db.roomChat||typeof db.roomC
  clearTimeout(_chatSaveT);_chatSaveT=setTimeout(()=>save(),1500);}
 function notify(userId,text,type,target){const u=byId(userId);if(!u)return;if(type&&u.notifPrefs&&u.notifPrefs[type]===false)return;u.notifs=u.notifs||[];if(type==='dm'){const ex=u.notifs.find(n=>n.type==='dm'&&!n.read&&n.text===clean(text,200));if(ex){ex.at=Date.now();save();for(const s of io.sockets.sockets.values())if(s.data.userId===userId)s.emit('notif',ex);return;}}u.notifs.unshift({id:Date.now()+Math.random(),text:clean(text,200),type:type||'info',target:(target&&typeof target==='object')?{kind:clean(target.kind,30),id:clean(String(target.id||''),60)}:null,at:Date.now(),read:false});u.notifs=u.notifs.slice(0,200);save();for(const s of io.sockets.sockets.values())if(s.data.userId===userId)s.emit('notif',u.notifs[0]);}
 const SESSION_TTL_MS=Math.max(1000,+process.env.SESSION_TTL_MS||90*86400000);
+const SESSION_IDLE_MS=Math.max(60000,+process.env.SESSION_IDLE_MS||14*86400000);
+function sessionIdleExpired418(tok){const m=db.sessionMeta&&db.sessionMeta[tokHash(tok)];if(!m)return false;const last=m.lastActivity||m.at||0;return last>0&&Date.now()-last>SESSION_IDLE_MS;}
 function sessionExpired(tok){const m=db.sessionMeta&&db.sessionMeta[tokHash(tok)];if(!m)return false;const exp=m.expiresAt||((m.at||0)+SESSION_TTL_MS);return Date.now()>exp;}
 function auth(q,r,next){const t=(q.headers.authorization||'').replace('Bearer ','');const id=db.sessions[tokHash(t)];const u=id&&byId(id);if(!u)return r.status(401).json({error:'سجل دخولك أول'});
- if(sessionExpired(t)){delete db.sessions[tokHash(t)];if(db.sessionMeta)delete db.sessionMeta[tokHash(t)];save();return r.status(401).json({error:'انتهت جلستك (90 يومًا)، سجل دخولك من جديد'});}
+ if(sessionExpired(t)||sessionIdleExpired418(t)){delete db.sessions[tokHash(t)];if(db.sessionMeta)delete db.sessionMeta[tokHash(t)];save();return r.status(401).json({error:'انتهت جلستك لطول الخمول، سجل دخولك من جديد'});}
  if(u.suspended&&u.suspendUntil&&u.suspendUntil<Date.now()){u.suspended=false;u.suspendUntil=null;u.suspendReason='';save();}
  if(u.suspended)return r.status(403).json({error:'حسابك موقوف من الإدارة'+(u.suspendReason?': '+u.suspendReason:'')+(u.suspendUntil?' حتى '+new Date(u.suspendUntil).toLocaleString('ar'):'')});
  if(db.sessionMeta&&db.sessionMeta[tokHash(t)]&&Date.now()-(db.sessionMeta[tokHash(t)].lastActivity||0)>60000)db.sessionMeta[tokHash(t)].lastActivity=Date.now();if(u.selfSuspendedUntil&&u.selfSuspendedUntil>Date.now())return r.status(403).json({error:'حسابك موقوف مؤقتًا بطلبك حتى '+new Date(u.selfSuspendedUntil).toLocaleDateString('ar')});q.user=u;q.token=t;next();}
@@ -175,27 +182,30 @@ app.post('/api/register',(q,r)=>{const _ip=q.ip||'';const _now=Date.now();const 
  const username=clean(q.body.username,30).toLowerCase(),name=clean(q.body.name,30),pass=String(q.body.password||'');
  const email=clean(q.body.email,80).toLowerCase(),age=Math.floor(+q.body.age||0);const phoneRaw=clean(q.body.phone,25);const phone=phoneRaw?normalizePhone(phoneRaw):'';
  if(!/^[a-z0-9_.-]{3,30}$/.test(username))return r.status(400).json({error:'اسم المستخدم إنجليزي 3 أحرف على الأقل'});
- if(!name||pass.length<6)return r.status(400).json({error:'اكتب الاسم وكلمة سر 6 أحرف على الأقل'});
+ if(!name||pass.length<6||pass.length>128)return r.status(400).json({error:'اكتب الاسم وكلمة سر من 6 إلى 128 حرفًا'});
  if(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return r.status(400).json({error:'البريد الإلكتروني غير صحيح'});
- if(email&&db.users.some(u=>(u.email||'')===email))return r.status(400).json({error:'البريد مستخدم بحساب آخر'});
+ if(email&&db.users.some(u=>(u.email||'')===email))return r.status(400).json({error:'تعذر إنشاء الحساب بهذه البيانات — جرّب بيانات مختلفة أو سجل دخولك إن كان عندك حساب'});
  if(phoneRaw&&!phone)return r.status(400).json({error:'رقم الجوال غير صحيح، اكتبه بصيغة 05xxxxxxxx أو +9665xxxxxxxx'});
- if(phone&&db.users.some(u=>normalizePhone(u.phone)===phone))return r.status(400).json({error:'رقم الجوال مستخدم بحساب آخر'});
+ if(phone&&db.users.some(u=>normalizePhone(u.phone)===phone))return r.status(400).json({error:'تعذر إنشاء الحساب بهذه البيانات — جرّب بيانات مختلفة أو سجل دخولك إن كان عندك حساب'});
  if(q.body.terms!==true)return r.status(400).json({error:'لازم توافق على شروط الاستخدام وسياسة الخصوصية'});
  if(!(age>=13&&age<=120))return r.status(400).json({error:'اكتب عمرك الصحيح (التطبيق لمن هم 13 سنة فأكثر)'});
- if(db.users.some(u=>u.username===username))return r.status(400).json({error:'اسم المستخدم مستخدم'});
+ if(db.users.some(u=>u.username===username))return r.status(400).json({error:'تعذر إنشاء الحساب بهذه البيانات — جرّب بيانات مختلفة أو سجل دخولك إن كان عندك حساب'});
  const avatar=(validImg(q.body.avatar)&&q.body.avatar.length<400000)?q.body.avatar:'';
- const u={id:++db.seq,username,name,pass:hash(pass),color:COLORS[db.seq%COLORS.length],bio:'',points:0,coins:0,diamonds:0,verified:db.users.length===0,favRooms:[],xp:0,title:'',frame:'none',badges:[],avatar,email,phone:phone||'',age,interests:Array.isArray(q.body.interests)?q.body.interests.map(x=>clean(x,30)).filter(Boolean).slice(0,10):[],termsAt:Date.now(),following:[],blocked:[],notifs:[],friends:[],friendReqIn:[],friendReqOut:[],privacy:{showProfile:true,allowDm:false,showLastSeen:true,showOnline:true,showRoomPresence:true,dmFrom:'follow'},notifPrefs:{friend:true,invite:true,gift:true,dm:true,announce:true,payment:true,follow:true,roomJoin:true,roomLeave:true,friendRoom:true,vip:true,grant:true,event:true,security:true,support:true,badge:true,level:true,info:true},suspended:false,isAdmin:db.users.length===0,vip:db.users.length===0?10:0,created:Date.now(),lastSeen:Date.now()};
+ const u={id:++db.seq,username,name,pass:hash(pass),color:COLORS[db.seq%COLORS.length],bio:'',points:0,coins:0,diamonds:0,verified:(db.users.length===0&&!db.firstAdminId),favRooms:[],xp:0,title:'',frame:'none',badges:[],avatar,email,phone:phone||'',age,interests:Array.isArray(q.body.interests)?q.body.interests.map(x=>clean(x,30)).filter(Boolean).slice(0,10):[],termsAt:Date.now(),following:[],blocked:[],notifs:[],friends:[],friendReqIn:[],friendReqOut:[],privacy:{showProfile:true,allowDm:false,showLastSeen:true,showOnline:true,showRoomPresence:true,showDetails:false,showFollowers:true,showFollowing:true,accountPrivate:false,dmFrom:'follow',roomInviteFrom:'all',mentionFrom:'all',commentFrom:'all'},notifPrefs:{friend:true,invite:true,gift:true,dm:true,announce:true,payment:true,follow:true,roomJoin:true,roomLeave:true,friendRoom:true,vip:true,grant:true,event:true,security:true,support:true,badge:true,level:true,info:true},suspended:false,isAdmin:(db.users.length===0&&!db.firstAdminId),vip:(db.users.length===0&&!db.firstAdminId)?10:0,created:Date.now(),lastSeen:Date.now()};
  db.users.push(u);if(u.isAdmin&&!db.firstAdminId)db.firstAdminId=u.id;const token=crypto.randomBytes(24).toString('hex');db.sessions[tokHash(token)]=u.id;noteSession(q,token,u.id);save();
  r.json({token,user:pub(u,true),following:u.following,blocked:u.blocked});});
 app.post('/api/login',(q,r)=>{const ident=clean(q.body.username,80).toLowerCase();
  const lk=(q.ip||'')+'|'+ident;
  if(typeof loginBlocked==='function'&&loginBlocked(lk))return r.status(429).json({error:'محاولات كثيرة، انتظر 10 دقائق وحاول مرة ثانية'});
  const _ph=normalizePhone(q.body.username);const u=db.users.find(x=>x.username===ident||(x.email&&x.email===ident)||(_ph&&normalizePhone(x.phone)===_ph));
- if(!u||!verify(String(q.body.password||''),u.pass)){if(typeof loginFail==='function')loginFail(lk);return r.status(401).json({error:'اسم المستخدم أو كلمة السر غلط'});}
+ if(!u||!verify(String(q.body.password||''),u.pass)){if(typeof loginFail==='function')loginFail(lk);if(typeof secLog417==='function')secLog417('login-fail',u?u.id:null,u?u.id:null,'محاولة دخول فاشلة',q.ip,'warn');return r.status(401).json({error:'اسم المستخدم أو كلمة السر غلط'});}
+ if(u.totpEnabled){const _tg=(typeof totpGate418==='function')?totpGate418(u,String(q.body.totp||''),q.ip,'login'):{ok:typeof totpVerify417==='function'&&totpVerify417(u.totpSecret,String(q.body.totp||''))};
+  if(!_tg.ok){if(typeof secLog417==='function')secLog417('login-2fa-fail',u.id,u.id,_tg.locked?'رمز التحقق مقفل مؤقتًا لكثرة المحاولات':'رمز تحقق بخطوتين غلط/ناقص',q.ip,_tg.locked?'high':'warn');
+   return r.status(_tg.locked?429:401).json({error:_tg.locked?'انقفل رمز التحقق مؤقتًا لكثرة المحاولات، انتظر 10 دقائق':'اكتب رمز التحقق بخطوتين من تطبيق المصادقة 🔐',needTotp:true,locked:!!_tg.locked});}}
  if(u.suspended)return r.status(403).json({error:'حسابك موقوف من الإدارة'});
  if(u.selfSuspendedUntil&&u.selfSuspendedUntil>Date.now())return r.status(403).json({error:'حسابك موقوف مؤقتًا بطلبك، فعّله من زر إعادة التفعيل'});
  const _hadSession=Object.values(db.sessions||{}).includes(u.id);u.lastSeen=Date.now();
- const token=crypto.randomBytes(24).toString('hex');db.sessions[tokHash(token)]=u.id;noteSession(q,token,u.id);save();if(_hadSession)notify(u.id,'تم تسجيل دخول جديد لحسابك 🔐 إذا مو أنت غيّر كلمة السر','security');
+ const token=crypto.randomBytes(24).toString('hex');db.sessions[tokHash(token)]=u.id;noteSession(q,token,u.id);if(typeof secLog417==='function')secLog417('login-ok',u.id,u.id,_hadSession?'دخول جديد (عنده جلسات سابقة)':'تسجيل دخول',q.ip,'info');save();if(_hadSession)notify(u.id,'تم تسجيل دخول جديد لحسابك 🔐 إذا مو أنت غيّر كلمة السر','security');
  r.json({token,user:pub(u,true),following:u.following||[],blocked:u.blocked||[]});});
 app.post('/api/logout',auth,(q,r)=>{delete db.sessions[tokHash(q.token)];if(db.sessionMeta)delete db.sessionMeta[tokHash(q.token)];save();r.json({ok:true});});
 app.get('/api/me',auth,(q,r)=>r.json({user:pub(q.user,true),following:q.user.following||[],blocked:q.user.blocked||[],notifs:q.user.notifs||[]}));
@@ -230,7 +240,7 @@ app.post('/api/profile',auth,(q,r)=>{
  if(q.body.notifPrefs&&typeof q.body.notifPrefs==='object'){q.user.notifPrefs=q.user.notifPrefs||{};for(const k of ['friend','invite','gift','dm','announce','payment','follow','roomJoin','roomLeave','friendRoom','vip','grant','event','security','support','badge','level','info'])if(q.body.notifPrefs[k]!==undefined)q.user.notifPrefs[k]=!!q.body.notifPrefs[k];}
  if(q.body.cover!==undefined){const c=String(q.body.cover||'');if(c===''||(validImg(c)))q.user.cover=c;else return r.status(400).json({error:'صورة الخلفية كبيرة'});}
  save();r.json({user:pub(q.user,true)});});
-app.post('/api/password',auth,(q,r)=>{if(!verify(String(q.body.old||''),q.user.pass))return r.status(400).json({error:'كلمة السر الحالية غلط'});
+app.post('/api/password',auth,(q,r)=>{if(!verify(String(q.body.old||''),q.user.pass)){if(typeof secLog417==='function')secLog417('password-change-fail',q.user.id,q.user.id,'محاولة تغيير كلمة سر بكلمة حالية غلط',q.ip,'warn');return r.status(400).json({error:'كلمة السر الحالية غلط'});}
  if(String(q.body.next||'').length<6)return r.status(400).json({error:'الجديدة 6 أحرف على الأقل'});q.user.pass=hash(String(q.body.next));notify(q.user.id,'تم تغيير كلمة سر حسابك 🔐','security');for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}save();r.json({ok:true});});
 app.post('/api/delete-account',auth,(q,r)=>{if(!verify(String(q.body.password||''),q.user.pass))return r.status(400).json({error:'كلمة السر غلط'});
  if(q.user.id===db.firstAdminId)return r.status(403).json({error:'حساب المدير الأول محمي ولا يُحذف'});
@@ -253,11 +263,16 @@ app.post('/api/delete-account',auth,(q,r)=>{if(!verify(String(q.body.password||'
   if(f.leaderId===did){const nx=f.members[0];if(nx){f.leaderId=nx.userId;nx.role='leader';}}}
  db.families=(db.families||[]).filter(f=>f.members&&f.members.length);
  db.users=db.users.filter(u=>u.id!==did);for(const t in db.sessions)if(db.sessions[t]===did){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}
- broadcastRooms();save();r.json({ok:true});});
+ broadcastRooms();save();r.json({ok:true,retained:'حُذفت بياناتك الشخصية ورسائلك ومنشوراتك. يبقى سجل مالي/أمني مجهّل الهوية (بدون اسمك) للتدقيق ومنع الاحتيال، وقيود هدايا/طلبات مجهّلة.'});});
 app.get('/api/users',auth,(q,r)=>{const s=clean(q.query.q,30).toLowerCase();r.json(db.users.filter(u=>u.id!==q.user.id&&(q.user.isAdmin||!u.privacy||u.privacy.showProfile!==false)&&(!s||u.name.toLowerCase().includes(s)||u.username.includes(s)||String(u.id)===s)).sort((a,b)=>vipLevel(b)-vipLevel(a)||(b.xp||0)-(a.xp||0)).slice(Math.max(0,+q.query.offset||0),Math.max(0,+q.query.offset||0)+Math.min(100,Math.max(1,+q.query.limit||50))).map(u=>pub(u)));});
 app.post('/api/follow',auth,(q,r)=>{const t=byId(+q.body.id);if(!t||t.id===q.user.id)return r.status(400).json({error:'مستخدم غير موجود'});if((t.blocked||[]).includes(q.user.id)||(q.user.blocked||[]).includes(t.id))return r.status(403).json({error:'لا يمكن المتابعة مع الحظر'});
  q.user.following=q.user.following||[];const i=q.user.following.indexOf(t.id);
- if(i>=0)q.user.following.splice(i,1);else{q.user.following.push(t.id);notify(t.id,q.user.name+' تابعك','follow');}
+ if(i>=0)q.user.following.splice(i,1);
+ else if(t.privacy&&t.privacy.accountPrivate&&!(t.friends||[]).includes(q.user.id)&&!q.user.isAdmin){
+  db.followReqs=db.followReqs||[];let fr=db.followReqs.find(x=>x.from===q.user.id&&x.to===t.id&&x.status==='pending');
+  if(!fr){fr={id:'fr'+Date.now()+Math.random().toString(36).slice(2,7),from:q.user.id,fromName:q.user.name,to:t.id,status:'pending',at:Date.now()};db.followReqs.unshift(fr);notify(t.id,q.user.name+' طلب متابعتك 🔒','follow');}
+  save();return r.json({following:q.user.following,requested:true});}
+ else{q.user.following.push(t.id);notify(t.id,q.user.name+' تابعك','follow');}
  save();r.json({following:q.user.following});});
 app.post('/api/block',auth,(q,r)=>{const t=byId(+q.body.id);if(!t||t.id===q.user.id)return r.status(400).json({error:'غير موجود'});
  q.user.blocked=q.user.blocked||[];const i=q.user.blocked.indexOf(t.id);
@@ -509,6 +524,9 @@ app.post('/api/support/send',auth,(q,r)=>{
  if(!giftRateOk(q.user.id,'paid'))return r.status(429).json({error:'عمليات كثيرة بسرعة، انتظر شوي'});
  if(!(amount>=1&&amount<=100000))return r.status(400).json({error:'اكتب مبلغ دعم صحيح'});
  if((q.user.coins||0)<amount)return r.status(402).json({error:'رصيدك ما يكفي، اشحن كوينز من المتجر'});
+ const _sr=clean(q.body.roomId,40)?rooms.find(x=>x.id===clean(q.body.roomId,40)):null;
+ if(clean(q.body.roomId,40)&&(!_sr||!Object.values(_sr.users).some(u=>u.userId===q.user.id)||!Object.values(_sr.users).some(u=>u.userId===to.id)))
+  return r.status(403).json({error:'لازم تكون أنت والمستلم داخل الروم لدعم داخل الروم'});
  const rec={id:Date.now()+Math.random(),type:'support',fromId:q.user.id,fromName:q.user.name,toId:to.id,toName:to.name,giftId:'support',icon:'💎',title:'دعم',cost:amount,at:Date.now(),roomId:clean(q.body.roomId,40)};
  if(!transferCoins(q.user,to,amount,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
  addXp(q.user,Math.min(50,Math.floor(amount/10)));notify(to.id,q.user.name+' دعمك بـ '+amount+' كوينز 💎','support');
@@ -574,7 +592,8 @@ function loginFail(key){db.loginFails=db.loginFails||{};const x=db.loginFails[ke
  const ks=Object.keys(db.loginFails);if(ks.length>2000)for(const k of ks.slice(0,ks.length-2000))delete db.loginFails[k];save();}
 function roomRole(r,userId){if(!userId)return 'guest';const u=byId(userId);if(u&&u.isAdmin)return 'admin';
  if(r.ownerId===userId)return 'owner';if(r.mods&&r.mods[userId])return r.mods[userId];return 'member';}
-function canManage(r,userId){if(['owner','manager','mod','admin'].includes(roomRole(r,userId)))return true;return !r.ownerId&&!!userId&&r.seats[0]&&r.users[r.seats[0]]&&r.users[r.seats[0]].userId===userId;}
+function canManage(r,userId){return ['owner','manager','mod','admin'].includes(roomRole(r,userId));}
+function canMicManage417(r,userId){return typeof canMicManage418==='function'?canMicManage418(r,userId):canManage(r,userId);}
 function canOwner(r,userId){return ['owner','admin'].includes(roomRole(r,userId));}
 function supportersOf(filter){const m={};for(const g of db.gifts){if(g.type!=='support')continue;if(filter&&!filter(g))continue;
  const k=g.fromId;if(!m[k])m[k]={userId:k,name:g.fromName,total:0,count:0};m[k].total+=g.cost||0;m[k].count++;}
@@ -594,7 +613,9 @@ app.get('/api/profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return 
  if(t.id!==q.user.id){t.profileViewLog=t.profileViewLog||{};const _last=t.profileViewLog[q.user.id]||0;
   if(Date.now()-_last>86400000){t.profileViews=(t.profileViews||0)+1;t.profileViewLog[q.user.id]=Date.now();
    const _ks=Object.keys(t.profileViewLog);if(_ks.length>500)for(const k of _ks.slice(0,_ks.length-500))delete t.profileViewLog[k];save();}}
- if(t.privacy&&t.privacy.showProfile===false&&t.id!==q.user.id&&!q.user.isAdmin)return r.json({user:{id:t.id,name:t.name,username:t.username,private:true},dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)}});
+ const _priv418=t.privacy||{};
+ const _canSee418=t.id===q.user.id||q.user.isAdmin||!_priv418.accountPrivate||(t.friends||[]).includes(q.user.id)||((db.followReqs||[]).some(x=>x.from===q.user.id&&x.to===t.id&&x.status==='accepted'));
+ if((t.privacy&&t.privacy.showProfile===false||!_canSee418)&&t.id!==q.user.id&&!q.user.isAdmin)return r.json({user:{id:t.id,name:t.name,username:t.username,private:true,accountPrivate:!!_priv418.accountPrivate},dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)},followersList:[],followingList:[],friendsList:[],rooms:[]});
  const roomsOwned=db.rooms.filter(x=>x.ownerId===t.id&&(t.id===q.user.id||q.user.isAdmin||!x.passHash)).map(x=>({id:x.id,name:x.name,private:!!x.passHash}));
  const giftsReceived=db.gifts.filter(g=>g.toId===t.id&&g.type==='gift').slice(0,20);
  const medals=(t.badgeLog||[]).slice(0,20);
@@ -602,8 +623,8 @@ app.get('/api/profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return 
  const _mapU=ids=>(ids||[]).map(id=>byId(id)).filter(Boolean).map(u=>Object.assign(pub(u),{online:(!u.privacy||u.privacy.showOnline!==false)&&_online.has(u.id)}));
  r.json({user:Object.assign(pub(t),{online:(!t.privacy||t.privacy.showOnline!==false)&&_online.has(t.id),entrance:(typeof entranceOf==='function')?entranceOf(t):null,coverBg:t.coverBg||''}),
   rooms:roomsOwned,isFriend:(q.user.friends||[]).includes(t.id),
-  followersList:_mapU(db.users.filter(x=>(x.following||[]).includes(t.id)).map(x=>x.id)),
-  followingList:_mapU(t.following),friendsList:_mapU(t.friends),
+  followersList:(t.id===q.user.id||q.user.isAdmin||!t.privacy||t.privacy.showFollowers!==false)?_mapU(db.users.filter(x=>(x.following||[]).includes(t.id)).map(x=>x.id)):[],
+  followingList:(t.id===q.user.id||q.user.isAdmin||!t.privacy||t.privacy.showFollowing!==false)?_mapU(t.following):[],friendsList:_mapU(t.friends),
   giftsReceivedTotal:db.gifts.filter(g=>g.toId===t.id&&g.type==='gift').length,
   myGrants:t.id===q.user.id?(db.grantLog||[]).filter(g=>g.toId===t.id).slice(0,50):undefined,
   friendReqSent:(q.user.friendReqOut||[]).includes(t.id),isFavorite:(q.user.favPeople||[]).includes(t.id),profileViews:t.profileViews||0,dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)},supporters:supportersOf(g=>g.toId===t.id).slice(0,10),giftsReceived,medals});});
@@ -701,7 +722,11 @@ app.get('/api/home',auth,(q,r)=>{const list=roomList().filter(x=>!x.suspended&&(
   categories:(db.content&&db.content.categories&&db.content.categories.length)?db.content.categories:CATEGORIES,
   announcements:(db.announcements||[]).slice(0,5)});});
 // DM history / delete (own view)
-app.get('/api/dms/:id',auth,(q,r)=>{const other=+q.params.id;const _all=db.dms.filter(m=>((m.from===q.user.id&&m.to===other)||(m.from===other&&m.to===q.user.id))&&!(m.deletedFor||[]).includes(q.user.id));const _bi=q.query.before?_all.findIndex(m=>String(m.id||'')===String(q.query.before)):-1;const list=(_bi>0?_all.slice(0,_bi):_all)
+app.get('/api/dms/:id',auth,(q,r)=>{const other=+q.params.id;const _ot=byId(other);
+ if(_ot){const _deny=dmDenyReason(q.user,_ot);
+  const _has=db.dms.some(m=>!m.groupId&&((m.from===q.user.id&&m.to===other)||(m.from===other&&m.to===q.user.id)));
+  if(_deny==='blocked'||_deny==='none'||(_deny&&!_has))
+   return r.status(403).json({error:DM_DENY_TEXT[_deny]||'ما تقدر تفتح هذه المحادثة',reason:_deny});}const _all=db.dms.filter(m=>((m.from===q.user.id&&m.to===other)||(m.from===other&&m.to===q.user.id))&&!(m.deletedFor||[]).includes(q.user.id));const _bi=q.query.before?_all.findIndex(m=>String(m.id||'')===String(q.query.before)):-1;const list=(_bi>0?_all.slice(0,_bi):_all)
   .filter(m=>!q.query.before||String(m.id||'')!==String(q.query.before)).slice(-100).map(m=>({id:m.id||null,from:m.from,to:m.to,text:m.text,sticker:m.sticker||null,replyTo:m.replyTo||null,image:m.image,audio:m.audio||null,editedAt:m.editedAt||null,gift:m.gift||null,at:m.at,mine:m.from===q.user.id,read:(m.readBy||[]).includes(m.to),delivered:!!m.deliveredAt||(m.readBy||[]).includes(m.to),status:(m.readBy||[]).includes(m.to)?'read':(m.deliveredAt?'delivered':'sent')}));
  r.json({messages:list,hasMore:(_bi>100)||(!q.query.before&&_all.length>100)});});
 app.post('/api/dms/delete',auth,(q,r)=>{const other=+q.body.id;
@@ -730,7 +755,7 @@ app.post('/api/admin/suspend-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);i
   for(const s of io.sockets.sockets.values())if(s.data.userId===t.id){s.emit('kicked','أوقف المشرف حسابك: '+t.suspendReason);s.disconnect(true);}}
  else notify(t.id,'تم فك إيقاف حسابك ✅','security');
  logAdmin(q.user,t.suspended?'suspend-user':'unsuspend-user',t.username+' '+t.suspendReason+' '+_days+'d');save();r.json({ok:true,user:pub(t)});});
-app.post('/api/admin/edit-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===q.user.id&&!isOwnerUser(q.user))return r.status(403).json({error:'لا يمكن تعديل حسابك من لوحة الإدارة'});
+app.post('/api/admin/edit-user',auth,admin,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===db.firstAdminId&&!isOwnerUser(q.user))return r.status(403).json({error:'حساب المالك لا يعدّله مدير آخر'});if(t.id===q.user.id&&!isOwnerUser(q.user))return r.status(403).json({error:'لا يمكن تعديل حسابك من لوحة الإدارة'});
  const _money=q.body.coins!==undefined||q.body.diamonds!==undefined;
  if((_money||q.body.title!==undefined)&&!isOwnerUser(q.user))return r.status(403).json({error:'منح العملات والألقاب صلاحية المالك فقط'});
  if(q.body.xp!==undefined&&!isOwnerUser(q.user))return r.status(403).json({error:'تعديل XP صلاحية المالك فقط'});
@@ -782,9 +807,9 @@ app.post('/api/admin/announce',auth,admin,(q,r)=>{const text=clean(q.body.text,3
  for(const u of db.users){if(u.notifPrefs&&u.notifPrefs.announce===false)continue;u.notifs=u.notifs||[];u.notifs.unshift({id:Date.now()+Math.random(),text:clean('📢 '+text,200),type:'announce',at:Date.now(),read:false});u.notifs=u.notifs.slice(0,50);}
  for(const sk of io.sockets.sockets.values()){const _au=sk.data.userId?byId(sk.data.userId):null;if(!_au||!_au.notifPrefs||_au.notifPrefs.announce!==false)sk.emit('notif',{text:'📢 '+text,type:'announce',at:Date.now()});}
  logAdmin(q.user,'announce',text);save();r.json({ok:true,announcement:a});});
-app.get('/api/admin/backup',auth,ownerOnly,(q,r)=>{const copy=JSON.parse(JSON.stringify(db));delete copy.sessions;delete copy.sessionMeta;
- logAdmin(q.user,'backup','');save();
- r.set('Content-Disposition','attachment; filename="multaqa-backup.json"');r.json({app:'ملتقى الأحبة',exportedAt:new Date().toISOString(),data:copy});});
+app.get('/api/admin/backup',auth,ownerOnly,(q,r)=>{
+ if(typeof secLog417==='function')secLog417('backup-plain-blocked',q.user.id,q.user.id,'محاولة نسخة نصية غير مشفرة — مرفوضة',q.ip,'high');
+ r.status(403).json({error:'النسخة النصية غير المشفرة معطّلة حمايةً للبيانات — استخدم النسخة المشفرة من مركز الأمان 🔐',useEncrypted:true});});
 app.post('/api/admin/restore',auth,ownerOnly,(q,r)=>{const data=q.body&&q.body.data;
  if(q.body.confirm!==true||clean(q.body.reason,200).length<2)return r.status(400).json({error:'الاستعادة تحتاج سببًا وتأكيدًا'});
  if(!data||typeof data!=='object'||!Array.isArray(data.users)||!data.users.length)return r.status(400).json({error:'ملف نسخة غير صالح'});
@@ -840,29 +865,31 @@ function rebuildRooms(){
   rooms=FIXED.map((name,i)=>{const id='room'+(i+1);const fx=db.fixedRooms[id]||{};
    if(prev[id]){Object.assign(prev[id],{language:prev[id].language||fx.language||'ar',interests:prev[id].interests||fx.interests||[],slowSec:prev[id].slowSec||fx.slowSec||0});return prev[id];}
    const sc=[8,9,12,15,20].includes(fx.seatsCount)?fx.seatsCount:9;
-   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
+   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
  for(const x of db.rooms){if(prev[x.id]){rooms.push(prev[x.id]);continue;}
   const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;
-  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
+  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
  for(const r of rooms)if((!r.chatLog||!r.chatLog.length)&&db.roomChat&&Array.isArray(db.roomChat[r.id]))r.chatLog=db.roomChat[r.id].slice(-500);
 }
 rebuildRooms();
-const roomList=()=>rooms.map(r=>({id:r.id,name:r.name,ownerId:r.ownerId,ownerName:r.ownerName,count:Object.keys(r.users).length,speakers:r.seats.filter(Boolean).length,ownerClosed:!!r.ownerClosed,private:!!r.passHash,fixed:r.fixed,desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',seatsCount:r.seatsCount||9,entryMode:r.entryMode||'public',familyId:r.familyId||null,locked:!!r.locked,suspended:!!r.suspended,visits:r.visits||0,activity:r.activity||0,createdAt:r.createdAt||null,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,status:r.suspended?'موقوفة':r.ownerClosed?'مغلقة':r.locked?'مقفلة':r.passHash?'خاصة':'مفتوحة',ownerVip:r.ownerId?vipLevel(byId(r.ownerId)):0,friendsPresent:0}));
+const roomList=()=>rooms.map(r=>({id:r.id,name:r.name,ownerId:r.ownerId,ownerName:r.ownerName,count:Object.keys(r.users).length,speakers:r.seats.filter(Boolean).length,ownerClosed:!!r.ownerClosed,private:!!r.passHash,fixed:r.fixed,desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',seatsCount:r.seatsCount||9,entryMode:r.entryMode||'public',familyId:r.familyId||null,locked:!!r.locked,suspended:!!r.suspended,visits:r.visits||0,activity:r.activity||0,createdAt:r.createdAt||null,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,micOpenAllowed:r.micOpenAllowed!==false,chatMutedUntil:r.chatMutedUntil||0,status:r.suspended?'موقوفة':r.ownerClosed?'مغلقة':r.locked?'مقفلة':r.passHash?'خاصة':'مفتوحة',ownerVip:r.ownerId?vipLevel(byId(r.ownerId)):0,friendsPresent:0}));
 const broadcastRooms=()=>io.emit('rooms',roomList());
 const findRoom=s=>rooms.find(x=>x.id===s.data.roomId);
 const hostId=r=>r.ownerId||(r.seats[0]&&r.users[r.seats[0]]?r.users[r.seats[0]].userId:null);
 function sync(r){io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hostId(r),ownerId:r.ownerId,bg:r.bg||'',desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',
- seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},count:Object.keys(r.users).length,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,private:!!r.passHash,
+ seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},micOpenAllowed:r.micOpenAllowed!==false,micSeq:r.micSeq||0,micManage:r.micManage||{},count:Object.keys(r.users).length,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,private:!!r.passHash,
  supporters:supportersOf(g=>g.roomId===r.id).slice(0,10),gameScores:r.gameScores||{},ludo:ludoPub(r),
- seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
- users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',frameCss:u.frameCss||'',hostBadge:!!u.hostBadge,title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId)})),requests:r.requests});}
+ seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],micLocked:!!(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId]),lockedBy:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byName:null,lockedByRole:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,r.users[id]):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
+ users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],micLocked:!!(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId]),lockedBy:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byName:null,lockedByRole:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,u):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',frameCss:u.frameCss||'',hostBadge:!!u.hostBadge,title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId)})),requests:r.requests});}
 function persistRoomMeta(r){if(!r)return;
- const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[]};
+ const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[],micLocksByUser:r.micLocksByUser||{},micOpenAllowed:r.micOpenAllowed!==false,micManage:r.micManage||{},micSeq:r.micSeq||0,suspended:!!r.suspended,ownerClosed:!!r.ownerClosed};
  if(r.fixed){db.fixedRooms=db.fixedRooms||{};db.fixedRooms[r.id]=Object.assign({},db.fixedRooms[r.id]||{},fields);}
  else{const meta=db.rooms.find(x=>x.id===r.id);if(meta)Object.assign(meta,fields);}
  save();}
 function leaveRoom(s){const r=findRoom(s);if(!r)return;const u=r.users[s.id];if(u&&u.joinedAt)r.totalDuration=(r.totalDuration||0)+(Date.now()-u.joinedAt);
+ if(u&&typeof micLog418==='function')micLog418(r,s,u.seat!==null&&u.seat!==undefined?'seat-down-leave':'leave',u,'خروج من الروم');
  if(u&&u.seat!==null)r.seats[u.seat]=null;delete r.users[s.id];delete r.muted[s.id];
+ s.data._micOpenReq=null;
  r.requests=r.requests.filter(x=>x.socketId!==s.id);ludoLeave(r,s);s.leave(r.id);s.data.roomId=null;sync(r);broadcastRooms();}
 function gameEnabled(id){return !(db.gameSettings&&db.gameSettings[id]===false);}
 const QUESTIONS=[
@@ -928,14 +955,31 @@ function ludoStartGame(r){const g=r.ludo;if(!g)return;
  r.activity=(r.activity||0)+3;
  ludoChat(r,g.lastEvent+' — اللاعبون: '+g.players.map(pl=>pl.name+' ('+LUDO_COLORS[pl.color].name+')').join('، '));
  ludoEmit(r);}
-const validImg=v=>typeof v==='string'&&v.length<900000&&/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v);
-const validAudio=v=>typeof v==='string'&&v.length<1500000&&/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(v);
+function _magicHead418(v){try{const b64=String(v).split(',')[1]||'';return Buffer.from(b64.slice(0,96),'base64');}catch(e){return Buffer.alloc(0);}}
+function _is418(buf,bytes,off){off=off||0;if(buf.length<off+bytes.length)return false;for(let i=0;i<bytes.length;i++)if(buf[off+i]!==bytes[i])return false;return true;}
+function _ascii418(buf,str,off){off=off||0;if(buf.length<off+str.length)return false;for(let i=0;i<str.length;i++)if(buf[off+i]!==str.charCodeAt(i))return false;return true;}
+const validImg=v=>{if(!(typeof v==='string'&&v.length<900000&&/^data:image\/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(v)))return false;
+ const type=v.slice(11,v.indexOf(';'));const h=_magicHead418(v);
+ if(type==='jpeg'||type==='jpg')return _is418(h,[0xff,0xd8,0xff]);
+ if(type==='png')return _is418(h,[0x89,0x50,0x4e,0x47,0x0d,0x0a,0x1a,0x0a]);
+ if(type==='gif')return _ascii418(h,'GIF8');
+ if(type==='webp')return _ascii418(h,'RIFF')&&_ascii418(h,'WEBP',8);
+ return false;};
+const validAudio=v=>{if(!(typeof v==='string'&&v.length<1500000&&/^data:audio\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]+$/.test(v)))return false;
+ const type=v.slice(11,v.indexOf(';'));const h=_magicHead418(v);
+ if(type.includes('mpeg')||type.includes('mp3'))return _ascii418(h,'ID3')||_is418(h,[0xff,0xfb])||_is418(h,[0xff,0xf3])||_is418(h,[0xff,0xf2]);
+ if(type.includes('ogg'))return _ascii418(h,'OggS');
+ if(type.includes('webm'))return _is418(h,[0x1a,0x45,0xdf,0xa3]);
+ if(type.includes('wav'))return _ascii418(h,'RIFF')&&_ascii418(h,'WAVE',8);
+ if(type.includes('mp4')||type.includes('m4a')||type.includes('aac'))return _ascii418(h,'ftyp',4)||_is418(h,[0xff,0xf1])||_is418(h,[0xff,0xf9]);
+ return false;};
 // DM permission: follow relationship (either direction) enables private chat per privacy.dmFrom
 function dmAllowed(sender,target){
  if(!sender||!target||sender.id===target.id)return false;
  if((target.blocked||[]).includes(sender.id)||(sender.blocked||[]).includes(target.id))return false;
  const mode=(target.privacy&&target.privacy.dmFrom)||((target.privacy&&target.privacy.allowDm===false)?'friends':'all');
  if(mode==='none')return false; // 'none' is absolute, even inside an existing conversation
+ if((target.dmApproved||[]).includes(sender.id))return true;
  if(db.dms.some(m=>!m.groupId&&m.from===target.id&&m.to===sender.id))return true; // reply inside existing conversation
  if(mode==='all')return true;
  const isFriend=(target.friends||[]).includes(sender.id)||(sender.friends||[]).includes(target.id);
@@ -943,6 +987,12 @@ function dmAllowed(sender,target){
  // 'follow': sender follows target OR target follows sender (followed can message follower and vice versa); friends too
  return isFriend||(sender.following||[]).includes(target.id)||(target.following||[]).includes(sender.id);
 }
+function guestName418(raw){
+ let n=clean(raw,24).replace(/^ضيف\s*/,'').trim();
+ if(!n)n='زائر';
+ const taken=db.users.some(u=>u.name===n||u.username===n.toLowerCase())||n==='نجم'||n==='المالك'||n==='المشرف';
+ if(taken)n='زائر';
+ return 'ضيف '+n;}
 function dmDenyReason(sender,target){
  if(!sender)return 'guest';
  if(!target||sender.id===target.id)return 'self';
@@ -958,14 +1008,14 @@ io.on('connection',s=>{
  const _on=s.on.bind(s);
  s.on=(ev,fn)=>_on(ev,(...a)=>{try{const r=fn(...a);if(r&&r.catch)r.catch(e=>console.error('socket',ev,e&&e.message));}catch(e){console.error('socket',ev,e&&e.message);}});
  const token=s.handshake.auth&&s.handshake.auth.token;const uid=(token&&!sessionExpired(token))?db.sessions[tokHash(token)]:null;let me=uid&&byId(uid);if(me&&(me.suspended||(me.selfSuspendedUntil&&me.selfSuspendedUntil>Date.now())))me=null;
- s.data={roomId:null,userId:me?me.id:null,name:me?me.name:'ضيف',color:me?me.color:'#888',vip:me?vipLevel(me):0,isAdmin:!!(me&&me.isAdmin),lastChat:0};
+ s.data={roomId:null,tokenHash:token?tokHash(token):null,userId:me?me.id:null,name:me?me.name:'ضيف',color:me?me.color:'#888',vip:me?vipLevel(me):0,isAdmin:!!(me&&me.isAdmin),lastChat:0};
  function broadcastActive(){const seen={};for(const x of io.sockets.sockets.values())if(x.data.userId)seen[x.data.userId]={id:x.data.userId,name:x.data.name,color:x.data.color,vip:x.data.vip||0};io.emit('active',Object.values(seen).filter(x=>{const _u=byId(x.id);return !_u||!_u.privacy||_u.privacy.showOnline!==false;}).sort((a,b)=>(b.vip||0)-(a.vip||0)));}
  s.emit('rooms',roomList());broadcastActive();
  if(me){let _deliveredAny=false;for(const m of db.dms){if(m.to===me.id&&!m.groupId&&!m.deliveredAt){m.deliveredAt=Date.now();_deliveredAny=true;
    for(const x of io.sockets.sockets.values())if(x.data.userId===m.from)x.emit('dmDelivered',{id:m.id,by:me.id,at:m.deliveredAt});}}
   const prev=me.lastSeen||0;me.lastSeen=Date.now();save();
   if(Date.now()-prev>3600000)for(const fid of (me.friends||[]))notify(fid,'صديقك '+me.name+' صار متصل الآن 🟢','friend');}
- s.on('setName',n=>{if(!s.data.userId)s.data.name=clean(n,30)||'ضيف';});
+ s.on('setName',n=>{if(!s.data.userId)s.data.name=guestName418(n);});
  s.on('createRoom',(p,ack)=>{if(!s.data.userId)return ack&&ack({ok:false,error:'سجل دخولك لإنشاء روم'});
    if(db.rooms.filter(x=>x.ownerId===s.data.userId).length>=5&&!s.data.isAdmin)return ack&&ack({ok:false,error:'عندك 5 رومات، احذف روم قبل إنشاء جديد'});
   const name=clean(p&&p.name,40);if(!name)return ack&&ack({ok:false,error:'اكتب اسم الروم'});
@@ -980,6 +1030,13 @@ io.on('connection',s=>{
   const meU=byId(s.data.userId);if(meU)addXp(meU,10);
   broadcastRooms();ack&&ack({ok:true,room:{id,name}});});
  s.on('join',(p,ack)=>{const r=rooms.find(x=>x.id===(p&&p.roomId));if(!r)return ack&&ack({ok:false,error:'الروم غير موجود'});
+  const _nowJ=Date.now();s.data.joinTimes=(s.data.joinTimes||[]).filter(t=>_nowJ-t<60000);
+  if(s.data.joinTimes.length>=20)return ack&&ack({ok:false,error:'دخول وخروج كثير بسرعة، انتظر شوي'});
+  s.data.joinTimes.push(_nowJ);
+  if(!s.data.userId){db.guestBans=db.guestBans||{};
+   const _ip=(s.handshake&&s.handshake.address)||'';
+   const _gb=db.guestBans[r.id+'|'+_ip];
+   if(_gb&&_gb.until>_nowJ)return ack&&ack({ok:false,error:'أنت محظور مؤقتًا من هذا الروم 🚫'});}
   const alreadyIn=s.data.roomId===r.id&&!!r.users[s.id];
   if(!alreadyIn&&r.suspended&&r.ownerId!==s.data.userId&&!s.data.isAdmin)return ack&&ack({ok:false,error:'هذا الروم موقوف من الإدارة'});
    if(!alreadyIn&&r.ownerClosed&&r.ownerId!==s.data.userId&&!s.data.isAdmin)return ack&&ack({ok:false,error:'هذا الروم مغلق من صاحبه'});
@@ -988,34 +1045,47 @@ io.on('connection',s=>{
   if(!alreadyIn&&r.locked&&!canManage(r,s.data.userId))return ack&&ack({ok:false,error:'الروم مقفل من صاحبه'});
    if(!alreadyIn&&r.entryMode==='friends'&&r.ownerId&&r.ownerId!==s.data.userId&&!s.data.isAdmin){const ow=byId(r.ownerId);if(!s.data.userId||!(ow&&(ow.friends||[]).includes(s.data.userId)))return ack&&ack({ok:false,error:'هذا الروم لأصدقاء صاحبه فقط 👥'});}
   if(!alreadyIn&&r.category==='18+'){const mu=s.data.userId?byId(s.data.userId):null;if(!mu||!mu.age||mu.age<18)return ack&&ack({ok:false,error:'هذا الروم للبالغين فقط'});}
-  if(!alreadyIn&&r.passHash&&r.ownerId!==s.data.userId&&!verify(String(p.password||''),r.passHash))return ack&&ack({ok:false,error:'كلمة سر الروم غلط',needPass:true});
+  if(!alreadyIn&&r.passHash&&r.ownerId!==s.data.userId){
+   const _pk=r.id+'|'+(s.data.userId||((s.handshake&&s.handshake.address)||s.id));
+   db.roomPassFails=db.roomPassFails||{};const _pf=db.roomPassFails[_pk]||{n:0,until:0};
+   if(_pf.until&&_pf.until>Date.now())return ack&&ack({ok:false,error:'محاولات كلمة سر كثيرة، انتظر 10 دقائق',needPass:true,locked:true});
+   if(!verify(String(p.password||''),r.passHash)){_pf.n=(_pf.n||0)+1;
+    if(_pf.n>=5){_pf.until=Date.now()+10*60*1000;_pf.n=0;
+     if(typeof secLog417==='function')secLog417('room-pass-lockout',s.data.userId,r.ownerId,'قفل محاولات كلمة سر روم '+r.name,null,'warn');}
+    db.roomPassFails[_pk]=_pf;save();
+    return ack&&ack({ok:false,error:'كلمة سر الروم غلط',needPass:true});}
+   delete db.roomPassFails[_pk];
+   if(typeof secLog417==='function')secLog417('private-room-join',s.data.userId,r.ownerId,'دخول روم خاص '+r.name,null,'info');}
   if(s.data.roomId&&s.data.roomId!==r.id)leaveRoom(s);
   let _restoredSeat=null,_sameUserIn=false;
   if(s.data.userId){for(const sid of Object.keys(r.users)){const ou=r.users[sid];
     if(sid!==s.id&&ou.userId===s.data.userId){_sameUserIn=true;if(ou.seat!==null&&ou.seat!==undefined)_restoredSeat=ou.seat;
      const os=io.sockets.sockets.get(sid);if(os){os.emit('replaced','تم فتح حسابك من جهاز/نافذة ثانية، طلعت من الغرفة هنا');leaveRoom(os);}else{delete r.users[sid];}}}}
-  if(!s.data.userId&&p.name)s.data.name=clean(p.name,30);
+  if(!s.data.userId)s.data.name=guestName418(p.name||s.data.name);
   const meNow=s.data.userId?byId(s.data.userId):null;if(meNow){s.data.vip=vipLevel(meNow);s.data.isAdmin=!!meNow.isAdmin;s.data.name=meNow.name;s.data.color=meNow.color;}
   s.data.roomId=r.id;const prevSeat=(r.users[s.id]&&r.users[s.id].seat!==undefined&&r.users[s.id].seat!==null)?r.users[s.id].seat:((_restoredSeat!==null&&r.seats[_restoredSeat]===null)?_restoredSeat:null);
   r.users[s.id]={name:s.data.name,userId:s.data.userId,color:s.data.color,vip:s.data.vip||0,seat:prevSeat,joinedAt:Date.now(),speaking:false,hand:false,
    verified:meNow?!!meNow.verified:false,frame:meNow?(meNow.frame||'none'):'none',frameCss:meNow&&typeof frameCssOf==='function'?frameCssOf(meNow):'',hostBadge:meNow?!!meNow.hostBadge:false,title:meNow?(meNow.title||''):'',level:meNow?levelOf(meNow):1,avatar:meNow?(meNow.avatar||''):'' ,avatarEmoji:meNow?(meNow.avatarEmoji||''):'' ,verified:meNow?!!meNow.verified:false};
   if(prevSeat!==null)r.seats[prevSeat]=s.id;
+  if(typeof applyMicState418==='function')applyMicState418(r,s);
   if(!alreadyIn&&!_sameUserIn){r.visits=(r.visits||0)+1;r.activity=(r.activity||0)+1;const meta=db.rooms.find(x=>x.id===r.id);if(meta){meta.visits=r.visits;meta.activity=r.activity;save();}if(meNow){meNow.visitedRooms=[r.id].concat((meNow.visitedRooms||[]).filter(x=>x!==r.id)).slice(0,30);if(typeof taskBump==='function')taskBump(meNow,'join');save();}if(typeof roomLog==='function')roomLog(r,'join',s.data.name,'');}
   s.join(r.id);sync(r);broadcastRooms();
   if(!alreadyIn&&!_sameUserIn){const v=s.data.vip||0;const _ent=meNow&&typeof entranceOf==='function'?entranceOf(meNow):null;io.to(r.id).emit('entrance',{name:s.data.name,userId:s.data.userId,vip:v,isAdmin:!!s.data.isAdmin,verified:meNow?!!meNow.verified:false,hostBadge:meNow?!!meNow.hostBadge:false,frame:meNow?(meNow.frame||'none'):'none',frameCss:meNow&&typeof frameCssOf==='function'?frameCssOf(meNow):'',title:meNow?(meNow.title||''):'',entrance:_ent,entranceOff:meNow?!!meNow.entranceOff:false,effect:meNow&&typeof roomEffectOf==='function'?roomEffectOf(meNow):null,roomId:r.id,text:(_ent?_ent.icon+' ':'')+(v>=1?('👑 '+s.data.name+' دخل • VIP'+v):('👋 '+s.data.name+' دخل'))+(_ent?' • '+_ent.name:'')});}
   ack&&ack({ok:true});});
- s.on('leave',()=>leaveRoom(s));
- s.on('seat',n=>{const r=findRoom(s);if(!r||!r.users[s.id])return;const u=r.users[s.id];
-  if(n===null){if(u.seat!==null)r.seats[u.seat]=null;u.seat=null;u.hand=false;}
+ s.on('leave',()=>{const n=Date.now();s.data.leaveTimes=(s.data.leaveTimes||[]).filter(t=>n-t<60000);if(s.data.leaveTimes.length>=20)return;s.data.leaveTimes.push(n);leaveRoom(s);});
+ s.on('seat',n=>{const r=findRoom(s);if(!r||!r.users[s.id])return;if(!s.data.userId){s.emit('roomError','المايك للمسجلين فقط، سجل دخولك 🎙️');return;}const u=r.users[s.id];
+   if(n===null){if(u.seat!==null)r.seats[u.seat]=null;u.seat=null;u.hand=false;u.approved=false;u.speaking=false;if(typeof micLog418==='function')micLog418(r,s,'seat-down',u,'نزول من المقعد');}
   else if(Number.isInteger(n)&&n>=0&&n<(r.seatsCount||9)&&r.seats[n]===null){
     if(s.data.userId)for(const sid of Object.keys(r.users)){const ou=r.users[sid];if(sid!==s.id&&ou.userId===s.data.userId&&ou.seat!==null){r.seats[ou.seat]=null;ou.seat=null;}}
    if((r.lockedSeats||[]).includes(n)&&!canManage(r,s.data.userId))return s.emit('roomError','هذا المقعد مقفل 🔒');
    if(r.speakMode==='request'&&!canManage(r,s.data.userId)&&u.seat===null&&!u.approved)return s.emit('roomError','ارفع يدك وانتظر قبول المشرف ✋');
-   if(u.seat!==null)r.seats[u.seat]=null;r.seats[n]=s.id;u.seat=n;u.hand=false;}
+   if(u.seat!==null)r.seats[u.seat]=null;r.seats[n]=s.id;u.seat=n;u.hand=false;
+   if(typeof applyMicState418==='function')applyMicState418(r,s);
+   if(typeof micLog418==='function')micLog418(r,s,'seat-up',u,'صعود مقعد '+(n+1));}
   else return;io.to(r.id).emit('seatSound',{kind:n===null?'down':'up',name:s.data.name});sync(r);});
- s.on('speaking',v=>{const r=findRoom(s);if(!r||!r.users[s.id])return;const val=!!v&&(r.users[s.id].seat!==null&&!r.muted[s.id]);
+ s.on('speaking',v=>{const r=findRoom(s);if(!r||!r.users[s.id])return;const val=!!v&&typeof micCanSpeak418==='function'&&micCanSpeak418(r,s);
   if(r.users[s.id].speaking!==val){r.users[s.id].speaking=val;sync(r);}});
- s.on('raiseHand',()=>{const r=findRoom(s);if(!r||!r.users[s.id])return;r.users[s.id].hand=!r.users[s.id].hand;
+ s.on('raiseHand',()=>{const r=findRoom(s);if(!r||!r.users[s.id])return;const n=Date.now();s.data.handTimes=(s.data.handTimes||[]).filter(t=>n-t<60000);if(s.data.handTimes.length>=15)return;s.data.handTimes.push(n);r.users[s.id].hand=!r.users[s.id].hand;
    if(r.users[s.id].hand&&r.users[s.id].seat===null&&!r.requests.some(x=>x.socketId===s.id))
     r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,at:Date.now()});
    if(!r.users[s.id].hand)r.requests=r.requests.filter(x=>x.socketId!==s.id);
@@ -1023,20 +1093,29 @@ io.on('connection',s=>{
  s.on('setMod',({userId,role}={})=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;
   const tid=+userId;if(!tid||tid===r.ownerId||!byId(tid)||(r.bannedUsers||[]).includes(tid))return;r.mods=r.mods||{};
   if(role==='manager'||role==='mod')r.mods[tid]=role;else delete r.mods[tid];
-  const meta=db.rooms.find(x=>x.id===r.id);if(meta){meta.mods=r.mods;save();}
+  persistRoomMeta(r);
+  if(!role){if(r.micManage)delete r.micManage[tid];
+   if(typeof applyMicLock418==='function')applyMicLock418(r,tid,s,'سحب صلاحية الإشراف','revoke');
+   for(const sid of Object.keys(r.users))if(r.users[sid].userId===tid)
+    io.to(sid).emit('micSessionRevoked',{reason:'انشالت إشرافيتك، أُقفل مايكك إداريًا 🔒'});
+   persistRoomMeta(r);}
   notify(tid,role?('صرت '+(role==='manager'?'مدير':'مشرف')+' في روم '+r.name):('انشالت إشرافيتك من روم '+r.name),'invite');sync(r);broadcastRooms();});
  s.on('moveSeat',({socketId,to}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
   const u=r.users[socketId];if(!u||!Number.isInteger(to)||to<0||to>=(r.seatsCount||9)||r.seats[to]!==null)return;
    if(['owner','manager'].includes(roomRole(r,u.userId))&&!canOwner(r,s.data.userId))return;
   if(u.seat!==null)r.seats[u.seat]=null;r.seats[to]=socketId;u.seat=to;sync(r);});
  s.on('removeSeat',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
-  const u=r.users[socketId];if(!u||u.seat===null)return;if(roomRole(r,u.userId)==='owner')return;
-  r.seats[u.seat]=null;u.seat=null;u.approved=false;io.to(socketId).emit('micDenied');sync(r);});
+  const u=r.users[socketId];if(!u||u.seat===null)return;
+  if(typeof micRank418==='function'&&micRank418(r,u.userId)>=micRank418(r,s.data.userId)&&socketId!==s.id)
+   return s.emit('roomError','ما تقدر تنزّل صاحب صلاحية أعلى أو مساوية');
+  r.seats[u.seat]=null;u.seat=null;u.approved=false;u.speaking=false;
+  if(typeof micLog418==='function')micLog418(r,s,'seat-remove',u,'إنزال إداري');
+  io.to(socketId).emit('micDenied');sync(r);});
  s.on('lockSeat',({seat,locked}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
   if(!Number.isInteger(seat)||seat<0||seat>=(r.seatsCount||9))return;r.lockedSeats=r.lockedSeats||[];
   if(locked&&!r.lockedSeats.includes(seat))r.lockedSeats.push(seat);
   if(!locked)r.lockedSeats=r.lockedSeats.filter(x=>x!==seat);
-  const meta=db.rooms.find(x=>x.id===r.id);if(meta){meta.lockedSeats=r.lockedSeats;save();}sync(r);});
+  persistRoomMeta(r);sync(r);});
  s.on('lockRoom',v=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;r.locked=!!v;
   persistRoomMeta(r);sync(r);broadcastRooms();});
  s.on('editRoom',(p={})=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;
@@ -1053,15 +1132,41 @@ io.on('connection',s=>{
   if([8,9,12,15,20].includes(+p.seatsCount)){const sc=+p.seatsCount;const occupied=r.seats.map((x,i)=>x?i:-1).filter(i=>i>=0);
    if(!occupied.some(i=>i>=sc)){r.seatsCount=sc;const old=r.seats;r.seats=Array(sc).fill(null);old.forEach((x,i)=>{if(i<sc)r.seats[i]=x;});}}
    persistRoomMeta(r);sync(r);broadcastRooms();});
- s.on('micRequest',()=>{const r=findRoom(s);if(!r||!r.users[s.id]||r.users[s.id].seat!==null)return;
+ s.on('micRequest',()=>{const r=findRoom(s);if(!r||!r.users[s.id]||r.users[s.id].seat!==null)return;const n=Date.now();s.data.micReqTimes=(s.data.micReqTimes||[]).filter(t=>n-t<60000);if(s.data.micReqTimes.length>=10)return s.emit('roomError','طلبات مايك كثيرة، انتظر شوي');s.data.micReqTimes.push(n);
   if(!r.requests.some(x=>x.socketId===s.id))r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0});sync(r);});
  s.on('micDecision',({socketId,accept}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
   r.requests=r.requests.filter(x=>x.socketId!==socketId);
-  if(accept&&r.users[socketId]){r.users[socketId].approved=true;r.users[socketId].hand=false;const free=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));if(free>=0){r.seats[free]=socketId;r.users[socketId].seat=free;io.to(socketId).emit('micGranted',free);}}
+  if(accept&&r.users[socketId]){r.users[socketId].approved=true;r.users[socketId].hand=false;const free=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
+   if(free>=0){r.seats[free]=socketId;r.users[socketId].seat=free;
+    const _ts=io.sockets.sockets.get(socketId);if(_ts&&typeof applyMicState418==='function')applyMicState418(r,_ts);
+    io.to(socketId).emit('micGranted',free);}}
   else io.to(socketId).emit('micDenied');sync(r);});
- s.on('adminMute',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;if(r.users[socketId]&&roomRole(r,r.users[socketId].userId)==='owner')return;r.muted[socketId]=!r.muted[socketId];io.to(socketId).emit('forceMute',!!r.muted[socketId]);sync(r);});
+ s.on('adminMute',(socketId,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
+  const r=findRoom(s);if(!r||!canMicManage417(r,s.data.userId))return done({ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const u=r.users[socketId];if(!u)return done({ok:false,error:'العضو مو بالروم'});
+  if(typeof micRank418==='function'&&micRank418(r,u.userId)>=micRank418(r,s.data.userId)&&socketId!==s.id)
+   return done({ok:false,error:'ما تقدر تكتم صاحب صلاحية أعلى أو مساوية'});
+  const lock=u.userId&&r.micLocksByUser?r.micLocksByUser[u.userId]:null;
+  if(lock&&r.muted[socketId])return done({ok:false,error:'مايكه مقفل إداريًا — فك القفل أول، الكتم ما يفتحه'});
+  if(!r.muted[socketId]){r.muted[socketId]=true;u.speaking=false;
+   io.to(socketId).emit('forceMute',true);io.to(socketId).emit('micState',{locked:false,adminMuted:true,byName:s.data.name});
+   if(typeof micLog418==='function')micLog418(r,s,'admin-mute',u,'');}
+  else{r.muted[socketId]=false;u.selfMuted=true;u.speaking=false;
+   io.to(socketId).emit('micState',{locked:false,adminMuted:false,selfMuted:true,byName:s.data.name,note:'انفك الكتم، افتح مايكك بنفسك'});
+   if(typeof micLog418==='function')micLog418(r,s,'admin-unmute',u,'فك كتم بلا فتح تلقائي');}
+  sync(r);done({ok:true,muted:!!r.muted[socketId]});});
  s.on('kick',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;if(r.users[socketId]&&['owner','manager'].includes(roomRole(r,r.users[socketId].userId))&&!canOwner(r,s.data.userId))return;const t=io.sockets.sockets.get(socketId);if(t){if(typeof roomLog==='function')roomLog(r,'kick',s.data.name,t.data.name);t.emit('kicked','طلعك المضيف من الروم');leaveRoom(t);}});
- s.on('signal',({to,data}={})=>{const r=findRoom(s);if(!r||!to||!data||!r.users[to]||!r.users[s.id])return;const _meSeated=r.users[s.id].seat!==null,_toSeated=r.users[to].seat!==null;if(!_meSeated&&!_toSeated)return;if(_meSeated&&r.muted[s.id])return;try{if(JSON.stringify(data).length>30000)return;}catch(e){return;}io.to(to).emit('signal',{from:s.id,data});});
+ s.on('signal',({to,data}={})=>{const r=findRoom(s);if(!r||!to||!data||!r.users[to]||!r.users[s.id])return;
+  const _type=data&&data.type;
+  const _isOffer=_type==='offer'||(data&&data.sdp&&data.sdp.type==='offer');
+  /* audio-bearing signalling from a muted/locked/unseated sender is blocked;
+     answer/ice from a listener to a seated speaker is allowed so they can hear */
+  if((_isOffer||(data.renegotiate&&r.users[s.id].seat!==null))&&!(typeof micCanSpeak418==='function'&&micCanSpeak418(r,s))){
+   if(typeof micLog418==='function')micLog418(r,s,'signal-blocked',r.users[s.id],'signal من مكتوم/مقفل/غير جالس');
+   return;}
+  if(!_isOffer&&r.users[s.id].seat===null&&r.users[to].seat===null)return;
+  try{if(JSON.stringify(data).length>30000)return;}catch(e){return;}
+  io.to(to).emit('signal',{from:s.id,data});});
  const rate=()=>{const now=Date.now();s.data.msgTimes=(s.data.msgTimes||[]).filter(t=>now-t<5000);if(now-s.data.lastChat<350||s.data.msgTimes.length>=6){s.emit('roomError','هدّي شوي 😅 رسائل كثيرة بسرعة');return false;}s.data.lastChat=now;s.data.msgTimes.push(now);return true;};
  s.on('chat',(payload,ack)=>{const r=findRoom(s);if(!r)return ack&&ack({ok:false,error:'مو بالروم'});
   const isObj=payload&&typeof payload==='object';
@@ -1085,7 +1190,7 @@ io.on('connection',s=>{
    replyTo:(()=>{if(!isObj||!payload.replyTo)return null;const src=(r.chatLog||[]).find(x=>x.id===clean(payload.replyTo.id,60));return src?{id:src.id,name:src.name,text:clean(src.text||src.sticker||'',120)}:null;})(),socketId:s.id,
    reactions:{}};
   r.chatLog=r.chatLog||[];r.chatLog.push(msg);r.chatLog=r.chatLog.slice(-500);persistRoomChat(r);
-  io.to(r.id).emit('chat',msg);ack&&ack({ok:true,id:msg.id,at:now});});
+   io.to(r.id).emit('chat',msg);if(cu&&typeof mentionNotify418==='function')mentionNotify418(cu,t,'روم '+r.name);ack&&ack({ok:true,id:msg.id,at:now});});
  s.on('chatReact',({id,emoji}={})=>{const r=findRoom(s);if(!r)return;const m=(r.chatLog||[]).find(x=>x.id===id);const e=clean(emoji,8);
   if(!m||!e)return;m.reactions=m.reactions||{};m.reactions[e]=m.reactions[e]||[];
   const key=s.data.userId||s.id;const i=m.reactions[e].indexOf(key);
@@ -1094,21 +1199,37 @@ io.on('connection',s=>{
  s.on('chatDelete',p=>{const id=(p&&typeof p==='object')?p.id:p;const r=findRoom(s);if(!r)return;const m=(r.chatLog||[]).find(x=>x.id===id);
   if(!m)return;const _own=(s.data.userId&&m.userId===s.data.userId)||(m.socketId&&m.socketId===s.id);if(!_own&&!canManage(r,s.data.userId))return s.emit('roomError','حذف الرسالة لصاحبها أو المشرف');
   r.chatLog=r.chatLog.filter(x=>x.id!==id);persistRoomChat(r);
-  if(typeof roomLog==='function')roomLog(r,'chat-delete',s.data.name,clean(m.text,60));
+   if(typeof roomLog==='function')roomLog(r,'chat-delete',s.data.name,'رسالة محذوفة');
   io.to(r.id).emit('chatDelete',{id});});
- s.on('chatHistory',(p,ack)=>{const cb=typeof p==='function'?p:ack;const r=findRoom(s);if(cb)cb({ok:!!r,messages:r?(r.chatLog||[]).slice(-100):[]});});
+ s.on('chatHistory',(p,ack)=>{const cb=typeof p==='function'?p:ack;const r=findRoom(s);if(cb)cb({ok:!!r,messages:r?(r.chatLog||[]).slice(-10):[]});});
  s.on('banUser',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
-  const t=io.sockets.sockets.get(socketId);if(!t||!t.data.userId)return;
+  const t=io.sockets.sockets.get(socketId);if(!t)return;
+   if(!t.data.userId){db.guestBans=db.guestBans||{};
+    const _ip=(t.handshake&&t.handshake.address)||'';
+    db.guestBans[r.id+'|'+_ip]={until:Date.now()+24*3600000,name:t.data.name,by:s.data.userId,at:Date.now()};
+    if(typeof roomLog==='function')roomLog(r,'ban-guest',s.data.name,t.data.name);
+    t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);save();sync(r);return;}
   if(t.data.userId===r.ownerId||t.data.isAdmin||(['manager','mod'].includes(roomRole(r,t.data.userId))&&!canOwner(r,s.data.userId)))return s.emit('roomError','لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين');
   r.bannedUsers=r.bannedUsers||[];if(!r.bannedUsers.includes(t.data.userId))r.bannedUsers.push(t.data.userId);
   if(typeof roomLog==='function')roomLog(r,'ban',s.data.name,t.data.name);
-  const meta=db.rooms.find(x=>x.id===r.id);if(meta){meta.bannedUsers=r.bannedUsers;save();}
+   persistRoomMeta(r);
   t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);sync(r);});
  s.on('typing',()=>{const r=findRoom(s);if(r)io.to(r.id).emit('typing',{name:s.data.name,userId:s.data.userId});});
-  s.on('image',d=>{if(!rate())return;const r=findRoom(s);if(r&&validImg(d))io.to(r.id).emit('image',{name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,data:d});});
- s.on('gift',g=>{if(!rate())return;const r=findRoom(s),x=clean(g,8);if(r&&['🌹','❤️','👏'].includes(x))io.to(r.id).emit('gift',{name:s.data.name,vip:s.data.vip||0,gift:x,free:true});});
+  s.on('image',d=>{if(!s.data.userId)return;if(!rate())return;const r=findRoom(s);if(r&&validImg(d))io.to(r.id).emit('image',{name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,data:d});});
+ s.on('gift',(g,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
+  const r=findRoom(s),x=clean(g&&typeof g==='object'?g.gift:g,8);
+  if(!r||!r.users[s.id])return done({ok:false,error:'ادخل الروم أول'});
+  if(!s.data.userId||r.users[s.id].seat===null)return done({ok:false,error:'المؤثر المجاني للجالسين على مقعد 🎙️'});
+  if(!['🌹','❤️','👏'].includes(x))return done({ok:false,error:'مؤثر غير معروف'});
+  const now=Date.now();s.data.freeGiftTimes=(s.data.freeGiftTimes||[]).filter(t=>now-t<60000);
+  if(s.data.freeGiftTimes.length>=10)return done({ok:false,error:'مؤثرات كثيرة بسرعة، انتظر شوي'});
+  s.data.freeGiftTimes.push(now);
+  db.giftEffectLog=db.giftEffectLog||[];db.giftEffectLog.unshift({userId:s.data.userId,name:s.data.name,roomId:r.id,gift:x,at:now});
+  db.giftEffectLog=db.giftEffectLog.slice(0,1000);save();
+  io.to(r.id).emit('gift',{name:s.data.name,fromId:s.data.userId,vip:s.data.vip||0,gift:x,free:true});
+  done({ok:true});});
  s.on('react',e=>{const r=findRoom(s),x=clean(e,8);if(!r||!['❤️','⭐','😂','👏','🔥','😍','🥳','👍','🌹','💎','🎉','😎'].includes(x))return;const now=Date.now();s.data.reactTimes=(s.data.reactTimes||[]).filter(t=>now-t<10000);if(s.data.reactTimes.length>=5)return s.emit('roomError','هدّي التفاعلات شوي 😅');s.data.reactTimes.push(now);io.to(r.id).emit('react',{name:s.data.name,userId:s.data.userId,emoji:x,at:now});});
- s.on('voice',d=>{if(!rate())return;const r=findRoom(s);if(r&&validAudio(d))io.to(r.id).emit('voice',{name:s.data.name,vip:s.data.vip||0,data:d});});
+ s.on('voice',d=>{if(!s.data.userId)return;if(!rate())return;const r=findRoom(s);if(r&&validAudio(d))io.to(r.id).emit('voice',{name:s.data.name,vip:s.data.vip||0,data:d});});
  s.on('dm',({toUserId,text,image,sticker,replyTo,audio}={},ack)=>{const _ack=r=>{if(typeof ack==='function')ack(r);};const _now=Date.now();s.data.dmTimes=(s.data.dmTimes||[]).filter(x=>_now-x<10000);if(s.data.dmTimes.length>=30)return _ack({ok:false,reason:'rate',error:'رسائل كثيرة بسرعة، انتظر شوي وحاول'});s.data.dmTimes.push(_now);if(!s.data.userId)return _ack({ok:false,reason:'guest',error:DM_DENY_TEXT.guest});
    const t=clean(text,1000);const _dab=abuseCheck(s.data.userId,t);if(_dab)return _ack({ok:false,error:_dab});const img=validImg(image)?image:null;if(image&&!img)return _ack({ok:false,error:'صورة غير صالحة أو كبيرة'});if(img&&img.length>=400000)return _ack({ok:false,error:'الصورة كبيرة، جرّب أصغر'});
    const stk=(typeof stickerAllowed==='function'&&stickerAllowed(byId(s.data.userId),clean(sticker,16)))?clean(sticker,16):null;const aud=(validAudio(audio)&&audio.length<900000)?audio:null;if(audio&&!aud)return _ack({ok:false,error:'رسالة صوتية غير صالحة أو كبيرة'});
@@ -1118,7 +1239,9 @@ io.on('connection',s=>{
    const _deny=dmDenyReason(senderU,target);
    if(_deny)return _ack({ok:false,reason:_deny,error:DM_DENY_TEXT[_deny]||'ما تقدر تراسل هذا الشخص'});
    const dmId='m'+Date.now()+Math.floor(Math.random()*1e6);
-   const reply=replyTo?{id:clean(replyTo.id,60),name:clean(replyTo.name,40),text:clean(replyTo.text,120)}:null;
+   const reply=(()=>{if(!replyTo)return null;const src=db.dms.find(m=>!m.groupId&&String(m.id)===String(replyTo.id)
+     &&((m.from===s.data.userId&&m.to===target.id)||(m.from===target.id&&m.to===s.data.userId)));
+    return src?{id:src.id,name:src.fromName||'',text:clean(src.text||src.sticker||'',120)}:null;})();
    const rec={id:dmId,from:s.data.userId,fromName:s.data.name,to:target.id,text:t,sticker:stk,replyTo:reply,image:img,audio:aud,at:Date.now(),readBy:[s.data.userId],deliveredAt:null};
    db.dms.push(rec);
    trimDms();if(senderU&&typeof taskBump==='function')taskBump(senderU,'dm');
@@ -1127,7 +1250,7 @@ io.on('connection',s=>{
    save();
    s.emit('dmSent',{id:dmId,toUserId:target.id,at:rec.at,delivered:online});_ack({ok:true,id:dmId,at:rec.at,delivered:online});
    if(!(target.mutedChats||[]).includes('u'+s.data.userId))notify(target.id,'رسالة خاصة من '+s.data.name,'dm');});
-  s.on('invite',({userId}={})=>{if(!rate())return;const r=findRoom(s);if(!r||!userId)return;const _t=byId(+userId);if(_t&&((_t.blocked||[]).includes(s.data.userId)||((byId(s.data.userId)||{}).blocked||[]).includes(_t.id)))return;notify(+userId,s.data.name+' دعاك لروم '+r.name,'invite');
+  s.on('invite',({userId}={})=>{if(!rate())return;const r=findRoom(s);if(!r||!userId)return;const _t=byId(+userId);if(!_t||!s.data.userId)return;if(typeof privacyModeAllowed418==='function'&&!privacyModeAllowed418(byId(s.data.userId),_t,(_t.privacy&&_t.privacy.roomInviteFrom)||'all'))return s.emit('roomError','هذا الشخص ما يستقبل دعوات روم منك');notify(+userId,s.data.name+' دعاك لروم '+r.name,'invite');
   for(const x of io.sockets.sockets.values())if(x.data.userId===+userId)x.emit('invite',{from:s.data.name,roomId:r.id,roomName:r.name});});
  s.on('setRoomBg',bg=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
   const presets=[''].concat(BG_CATALOG.map(b=>b.id)).concat(((db.content&&db.content.backgrounds)||[]).map(b=>b.id));const v=String(bg||'');
@@ -1249,7 +1372,7 @@ const _idemFlight=new Set();
 function idem(q,r){const k=clean(q.body&&q.body.clientRequestId,80);if(!k)return false;
  ensureExt();
  const path=String(q.path||q.url||'').split('?')[0];
- const bodyCopy=Object.assign({},q.body);delete bodyCopy.clientRequestId;delete bodyCopy.pin;delete bodyCopy.confirm;
+ const bodyCopy=Object.assign({},q.body);delete bodyCopy.clientRequestId;delete bodyCopy.pin;delete bodyCopy.confirm;delete bodyCopy.password;delete bodyCopy.confirmPassword;delete bodyCopy.totp;delete bodyCopy.stepUpPassword;
  const hash=crypto.createHash('sha256').update(path+'|'+JSON.stringify(bodyCopy,Object.keys(bodyCopy).sort())).digest('hex').slice(0,32);
  const key=q.user.id+':'+path+':'+k;
  const prev=db.processedReqs[key];
@@ -1262,9 +1385,8 @@ function idem(q,r){const k=clean(q.body&&q.body.clientRequestId,80);if(!k)return
  _idemFlight.add(key);
  const _json=r.json.bind(r);
  r.json=(body)=>{ _idemFlight.delete(key);
-   if(r.statusCode>=200&&r.statusCode<400){db.processedReqs[key]={at:Date.now(),hash};
-     const keys=Object.keys(db.processedReqs);
-     if(keys.length>5000)for(const x of keys.slice(0,keys.length-5000))delete db.processedReqs[x];
+   if(r.statusCode>=200&&r.statusCode<400){db.processedReqs[key]={at:Date.now(),hash,fin:true};
+     if(typeof pruneProcessed418==='function')pruneProcessed418();
      save();}
    return _json(body);};
  return false;}
@@ -1287,7 +1409,7 @@ app.post('/api/wallet/pin',auth,(q,r)=>{const pin=String(q.body.pin||'');
 function riyadhDay(){try{return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh'}).format(new Date());}
  catch(e){return new Date().toISOString().slice(0,10);}}
 app.get('/api/daily',auth,(q,r)=>r.json({claimed:q.user.lastDaily===riyadhDay(),reward:{coins:10,xp:20}}));
-app.post('/api/daily',auth,(q,r)=>{const day=riyadhDay();
+app.post('/api/daily',auth,(q,r)=>{if(idem(q,r))return;const day=riyadhDay();
  if(q.user.lastDaily===day)return r.status(400).json({error:'أخذت مكافأة اليوم، تعال بكرة 🌅'});
  q.user.lastDaily=day;q.user.coins=(q.user.coins||0)+10;
  db.gifts.unshift({id:Date.now()+Math.random(),type:'reward',fromId:0,fromName:'التطبيق',toId:q.user.id,toName:q.user.name,giftId:'daily',icon:'🌅',title:'مكافأة نشاط يومية',cost:10,at:Date.now(),roomId:''});
@@ -1296,13 +1418,15 @@ app.post('/api/daily',auth,(q,r)=>{const day=riyadhDay();
 // sessions / devices (metadata only; tokens never leave the server)
 db.sessionMeta=db.sessionMeta||{};
 function noteSession(req,token,userId){db.sessionMeta=db.sessionMeta||{};db.sessionMeta[tokHash(token)]={userId,at:Date.now(),expiresAt:Date.now()+SESSION_TTL_MS,
- ua:clean(req.headers['user-agent'],120)};save();}
+ ua:clean(req.headers['user-agent'],120),ip:clean(req.ip,45),lastActivity:Date.now()};save();}
 app.get('/api/sessions',auth,(q,r)=>{const list=Object.entries(db.sessionMeta||{})
  .filter(([t,m])=>m.userId===q.user.id&&db.sessions[t]===q.user.id)
  .map(([t,m])=>({id:t.slice(0,12),at:m.at,lastActivity:m.lastActivity||m.at,ua:m.ua,current:t===tokHash(q.token)})).sort((a,b)=>b.at-a.at);
  r.json({sessions:list});});
-app.post('/api/sessions/revoke-others',auth,(q,r)=>{let n=0;notify(q.user.id,'تم إنهاء جلساتك الأخرى 🔐','security');
+app.post('/api/sessions/revoke-others',auth,(q,r)=>{if(!verify(String(q.body.password||q.body.confirmPassword||''),q.user.pass)&&!(q.user.totpEnabled&&typeof totpGate418==='function'&&totpGate418(q.user,String(q.body.totp||''),q.ip,'revoke-others').ok))return r.status(403).json({error:'إنهاء الجلسات الأخرى يحتاج كلمة السر أو رمز التحقق 🔐',needStepUp:true,needTotp:!!q.user.totpEnabled});let n=0;notify(q.user.id,'تم إنهاء جلساتك الأخرى 🔐','security');
  for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){delete db.sessions[t];delete db.sessionMeta[t];n++;}
+ if(typeof disconnectSessions417==='function')disconnectSessions417(q.user.id,tokHash(q.token));
+ if(typeof secLog417==='function')secLog417('sessions-revoke-others',q.user.id,q.user.id,'إنهاء '+n+' جلسة أخرى',q.ip,'warn');
  save();r.json({ok:true,revoked:n});});
 // room owner statistics panel
 app.get('/api/room-stats',auth,(q,r)=>{const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
@@ -1362,11 +1486,11 @@ app.post('/api/admin/balance',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);
  const _bc=t.coins||0,_bd=t.diamonds||0;
  t.coins=_bc+dc;t.diamonds=_bd+dd;
  const kind=(dc<0||dd<0)&&(dc<=0&&dd<=0)?'owner-revoke':((dc>0&&dd<0)||(dc<0&&dd>0)?'owner-adjust':'owner-grant');
- db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind,coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind,coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reversesOpId:clean(q.body.correctionOf,60)||null,correction:!!q.body.correctionOf,reason});
  legacyGrantLog(q,t,'currency','كوينز '+(dc>=0?'+':'')+dc+' ماسات '+(dd>=0?'+':'')+dd+' (balance)',kind==='owner-revoke'?'revoke':'grant');save();
  notify(t.id,'عدّل المالك رصيدك: كوينز '+(dc>=0?'+':'')+dc+' • ماسات '+(dd>=0?'+':'')+dd+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'payment');
  r.json({ok:true,user:Object.assign(pub(t),{coins:t.coins,diamonds:t.diamonds})});});
-app.post('/api/admin/set-verified',auth,admin,(q,r)=>{const t=byId(+q.body.id);
+app.post('/api/admin/set-verified',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);
  if(!t)return r.status(400).json({error:'غير موجود'});
  if(t.id===db.firstAdminId&&!q.body.verified)return r.status(403).json({error:'توثيق المدير الأول محمي'});
  t.verified=!!q.body.verified;logAdmin(q.user,t.verified?'verify':'unverify',t.username);save();
@@ -1378,7 +1502,7 @@ app.get('/api/events',auth,(q,r)=>{const day=riyadhDay(),dq=dailyQ();
  r.json({day,dailyClaimed:q.user.lastDaily===day,eventDone:q.user.lastEventDay===day,
   event:{title:'🎉 فعالية اليوم: سؤال اليوم',question:dq[0],options:dq[1],reward:'2 ماسة + 30 خبرة'},
   dailyReward:{coins:10,xp:20}});});
-app.post('/api/events/answer',auth,(q,r)=>{const day=riyadhDay();
+app.post('/api/events/answer',auth,(q,r)=>{if(idem(q,r))return;const day=riyadhDay();
  if(q.user.lastEventDay===day)return r.status(400).json({error:'شاركت بفعالية اليوم، تعال بكرة 🎉'});
  const dq=dailyQ(),ok=+q.body.answer===dq[2];q.user.lastEventDay=day;
  if(ok){q.user.diamonds=(q.user.diamonds||0)+2;db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'daily-event',amount:2,currency:'diamonds',coins:q.user.coins||0,diamonds:q.user.diamonds,at:Date.now(),by:'event'});addXp(q.user,30);}
@@ -1391,7 +1515,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.15.0';
+const APP_VERSION='4.18.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -1446,9 +1570,11 @@ function taskBump(u,kind){
  else if(kind==='join'){c.join++;c.wJoin++;}else if(kind==='dm'){c.dm++;}
 }
 app.use((q,r,n)=>{try{ensureExt();}catch(e){}n();});
-app.get('/api/app-settings',(q,r)=>{ensureExt();r.json({settings:db.appSettings,version:APP_VERSION});});
+app.get('/api/app-settings',(q,r)=>{ensureExt();const a=db.appSettings||{};const safe={};for(const k of ['appName','primary','accent','logoEmoji','logoImage','bg','version','announcement','maintenance'])if(a[k]!==undefined)safe[k]=a[k];r.json({settings:safe,version:APP_VERSION});});
 app.post('/api/admin/app-settings',auth,admin,(q,r)=>{
  const s=db.appSettings;
+ if(!isOwnerUser(q.user)&&(q.body.appName!==undefined||q.body.logoEmoji!==undefined||q.body.logoImage!==undefined))
+  return r.status(403).json({error:'هوية التطبيق (الاسم والشعار) للمالك فقط'});
  if(q.body.appName!==undefined)s.appName=clean(q.body.appName,40)||s.appName;
  for(const k of ['primary','accent'])if(/^#[0-9a-fA-F]{6}$/.test(String(q.body[k]||'')))s[k]=q.body[k];
  if(q.body.logoEmoji!==undefined)s.logoEmoji=clean(q.body.logoEmoji,8)||'🎙️';
@@ -1485,12 +1611,14 @@ app.get('/api/visited',auth,(q,r)=>{
  r.json({visited:list});});
 app.get('/api/follow-lists',auth,(q,r)=>{
  const target=q.query.id?byId(+q.query.id):q.user;if(!target)return r.status(404).json({error:'غير موجود'});
- if(target.id!==q.user.id&&target.privacy&&target.privacy.showProfile===false&&!q.user.isAdmin)return r.json({following:[],followers:[],friends:[],private:true});
+ const _tp418=target.privacy||{};
+ const _tCan418=target.id===q.user.id||q.user.isAdmin||!_tp418.accountPrivate||(target.friends||[]).includes(q.user.id)||((db.followReqs||[]).some(x=>x.from===q.user.id&&x.to===target.id&&x.status==='accepted'));
+ if(target.id!==q.user.id&&!q.user.isAdmin&&(_tp418.showProfile===false||!_tCan418))return r.json({following:[],followers:[],friends:[],private:true});
  const online=new Set();for(const s of io.sockets.sockets.values())if(s.data.userId)online.add(s.data.userId);
  const map=ids=>(ids||[]).map(id=>byId(id)).filter(Boolean).map(u=>Object.assign(pub(u),{online:(!u.privacy||u.privacy.showOnline!==false)&&online.has(u.id)}));
- r.json({following:map(target.following),followers:map(db.users.filter(x=>(x.following||[]).includes(target.id)).map(x=>x.id)),
+ r.json({following:(target.id===q.user.id||q.user.isAdmin||_tp418.showFollowing!==false)?map(target.following):[],followers:(target.id===q.user.id||q.user.isAdmin||_tp418.showFollowers!==false)?map(db.users.filter(x=>(x.following||[]).includes(target.id)).map(x=>x.id)):[],
   friends:map(target.friends)});});
-app.get('/api/share-profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return r.status(404).json({error:'غير موجود'});if(t.privacy&&t.privacy.showProfile===false&&t.id!==q.user.id&&!q.user.isAdmin)return r.json({user:{id:t.id,name:t.name,username:t.username,private:true},shareText:'حساب خاص في ملتقى الأحبة — ID: '+t.id});
+app.get('/api/share-profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return r.status(404).json({error:'غير موجود'});if(t.privacy&&(t.privacy.showProfile===false||t.privacy.accountPrivate)&&t.id!==q.user.id&&!q.user.isAdmin&&!(t.friends||[]).includes(q.user.id))return r.json({user:{id:t.id,name:t.name,username:t.username,private:true},shareText:'حساب خاص في ملتقى الأحبة — ID: '+t.id});
  r.json({user:pub(t),shareText:'حساب '+t.name+' في ملتقى الأحبة — ID: '+t.id});});
 // notifications management
 app.get('/api/notifs',auth,(q,r)=>r.json({notifs:q.user.notifs||[],unread:(q.user.notifs||[]).filter(n=>!n.read).length}));
@@ -1525,8 +1653,7 @@ app.post('/api/rooms/ban',auth,(q,r)=>{
  if(q.body.ban===false){room.bannedUsers=room.bannedUsers.filter(x=>x!==t.id);roomLog(room,'unban',q.user.name,t.name);}
  else{if(!room.bannedUsers.includes(t.id))room.bannedUsers.push(t.id);roomLog(room,'ban',q.user.name,t.name);
   for(const s of io.sockets.sockets.values())if(s.data.userId===t.id&&s.data.roomId===room.id){s.emit('kicked','انحظرت من الروم');leaveRoom(s);}}
- const meta=db.rooms.find(x=>x.id===room.id);if(meta)meta.bannedUsers=room.bannedUsers;
- save();sync(room);r.json({ok:true,banned:room.bannedUsers});});
+ persistRoomMeta(room);sync(room);r.json({ok:true,banned:room.bannedUsers});});
 // appearance shop (frames/backgrounds/titles/badges/appearances) — coins/diamonds, server-checked
 const SHOP_CATALOG=[
  {id:'frame-gold',kind:'frame',name:'إطار ذهبي',icon:'🟡',css:'0 0 0 3px #f5c518',price:100,currency:'coins'},
@@ -1892,7 +2019,7 @@ app.post('/api/owner/grant',auth,ownerOnly,(q,r)=>{
   const _bc=t.coins||0,_bd=t.diamonds||0;
   t.coins=_bc+coins;t.diamonds=_bd+diamonds;
   db.balanceLog=db.balanceLog||[];
-  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-grant',coinsDelta:coins,diamondsDelta:diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-grant',coinsDelta:coins,diamondsDelta:diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reversesOpId:clean(q.body.correctionOf,60)||null,correction:!!q.body.correctionOf,reason});
   detail='+'+coins+' كوينز +'+diamonds+' ماسة';
   notify(t.id,'منحك المالك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':'')+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'grant');
  }else if(type==='host'){
@@ -1926,7 +2053,7 @@ app.post('/api/owner/revoke',auth,ownerOnly,(q,r)=>{
   const _bc=t.coins||0,_bd=t.diamonds||0;
   t.coins-=coins;t.diamonds-=diamonds;
   db.balanceLog=db.balanceLog||[];
-  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-revoke',coinsDelta:-coins,diamondsDelta:-diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+  db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:t.id,kind:'owner-revoke',coinsDelta:-coins,diamondsDelta:-diamonds,coins:t.coins,diamonds:t.diamonds,beforeCoins:_bc,beforeDiamonds:_bd,at:Date.now(),by:q.user.name,byId:q.user.id,reversesOpId:clean(q.body.correctionOf,60)||null,correction:!!q.body.correctionOf,reason});
   detail='-'+coins+' كوينز -'+diamonds+' ماسة';
   notify(t.id,'سحب المالك من رصيدك '+(coins?coins+' كوينز ':'')+(diamonds?diamonds+' ماسة':'')+' — السبب: '+reason+' • رصيدك الآن 🪙 '+t.coins+' 💎 '+t.diamonds,'grant');
  }else if(type==='host'){
@@ -2014,7 +2141,7 @@ function taskState(u){taskBump(u,'_');const c=u.taskCounters;
   return Object.assign({},t,{progress:Math.min(t.goal,c[t.counter]||0),
    done:(c[t.counter]||0)>=t.goal,claimed:u.taskClaims[t.id]===key,periodKey:key});});}
 app.get('/api/tasks',auth,(q,r)=>r.json({tasks:taskState(q.user)}));
-app.post('/api/tasks/claim',auth,(q,r)=>{
+app.post('/api/tasks/claim',auth,(q,r)=>{if(idem(q,r))return;
  const t=taskState(q.user).find(x=>x.id===clean(q.body.id,30));
  if(!t)return r.status(400).json({error:'المهمة غير موجودة'});
  if(!t.done)return r.status(400).json({error:'ما كملت المهمة بعد'});
@@ -2141,7 +2268,9 @@ app.post('/api/groups/send',auth,(q,r)=>{
  const img=validImg(q.body.image)?q.body.image:null;if(q.body.image&&!img)return r.status(400).json({error:'صورة غير صالحة أو كبيرة'});if(img&&img.length>=400000)return r.status(400).json({error:'الصورة كبيرة، جرّب أصغر'});
  const stk=(typeof stickerAllowed==='function'&&stickerAllowed(q.user,clean(q.body.sticker,16)))?clean(q.body.sticker,16):null;
  if(!text&&!img&&!stk)return r.status(400).json({error:'اكتب رسالة'});
- const reply=q.body.replyTo&&typeof q.body.replyTo==='object'?{id:clean(q.body.replyTo.id,60),name:clean(q.body.replyTo.name,40),text:clean(q.body.replyTo.text,120)}:null;
+ const reply=(()=>{if(!q.body.replyTo||typeof q.body.replyTo!=='object')return null;
+  const src=db.dms.find(m=>m.groupId===g.id&&String(m.id)===String(q.body.replyTo.id));
+  return src?{id:src.id,name:src.fromName||'',text:clean(src.text||src.sticker||'',120)}:null;})();
  const m={id:'m'+Date.now()+Math.floor(Math.random()*1e6),groupId:g.id,from:q.user.id,fromName:q.user.name,to:null,
   text,sticker:stk,image:img,at:Date.now(),readBy:[q.user.id],replyTo:reply};
  db.dms.push(m);trimDms();taskBump(q.user,'dm');save();
@@ -2221,10 +2350,10 @@ app.get('/api/home-extra',auth,(q,r)=>{
  const list=roomList();const online=new Set();
  for(const sk of io.sockets.sockets.values())if(sk.data.userId)online.add(sk.data.userId);
  const featured=list.filter(x=>x.count>0).sort((a,b)=>(b.speakers||0)-(a.speakers||0)||b.count-a.count).slice(0,6);
- const privateRooms=list.filter(x=>x.private&&!x.ownerClosed).slice(0,10);
+ const privateRooms=list.filter(x=>x.private&&!x.ownerClosed&&(x.ownerId===q.user.id||q.user.isAdmin)).slice(0,10);
  const friendsOnline=(q.user.friends||[]).map(id=>byId(id)).filter(u=>u&&online.has(u.id)&&(!u.privacy||u.privacy.showOnline!==false)).map(u=>Object.assign(pub(u),{online:true}));
  const latestActivity=[];
- for(const rm of rooms)for(const a of (rm.activityLog||[]).slice(0,5))latestActivity.push({roomId:rm.id,roomName:rm.name,action:a.action,by:a.by,detail:a.detail,at:a.at});
+ for(const rm of rooms){if(rm.passHash||rm.familyId||rm.suspended||rm.ownerClosed)continue;for(const a of (rm.activityLog||[]).slice(0,5))latestActivity.push({roomId:rm.id,roomName:rm.name,action:a.action,by:a.by,detail:a.action==='chat-delete'?'':a.detail,at:a.at});}
  latestActivity.sort((a,b)=>b.at-a.at);
  const events=(db.adminEvents||[]).filter(e=>!e.deleted&&e.startsAt<=Date.now()&&e.endsAt>=Date.now()&&eventVisible(e,q.user))
   .map(e=>Object.assign({},e,{claimed:(e.claims||[]).includes(q.user.id),joined:(e.participants||[]).includes(q.user.id),
@@ -2287,7 +2416,7 @@ app.post('/api/dms/delete-one',auth,(q,r)=>{
  if(!m||m.groupId)return r.status(404).json({error:'الرسالة غير موجودة'});
  if(m.from!==q.user.id)return r.status(403).json({error:'حذف رسالتك أنت فقط'});
  m.deletedFor=[...new Set([].concat(m.deletedFor||[],[m.from,m.to].filter(Boolean)))];
- m.text='';m.image=null;m.sticker=null;save();for(const s of io.sockets.sockets.values())if(s.data.userId===m.to)s.emit('dmDeleted',{id:m.id,by:q.user.id});r.json({ok:true});});
+ m.text='';m.image=null;m.sticker=null;m.audio=null;m.replyTo=null;save();for(const s of io.sockets.sockets.values())if(s.data.userId===m.to)s.emit('dmDeleted',{id:m.id,by:q.user.id});r.json({ok:true});});
 app.post('/api/groups/manage',auth,(q,r)=>{
  const g=db.groupChats.find(x=>x.id===clean(q.body.groupId,60));
  if(!g)return r.status(404).json({error:'المجموعة غير موجودة'});
@@ -2321,9 +2450,9 @@ app.post('/api/groups/manage',auth,(q,r)=>{
   const m=db.dms.find(x=>x.groupId===g.id&&String(x.id)===String(q.body.id));
   if(!m)return r.status(404).json({error:'الرسالة غير موجودة'});
   if(m.from!==q.user.id&&g.createdBy!==q.user.id)return r.status(403).json({error:'حذف رسالتك أو لمنشئ المجموعة'});
-  m.text='';m.image=null;m.sticker=null;m.deletedFor=g.members.slice();save();return r.json({ok:true});}
+  m.text='';m.image=null;m.sticker=null;m.audio=null;m.replyTo=null;m.deletedFor=g.members.slice();save();return r.json({ok:true});}
  return r.status(400).json({error:'إجراء غير معروف'});});
-app.post('/api/admin-events/claim',auth,(q,r)=>{
+app.post('/api/admin-events/claim',auth,(q,r)=>{if(idem(q,r))return;
  ensureExt();const ev=(db.adminEvents||[]).find(e=>e.id===clean(q.body.id,60)&&!e.deleted);
  if(!ev)return r.status(404).json({error:'الفعالية غير موجودة'});
  const now=Date.now();if(ev.paused||!(ev.startsAt<=now&&ev.endsAt>=now))return r.status(400).json({error:'الفعالية غير نشطة'});
@@ -2350,7 +2479,7 @@ app.post('/api/verify/request',auth,(q,r)=>{
   note:clean(q.body.note,200),status:'pending',at:Date.now()};
  db.verifyReqs.unshift(req);save();r.json({ok:true,request:req});});
 app.get('/api/admin/verify-requests',auth,admin,(q,r)=>{ensureExt();r.json({requests:db.verifyReqs.slice(0,100)});});
-app.post('/api/admin/verify-decide',auth,admin,(q,r)=>{
+app.post('/api/admin/verify-decide',auth,ownerOnly,(q,r)=>{
  ensureExt();const req=db.verifyReqs.find(x=>x.id===clean(q.body.id,40));
  if(!req)return r.status(404).json({error:'الطلب غير موجود'});
  const t=byId(req.userId);req.status=q.body.approve?'approved':'rejected';req.decidedAt=Date.now();
@@ -2358,9 +2487,11 @@ app.post('/api/admin/verify-decide',auth,admin,(q,r)=>{
  if(t&&!q.body.approve)notify(t.id,'طلب التوثيق ما انقبل هالمرة','info');
  logAdmin(q.user,'verify-'+req.status,req.username);save();r.json({ok:true,request:req});});
 app.post('/api/sessions/revoke-one',auth,(q,r)=>{
- const prefix=clean(q.body.id,20);let n=0;
+ if(!verify(String(q.body.password||q.body.confirmPassword||''),q.user.pass)&&!(q.user.totpEnabled&&typeof totpGate418==='function'&&totpGate418(q.user,String(q.body.totp||''),q.ip,'revoke-one').ok))return r.status(403).json({error:'إنهاء جلسة يحتاج كلمة السر أو رمز التحقق 🔐',needStepUp:true,needTotp:!!q.user.totpEnabled});
+ const prefix=clean(q.body.id,20);let n=0;const dead=[];
  for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t.startsWith(prefix)&&t!==tokHash(q.token)){
-  delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;}
+  delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;dead.push(t);}
+ if(typeof disconnectSessions417==='function')dead.forEach(h=>disconnectSessions417(q.user.id,null,h));
  save();r.json({ok:true,revoked:n});});
 app.get('/api/admin/stats-extra',auth,moderatorOrAdmin,(q,r)=>r.json({dbBytes:JSON.stringify(db).length,recentErrors:(db.errorLog||[]).slice(0,10),
  uniqueOnline:new Set([...io.sockets.sockets.values()].map(x=>x.data.userId).filter(Boolean)).size,
@@ -2719,6 +2850,9 @@ function momentVisible(m,viewer){
  if(m.status==='rejected'&&viewer.id!==m.userId&&!_isMod)return false;
  if(viewer.id===m.userId||_isMod)return true;
  if((author.blocked||[]).includes(viewer.id)||(viewer.blocked||[]).includes(author.id))return false;
+ if(author.privacy&&author.privacy.accountPrivate
+   &&!(author.friends||[]).includes(viewer.id)
+   &&!((db.followReqs||[]).some(x=>x.from===viewer.id&&x.to===author.id&&x.status==='accepted')))return false;
  if(m.privacy==='public')return true;
  if(m.privacy==='private')return false;
  if(m.privacy==='followers')return (viewer.following||[]).includes(author.id);
@@ -2793,12 +2927,17 @@ app.post('/api/moments/like',auth,(q,r)=>{
 app.post('/api/moments/comment',auth,(q,r)=>{
  const m=momentById(q.body.id);
  if(!m||!momentVisible(m,q.user))return r.status(404).json({error:'المنشور غير موجود أو خاص'});
+ const _author=byId(m.userId);
+ if(_author&&m.userId!==q.user.id&&typeof privacyModeAllowed418==='function'
+  &&!privacyModeAllowed418(q.user,_author,(_author.privacy&&_author.privacy.commentFrom)||'all'))
+  return r.status(403).json({error:'هذا الشخص ما يستقبل تعليقات منك'});
  const text=s2clean(q.body.text,300);const _cab=abuseCheck(q.user.id,text);if(_cab)return r.status(400).json({error:_cab});
  if(!text)return r.status(400).json({error:'اكتب تعليق'});
  if(!s2RateOk('momcomment:'+q.user.id,20,60000))return r.status(429).json({error:'تعليقات كثيرة بسرعة، انتظر شوي'});
  const c={id:'mc'+Date.now()+Math.floor(Math.random()*1e6),userId:q.user.id,name:q.user.name,text,at:Date.now()};
  m.comments.push(c);m.comments=m.comments.slice(-200);save();
  if(m.userId!==q.user.id)notify(m.userId,q.user.name+' علّق على منشورك 💬','info');
+ if(typeof mentionNotify418==='function')mentionNotify418(q.user,text,'تعليق لحظة');
  r.json({ok:true,comment:c,comments:m.comments.length});
 });
 app.post('/api/moments/comment-delete',auth,(q,r)=>{
@@ -3371,7 +3510,7 @@ io.on('connection',s=>{
   let seat=(Number.isInteger(inv.seat)&&r.seats[inv.seat]===null&&!(r.lockedSeats||[]).includes(inv.seat))?inv.seat:-1;
   if(seat<0)seat=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
   if(seat<0){s.emit('roomError','ما فيه مقعد فارغ الحين 🎙️');return done({ok:false,error:'لا مقعد فارغ'});}
-  r.seats[seat]=s.id;u.seat=seat;u.approved=true;u.hand=false;
+  r.seats[seat]=s.id;u.seat=seat;u.approved=true;u.hand=false;if(typeof applyMicState418==='function')applyMicState418(r,s);
   r.requests=r.requests.filter(x=>x.socketId!==s.id);
   io.to(r.id).emit('seatSound',{kind:'up',name:s.data.name});
   s.emit('micGranted',seat);sync(r);emitMicQueue(r);
@@ -3382,11 +3521,13 @@ io.on('connection',s=>{
   const done=o=>{if(typeof ack==='function')ack(o);};
   if(!r||!canManage(r,s.data.userId)){s.emit('roomError','رفع الأعضاء للمقاعد للمشرفين فقط');return done({ok:false,error:'للمشرفين فقط'});}
   const u=r.users[socketId];if(!u)return done({ok:false,error:'العضو مو بالغرفة'});
+   if(!u.userId)return done({ok:false,error:'الضيف ما يصعد على مقعد، يسجل دخوله أول'});
   if(u.seat!==null)return done({ok:false,error:'العضو على مقعد أصلًا'});
-  let to=(Number.isInteger(seat)&&r.seats[seat]===null)?seat:-1;
+   if(Number.isInteger(seat)&&(r.lockedSeats||[]).includes(seat))return done({ok:false,error:'هذا المقعد مقفل 🔒'});
+  let to=(Number.isInteger(seat)&&r.seats[seat]===null&&!(r.lockedSeats||[]).includes(seat))?seat:-1;
   if(to<0)to=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
   if(to<0)return done({ok:false,error:'لا مقعد فارغ'});
-  r.seats[to]=socketId;u.seat=to;u.approved=true;u.hand=false;
+  r.seats[to]=socketId;u.seat=to;u.approved=true;u.hand=false;{const _ts=io.sockets.sockets.get(socketId);if(_ts&&typeof applyMicState418==='function')applyMicState418(r,_ts);}
   r.requests=r.requests.filter(x=>x.socketId!==socketId);
   io.to(socketId).emit('micGranted',to);
   io.to(r.id).emit('seatSound',{kind:'up',name:u.name});
@@ -3727,7 +3868,7 @@ app.post('/api/admin/report-update',auth,moderatorOrAdmin,(q,r)=>{
  if(q.body.action!==undefined)x.action=clean(q.body.action,200);
  x.done=x.status==='مغلق'||x.status==='تم الإجراء';
  logAdmin(q.user,'report-update',String(x.id)+' '+x.status);save();
- r.json({ok:true,report:x});});
+ r.json({ok:true,report:q.user.isAdmin?x:Object.assign({},x,{dmText:undefined,dmMessageId:undefined})});});
 app.get('/api/admin/games',auth,admin,(q,r)=>{ensureV46();r.json({games:db.gameSettings});});
 app.post('/api/admin/games',auth,admin,(q,r)=>{ensureV46();
  const id=clean(q.body.id,20);
@@ -3845,7 +3986,7 @@ function ensureV47(){
   u.favPeople=Array.isArray(u.favPeople)?u.favPeople:[];
   u.profileViews=u.profileViews||0;
   u.profileViewLog=(u.profileViewLog&&typeof u.profileViewLog==='object')?u.profileViewLog:{};
-  u.privacy=u.privacy||{};if(u.privacy.showDetails===undefined)u.privacy.showDetails=true;
+  u.privacy=u.privacy||{};if(u.privacy.showDetails===undefined)u.privacy.showDetails=false;
  }
 }
 app.use((q,r,n)=>{try{ensureV47();}catch(e){}n();});
@@ -3867,7 +4008,8 @@ app.post('/api/admin/set-admin',auth,ownerOnly,(q,r)=>{
  save();r.json({ok:true,user:pub(t)});});
 /* 2) moderator reports list (panel) */
 app.get('/api/admin/reports',auth,moderatorOrAdmin,(q,r)=>{
- r.json({reports:(db.reports||[]).slice(0,100),
+ const _canDm=q.user.isAdmin;
+ r.json({reports:(db.reports||[]).slice(0,100).map(x=>_canDm?x:Object.assign({},x,{dmText:undefined,dmMessageId:undefined})),
   pendingMoments:(db.moments||[]).filter(m=>m.status==='pending').length,
   role:q.user.isAdmin?'admin':((db.staffRoles||{})[q.user.id]||'')});});
 /* 5) own verification request status */
@@ -3913,7 +4055,10 @@ function trimDms(){ // per-conversation retention instead of one global cap
   const k=m.groupId?('g'+m.groupId):('u'+Math.min(m.from||0,m.to||0)+':'+Math.max(m.from||0,m.to||0));
   counts[k]=(counts[k]||0)+1;if(counts[k]>2000)keep[i]=false;}
  if(keep.some(x=>!x))db.dms=db.dms.filter((_,i)=>keep[i]);}
-const validVideo=v=>typeof v==='string'&&v.length<2500000&&/^data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$/.test(v);
+const validVideo=v=>{if(!(typeof v==='string'&&v.length<2500000&&/^data:video\/(mp4|webm|quicktime);base64,[A-Za-z0-9+/=]+$/.test(v)))return false;
+ const type=v.slice(11,v.indexOf(';'));const h=_magicHead418(v);
+ if(type==='webm')return _is418(h,[0x1a,0x45,0xdf,0xa3]);
+ return _ascii418(h,'ftyp',4);};
 function eventActivity(userId,points){try{const now=Date.now();
  for(const ev of (db.adminEvents||[])){if(ev.deleted||ev.paused||ev.startsAt>now||ev.endsAt<now)continue;
   if(!(ev.participants||[]).includes(userId))continue;
@@ -3943,7 +4088,8 @@ app.get('/api/me/privileges',auth,(q,r)=>{const u=q.user;ensureExt();pruneExpire
  r.json({vip:vipLevel(u),vipExpiresAt:u.vipExpiresAt||null,hostBadge:!!u.hostBadge,verified:!!u.verified||!!u.isAdmin,
   items,log:log.sort((a,b)=>b.at-a.at).slice(0,100)});});
 /* export my data (no password hash, no session tokens) */
-app.get('/api/me/export',auth,(q,r)=>{const u=q.user;
+app.post('/api/me/export',auth,(q,r)=>{if(!verify(String(q.body.password||''),q.user.pass))return r.status(403).json({error:'تصدير بياناتك يحتاج تأكيد كلمة السر 🔐'});q._exportOk=true;exportData417(q,r);});
+app.get('/api/me/export',auth,(q,r)=>{if(!q._exportOk)return r.status(403).json({error:'تصدير بياناتك يحتاج تأكيد كلمة السر 🔐'});const u=q.user;
  const me=Object.assign({},u);delete me.pass;delete me.walletPinHash;delete me.backupCodesHash;delete me.notifs;
  r.set('Content-Disposition','attachment; filename="multaqa-my-data.json"');
  r.json({exportedAt:new Date().toISOString(),account:me,
@@ -3952,6 +4098,7 @@ app.get('/api/me/export',auth,(q,r)=>{const u=q.user;
   gifts:db.gifts.filter(g=>g.fromId===u.id||g.toId===u.id),
   moments:(db.moments||[]).filter(m=>m.userId===u.id),
   balanceLog:(db.balanceLog||[]).filter(x=>x.userId===u.id),
+  grants:(db.grantLog||[]).filter(g=>g.toId===u.id),
   grants:(db.grantLog||[]).filter(g=>g.toId===u.id)});});
 /* backup recovery codes (local, hashed, shown once) + recover with code */
 app.post('/api/me/backup-codes',auth,(q,r)=>{
@@ -3961,17 +4108,22 @@ app.post('/api/me/backup-codes',auth,(q,r)=>{
   codes.push(c);q.user.backupCodesHash.push(hash(c));}
  save();r.json({ok:true,codes,note:'احفظها بمكان آمن، لن تظهر مرة ثانية. كل رمز يُستخدم مرة واحدة لاستعادة الحساب.'});});
 app.post('/api/recover/code',(q,r)=>{const idf=clean(q.body.identifier,60).toLowerCase();
+ const _rk='recover|'+(q.ip||'')+'|'+idf;if(typeof loginBlocked==='function'&&loginBlocked(_rk))return r.status(429).json({error:'محاولات كثيرة، انتظر 10 دقائق'});
  const code=clean(q.body.code,30).toUpperCase();const np=String(q.body.newPassword||'');
  if(np.length<6)return r.status(400).json({error:'كلمة السر الجديدة 6 أحرف على الأقل'});
  const u=db.users.find(x=>x.username===idf||(x.email&&x.email.toLowerCase()===idf)||x.phone===normalizePhone(idf)||String(x.id)===idf);
- if(!u||!Array.isArray(u.backupCodesHash)||!u.backupCodesHash.length)
-  return r.status(400).json({error:'لا رموز استعادة لهذا الحساب أو البيانات غلط'});
+ if(!u||!Array.isArray(u.backupCodesHash)||!u.backupCodesHash.length){if(typeof loginFail==='function')loginFail(_rk);return r.status(400).json({error:'بيانات الاستعادة غلط'});}
  const i=u.backupCodesHash.findIndex(h=>verify(code,h));
- if(i<0)return r.status(403).json({error:'رمز الاستعادة غلط'});
+ if(i<0){if(typeof loginFail==='function')loginFail(_rk);if(typeof secLog417==='function')secLog417('recover-code-fail',null,u.id,'رمز استعادة غلط',q.ip,'high');return r.status(403).json({error:'بيانات الاستعادة غلط'});}
+ if(typeof secLog417==='function')secLog417('recover-code-ok',u.id,u.id,'استعادة حساب برمز احتياطي',q.ip,'high');
  u.backupCodesHash.splice(i,1);u.pass=hash(np);
- for(const k in db.sessions)if(db.sessions[k]===u.id)delete db.sessions[k];
- notify(u.id,'تمت استعادة حسابك برمز احتياطي وتغيير كلمة السر 🔐','security');
- save();r.json({ok:true,remaining:u.backupCodesHash.length});});
+ const _hadTotp=!!u.totpEnabled;u.totpEnabled=false;u.totpSecret=null;u.totpPending=null;
+ if(db.totpFails)delete db.totpFails[u.id];
+ for(const k in db.sessions)if(db.sessions[k]===u.id){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}
+ if(typeof disconnectSessions417==='function')disconnectSessions417(u.id,null);
+ if(_hadTotp&&typeof secLog417==='function')secLog417('recover-totp-disabled',u.id,u.id,'استعادة برمز احتياطي عطّلت التحقق بخطوتين المفقود',q.ip,'high');
+ notify(u.id,'تمت استعادة حسابك برمز احتياطي وتغيير كلمة السر'+(_hadTotp?' وتعطيل التحقق بخطوتين — فعّله من جديد من الأمان':'')+' 🔐','security');
+ save();r.json({ok:true,remaining:u.backupCodesHash.length,totpDisabled:_hadTotp,note:_hadTotp?'عُطّل التحقق بخطوتين، فعّله من جديد بعد الدخول':undefined});});
 /* moments: edit own post/privacy, comment like/report */
 app.post('/api/moments/edit',auth,(q,r)=>{const m=momentById(q.body.id);
  if(!m)return r.status(404).json({error:'المنشور غير موجود'});
@@ -4008,6 +4160,8 @@ app.get('/api/owner/grant-log',auth,ownerOnly,(q,r)=>{const s=clean(q.query.q,60
 /* DM typing + edit (15 min) */
 io.on('connection',s=>{
  s.on('dmTyping',({toUserId}={})=>{if(!s.data.userId||!toUserId)return;
+   const _me=byId(s.data.userId),_t=byId(+toUserId);
+   if(!_me||!_t||dmDenyReason(_me,_t))return;
   for(const x of io.sockets.sockets.values())if(x.data.userId===+toUserId)
    x.emit('dmTyping',{fromUserId:s.data.userId,name:s.data.name});});
  s.on('dmEdit',({id,text}={},ack)=>{const done=r=>{if(typeof ack==='function')ack(r);};
@@ -4164,7 +4318,7 @@ app.post('/api/owner/wallet-adjust',auth,ownerOnly,(q,r)=>{
  db.balanceLog.unshift({id:opId,userId:t.id,kind,
   title:kind==='owner-revoke'?'خصم المالك':kind==='owner-adjust'?'تعديل المالك':'منح المالك',
   coinsDelta:dc,diamondsDelta:dd,coins:t.coins,diamonds:t.diamonds,
-  beforeCoins,beforeDiamonds,at:Date.now(),by:q.user.name,byId:q.user.id,reason});
+  beforeCoins,beforeDiamonds,at:Date.now(),by:q.user.name,byId:q.user.id,reason,reversesOpId:clean(q.body.correctionOf,60)||null,correction:!!q.body.correctionOf});
  const detail='كوينز '+(dc>=0?'+':'')+dc+' ماسات '+(dd>=0?'+':'')+dd+' (محفظة '+opId+')';
  if(typeof grantLogAdd==='function')grantLogAdd(q,t,kind==='owner-revoke'?'revoke':'grant','currency',detail,reason);
  else logAdmin(q.user,'wallet-adjust',t.username+' '+detail+' | '+reason);
@@ -4348,6 +4502,691 @@ app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
  r.json({ok:true,request:manualPub(req),
   user:Object.assign(pub(u),{coins:u.coins,diamonds:u.diamonds})});});
 
+/* ===== 4.17.0/4.18.0 security layer: audit chain, TOTP 2FA, devices, privacy center,
+   DM/follow requests, owner security center, kill switches, mic control ===== */
+function secHash418(e){return crypto.createHash('sha256').update([e.prev,e.id,e.at,e.type,e.actorId,e.targetId,e.detail,e.ip,e.severity].join('|')).digest('hex');}
+function notifyOwner418(text){const o=db.firstAdminId&&byId(db.firstAdminId);if(!o)return;
+ o.notifs=o.notifs||[];o.notifs.unshift({id:Date.now()+Math.random(),text:clean(text,200),type:'security',at:Date.now(),read:false,target:{kind:'security'}});
+ o.notifs=o.notifs.slice(0,50);
+ for(const sk of io.sockets.sockets.values())if(sk.data.userId===o.id)sk.emit('notif',{text:clean(text,200),type:'security',at:Date.now()});}
+function pruneProcessed418(){db.processedReqs=db.processedReqs||{};const now=Date.now();
+ for(const k of Object.keys(db.processedReqs)){const v=db.processedReqs[k];const at=(v&&typeof v==='object')?v.at:0;
+  const keep=(v&&v.fin)?180*86400000:30*86400000;if(at&&now-at>keep)delete db.processedReqs[k];}
+ const keys=Object.keys(db.processedReqs);
+ if(keys.length>50000){keys.sort((a,b)=>(((db.processedReqs[a]||{}).at||0)-((db.processedReqs[b]||{}).at||0)));
+  for(const x of keys.slice(0,keys.length-50000))delete db.processedReqs[x];}}
+function privacyModeAllowed418(sender,target,mode){
+ if(!sender||!target||sender.id===target.id)return false;
+ if((target.blocked||[]).includes(sender.id)||(sender.blocked||[]).includes(target.id))return false;
+ const m=mode||'all';if(m==='all')return true;if(m==='none')return false;
+ const isFriend=(target.friends||[]).includes(sender.id)||(sender.friends||[]).includes(target.id);
+ if(m==='friends')return isFriend;
+ return isFriend||(sender.following||[]).includes(target.id)||(target.following||[]).includes(sender.id);}
+function mentionNotify418(sender,text,where){
+ try{const names=[...new Set((String(text||'').match(/@([a-z0-9_.-]{3,30})/gi)||[]).map(x=>x.slice(1).toLowerCase()))].slice(0,5);
+  for(const n of names){const t=db.users.find(u=>u.username===n);if(!t||t.id===sender.id)continue;
+   if(!privacyModeAllowed418(sender,t,(t.privacy&&t.privacy.mentionFrom)||'all'))continue;
+   notify(t.id,sender.name+' ذكرك في '+where+' 📣','info');}}catch(e){}}
+function secLog417(type,actorId,targetId,detail,ip,severity){
+ try{db.securityLog=db.securityLog||[];const prev=db.securityLog[0]?db.securityLog[0].hash:'GENESIS';
+  const e={id:'sec'+Date.now()+crypto.randomBytes(4).toString('hex'),type,actorId:actorId||null,targetId:targetId||null,
+   detail:clean(detail,300),ip:clean(ip,45),severity:severity||'info',at:Date.now(),prev,v:2};
+  e.hash=secHash418(e);
+  db.securityLog.unshift(e);db.securityLog=db.securityLog.slice(0,10000);
+  if((severity==='high')&&db.firstAdminId&&actorId!==db.firstAdminId)
+   notifyOwner418('🚨 تنبيه أمني: '+e.detail);
+  save();return e;}catch(err){return null;}}
+function secChainOk417(){const l=db.securityLog||[];
+ for(let i=0;i<l.length;i++){const e=l[i];
+  if(i<l.length-1&&e.prev!==l[i+1].hash)return false;
+  if(e.v===2&&secHash418(e)!==e.hash)return false;}
+ return true;}
+function secChainInfo418(){const l=db.securityLog||[];let legacy=0,v2=0;
+ for(const e of l)if(e.v===2)v2++;else legacy++;
+ return {ok:secChainOk417(),entries:l.length,v2,legacy,
+  note:legacy?'قيود قديمة قبل 4.18 تُفحص بربط prev فقط، والجديدة تُعاد حساب hash كاملة':'كل القيود تُعاد حساب hash كاملة'};}
+/* TOTP (RFC 6238, local crypto, no external service) */
+const B32_417='ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+function b32enc417(buf){let bits=0,val=0,out='';for(const b of buf){val=(val<<8)|b;bits+=8;while(bits>=5){out+=B32_417[(val>>>(bits-5))&31];bits-=5;}}if(bits>0)out+=B32_417[(val<<(5-bits))&31];return out;}
+function b32dec417(str){let bits=0,val=0;const out=[];for(const c of String(str||'').toUpperCase().replace(/[^A-Z2-7]/g,'')){val=(val<<5)|B32_417.indexOf(c);bits+=5;if(bits>=8){out.push((val>>>(bits-8))&255);bits-=8;}}return Buffer.from(out);}
+function totpCode417(secret,at){const ctr=Math.floor((at||Date.now())/30000);const b=Buffer.alloc(8);b.writeBigUInt64BE(BigInt(ctr));
+ const h=crypto.createHmac('sha1',b32dec417(secret)).update(b).digest();const o=h[h.length-1]&15;
+ const code=((h[o]&127)<<24|(h[o+1]&255)<<16|(h[o+2]&255)<<8|(h[o+3]&255))%1000000;return String(code).padStart(6,'0');}
+function totpVerify417(secret,code){if(!secret||!/^\d{6}$/.test(String(code||'')))return false;
+ for(const d of[-30000,0,30000]){const c=totpCode417(secret,Date.now()+d);
+  try{if(crypto.timingSafeEqual(Buffer.from(c),Buffer.from(String(code))))return true;}catch(e){}}return false;}
+function totpGate418(u,code,ip,ctx){
+ if(!u||!u.totpEnabled)return {ok:false};
+ db.totpFails=db.totpFails||{};const rec=db.totpFails[u.id]||{n:0,until:0};
+ if(rec.until&&rec.until>Date.now())return {ok:false,locked:true,until:rec.until};
+ if(!code)return {ok:false,missing:true};
+ if(totpVerify417(u.totpSecret,String(code))){delete db.totpFails[u.id];save();return {ok:true};}
+ rec.n=(rec.n||0)+1;
+ if(rec.n>=5){rec.until=Date.now()+10*60*1000;rec.n=0;db.totpFails[u.id]=rec;
+  secLog417('totp-lockout',u.id,u.id,'انقفل رمز التحقق 10 دقائق بعد محاولات غلط ('+(ctx||'')+')',ip,'high');save();
+  return {ok:false,locked:true,until:rec.until};}
+ db.totpFails[u.id]=rec;save();return {ok:false};}
+function stepUpUser418(u,body,headers,ip,path){
+ if(!u)return false;body=body||{};headers=headers||{};
+ if(u.totpEnabled)return totpGate418(u,String(body.totp||headers['x-totp']||''),ip,path||'stepup').ok;
+ const pw=body.confirmPassword||body.stepUpPassword||(path==='/api/owner/backup-encrypted'?'':body.password)||headers['x-confirm-password']||'';
+ return verify(String(pw),u.pass);}
+function stepUpOk417(q){return stepUpUser418(q.user,q.body,q.headers,q.ip,String(q.path||q.url||'').split('?')[0]);}
+function disconnectSessions417(userId,exceptHash,onlyHash){
+ for(const s of io.sockets.sockets.values()){
+  if(s.data.userId!==userId)continue;
+  if(onlyHash&&s.data.tokenHash!==onlyHash)continue;
+  if(exceptHash&&s.data.tokenHash===exceptHash)continue;
+  try{s.emit('forceLogout',{reason:'أُنهيت جلستك من إعدادات الأمان 🔐'});}catch(e){}
+  try{s.disconnect(true);}catch(e){}}}
+const FIN_PATHS_417=['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift',
+ '/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide',
+ '/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete',
+ '/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
+const OWNER_SENSITIVE_417=['/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/admin/restore','/api/admin/restore-rollback',
+ '/api/admin/set-admin','/api/admin/staff-role','/api/owner/manual-topup/decide','/api/owner/manual-topup/settings','/api/admin/store/refund','/api/owner/payment-refund',
+ '/api/owner/backup-encrypted','/api/owner/backup-decrypt-check','/api/owner/backup-restore','/api/admin/backup',
+ '/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete',
+ '/api/admin/delete-user','/api/admin/set-vip','/api/admin/vip-grant','/api/owner/security/kill','/api/owner/security/force-logout-user',
+ '/api/admin/set-verified','/api/admin/verify-decide','/api/admin/app-settings','/api/admin/edit-user','/api/admin/suspend-user',
+ '/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/content-save','/api/admin/content-delete','/api/owner/gift-reverse'];
+const SENSITIVE_VIEW_418=['/api/admin/full','/api/owner/search','/api/owner/security-center','/api/owner/wallet-reconcile','/api/admin/reports','/api/admin/report-update','/api/owner/overview','/api/owner/grant-log','/api/owner/payment-issues','/api/owner/manual-topup'];
+function secGuard417(q,r){
+ const p=String(q.originalUrl||q.url||q.path||'').split('?')[0];
+ const ks=db.killSwitches||{};
+ const _tok=(q.headers.authorization||'').replace('Bearer ','');
+ const _uid=db.sessions?db.sessions[tokHash(_tok)]:null;
+ const _u=_uid?byId(_uid):null;
+ /* wrap response: log 403 attempts + sensitive views + large financial ops */
+ if(!r._secWrap418){r._secWrap418=true;const _json=r.json.bind(r);
+  r.json=(body)=>{try{
+   if(r.statusCode===403&&_u&&p!=='/api/login')
+    secLog417('forbidden-attempt',_u.id,_u.id,'محاولة ممنوعة 403: '+q.method+' '+p,q.ip,'warn');
+   if(r.statusCode>=200&&r.statusCode<400&&_u&&q.method==='POST'&&
+    ['/api/password','/api/delete-account','/api/admin/set-admin','/api/admin/delete-user','/api/admin/staff-role'].includes(p))
+    secLog417('sensitive-op',_u.id,+((q.body||{}).id)||_u.id,'عملية حساسة ناجحة: '+p,q.ip,'high');
+   if(r.statusCode>=200&&r.statusCode<400&&_u&&SENSITIVE_VIEW_418.includes(p))
+    secLog417('sensitive-view',_u.id,_u.id,'اطلاع إداري حساس: '+p,q.ip,'info');
+   if(r.statusCode>=200&&r.statusCode<400&&_u&&q.method==='POST'&&FIN_PATHS_417.includes(p)){
+    const amt=Math.max(Math.abs(+((q.body||{}).coins)||0),Math.abs(+((q.body||{}).amount)||0),Math.abs(+((q.body||{}).diamonds)||0)*10);
+    if(amt>=10000)secLog417('large-financial',_u.id,+((q.body||{}).id||(q.body||{}).toId||(q.body||{}).userId)||_u.id,
+     'عملية مالية كبيرة '+p+' بقيمة تقريبية '+amt,q.ip,'high');}
+  }catch(e){}
+   return _json(body);};}
+ if(ks.registration&&p==='/api/register'){r.status(503).json({error:'التسجيل موقوف مؤقتًا من المالك'});return true;}
+ if(ks.manualTopup&&p==='/api/manual-topup/request'){r.status(503).json({error:'الشحن اليدوي موقوف مؤقتًا من المالك'});return true;}
+ if(ks.gifts&&(p==='/api/gifts/send'||p==='/api/dms/gift'||p==='/api/gifts/group'||p==='/api/support/send'||p==='/api/support/room')){
+  r.status(503).json({error:'الهدايا موقوفة مؤقتًا من المالك'});return true;}
+ /* idempotency mandatory on financial paths (edit-user only when money fields present) */
+ const _fin=q.method==='POST'&&(FIN_PATHS_417.includes(p)||(p==='/api/admin/edit-user'&&q.body&&(q.body.coins!==undefined||q.body.diamonds!==undefined)));
+ if(_fin&&_uid&&!(q.body&&q.body.clientRequestId)){
+  r.status(400).json({error:'طلب مالي بلا مفتاح عدم تكرار (clientRequestId) — مرفوض حمايةً من التكرار'});return true;}
+ /* step-up on sensitive owner/admin ops: TOTP if enabled, else account password.
+    Only enforced for admin/owner actors; others get the route's own 403. */
+ const _sensitive=(q.method==='POST'&&OWNER_SENSITIVE_417.includes(p))||(q.method==='GET'&&p==='/api/admin/backup');
+ if(_sensitive&&_u&&(_u.isAdmin||isOwnerUser(_u))){
+  /* app-settings identity check and edit-user non-money edits stay usable for admins without step-up only if no identity/money change */
+  const _light=(p==='/api/admin/app-settings'&&!(q.body&&(q.body.appName!==undefined||q.body.logoEmoji!==undefined||q.body.logoImage!==undefined)))
+   ||(p==='/api/admin/edit-user'&&!(q.body&&(q.body.coins!==undefined||q.body.diamonds!==undefined||q.body.name!==undefined||q.body.title!==undefined||q.body.xp!==undefined)));
+  if(!_light&&!stepUpUser418(_u,q.body,q.headers,q.ip,p)){
+   secLog417('stepup-fail',_u.id,_u.id,'عملية حساسة بلا تحقق إضافي: '+p,q.ip,'high');
+   r.status(403).json({error:_u.totpEnabled?'عملية حساسة: اكتب رمز التحقق بخطوتين 🔐':'عملية حساسة: أكّد بكلمة سر حسابك 🔐',
+    needStepUp:true,needTotp:!!_u.totpEnabled});return true;}}
+ return false;}
+function exportData417(q,r){const u=q.user;const me=Object.assign({},u);
+ delete me.pass;delete me.walletPinHash;delete me.backupCodesHash;delete me.notifs;delete me.totpSecret;delete me.totpPending;
+ secLog417('data-export',u.id,u.id,'تصدير بيانات الحساب',q.ip,'warn');
+ r.set('Cache-Control','no-store');r.set('Content-Disposition','attachment; filename="multaqa-my-data.json"');
+ r.json({exportedAt:new Date().toISOString(),account:me,
+  dms:db.dms.filter(m=>m.from===u.id||m.to===u.id),
+  orders:db.orders.filter(o=>o.userId===u.id).map(o=>orderPub(o)),
+  gifts:db.gifts.filter(g=>g.fromId===u.id||g.toId===u.id),
+  moments:(db.moments||[]).filter(m=>m.userId===u.id),
+  balanceLog:(db.balanceLog||[]).filter(x=>x.userId===u.id),
+  grants:(db.grantLog||[]).filter(g=>g.toId===u.id),
+  groups:(db.groupChats||[]).filter(g=>(g.members||[]).includes(u.id)).map(g=>({id:g.id,name:g.name,createdBy:g.createdBy,members:g.members})),
+  families:(db.families||[]).filter(f=>(f.members||[]).some(m=>m.userId===u.id))
+   .map(f=>({id:f.id,name:f.name,leaderId:f.leaderId,myRole:(f.members.find(m=>m.userId===u.id)||{}).role,
+    myChat:(f.chat||[]).filter(c=>c.userId===u.id)})),
+  tickets:(db.tickets||[]).filter(t=>t.userId===u.id),
+  notifications:u.notifs||[],
+  followRequests:{sent:(db.followReqs||[]).filter(x=>x.from===u.id),received:(db.followReqs||[]).filter(x=>x.to===u.id)},
+  dmRequests:{sent:(db.dmReqs||[]).filter(x=>x.from===u.id),received:(db.dmReqs||[]).filter(x=>x.to===u.id)},
+  manualTopupRequests:(db.manualTopupRequests||[]).filter(x=>x.userId===u.id),
+  reportsMade:(db.reports||[]).filter(x=>x.from===u.id),
+  roomsOwned:(db.rooms||[]).filter(x=>x.ownerId===u.id).map(x=>({id:x.id,name:x.name,createdAt:x.createdAt||null})),
+  securityEvents:(db.securityLog||[]).filter(e=>e.targetId===u.id).slice(0,200)
+   .map(e=>({type:e.type,detail:e.detail,ip:e.ip,at:e.at}))});}
+/* --- 2FA endpoints --- */
+app.get('/api/security/status',auth,(q,r)=>r.json({totpEnabled:!!q.user.totpEnabled,
+ sessions:Object.entries(db.sessionMeta||{}).filter(([t,m])=>m.userId===q.user.id&&db.sessions[t]===q.user.id).length,
+ backupCodes:(q.user.backupCodesHash||[]).length,isOwner:isOwnerUser(q.user)}));
+app.post('/api/security/2fa/setup',auth,(q,r)=>{
+ if(!verify(String(q.body.password||''),q.user.pass))return r.status(403).json({error:'كلمة السر غلط'});
+ if(q.user.totpEnabled)return r.status(400).json({error:'التحقق بخطوتين مفعّل أصلًا'});
+ const secret=b32enc417(crypto.randomBytes(20));q.user.totpPending=secret;save();
+ r.json({ok:true,secret,otpauth:'otpauth://totp/'+encodeURIComponent('ملتقى الأحبة:'+q.user.username)+'?secret='+secret+'&issuer='+encodeURIComponent('ملتقى الأحبة')+'&digits=6&period=30',
+  note:'امسح الرمز بتطبيق مصادقة (Google Authenticator) أو اكتب السر يدويًا، ثم أكّد برمز من 6 أرقام.'});});
+app.post('/api/security/2fa/enable',auth,(q,r)=>{
+ if(!q.user.totpPending)return r.status(400).json({error:'ابدأ الإعداد أولًا'});
+ if(!totpVerify417(q.user.totpPending,String(q.body.code||'')))return r.status(403).json({error:'الرمز غلط، جرّب الرمز الحالي'});
+ q.user.totpSecret=q.user.totpPending;q.user.totpPending=null;q.user.totpEnabled=true;
+ secLog417('2fa-enable',q.user.id,q.user.id,'تفعيل التحقق بخطوتين',q.ip,'warn');
+ notify(q.user.id,'تم تفعيل التحقق بخطوتين 🔐','security');save();r.json({ok:true});});
+app.post('/api/security/2fa/disable',auth,(q,r)=>{
+ if(!verify(String(q.body.password||''),q.user.pass))return r.status(403).json({error:'كلمة السر غلط'});
+ if(q.user.totpEnabled){const _g=totpGate418(q.user,String(q.body.code||''),q.ip,'2fa-disable');if(!_g.ok)return r.status(_g.locked?429:403).json({error:_g.locked?'انقفل رمز التحقق مؤقتًا، انتظر 10 دقائق':'اكتب رمز التحقق الحالي لإيقافه',locked:!!_g.locked});}
+ q.user.totpEnabled=false;q.user.totpSecret=null;q.user.totpPending=null;
+ secLog417('2fa-disable',q.user.id,q.user.id,'إيقاف التحقق بخطوتين',q.ip,'high');
+ notify(q.user.id,'تم إيقاف التحقق بخطوتين ⚠️','security');save();r.json({ok:true});});
+/* --- devices & login history --- */
+app.get('/api/security/devices',auth,(q,r)=>{
+ const list=Object.entries(db.sessionMeta||{})
+  .filter(([t,m])=>m.userId===q.user.id&&db.sessions[t]===q.user.id)
+  .map(([t,m])=>({id:t.slice(0,12),at:m.at,lastActivity:m.lastActivity||m.at,ua:m.ua||'',ip:m.ip||'',current:t===tokHash(q.token)}))
+  .sort((a,b)=>b.at-a.at);
+ r.json({devices:list});});
+app.post('/api/security/sessions/revoke-all',auth,(q,r)=>{
+ if(!verify(String(q.body.password||''),q.user.pass))return r.status(403).json({error:'إنهاء كل الجلسات يحتاج كلمة السر 🔐'});
+ let n=0;for(const t in db.sessions)if(db.sessions[t]===q.user.id){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;}
+ disconnectSessions417(q.user.id,null);
+ secLog417('sessions-revoke-all',q.user.id,q.user.id,'إنهاء كل الجلسات ('+n+')',q.ip,'high');
+ save();r.json({ok:true,revoked:n});});
+app.get('/api/security/login-history',auth,(q,r)=>r.json({history:(db.securityLog||[])
+ .filter(e=>e.targetId===q.user.id&&/^login|^recover|^2fa|^sessions/.test(e.type)).slice(0,50)
+ .map(e=>({type:e.type,detail:e.detail,ip:e.ip,at:e.at}))}));
+/* --- privacy center --- */
+const PRIV_KEYS_417={accountPrivate:'bool',showProfile:'bool',showDetails:'bool',showLastSeen:'bool',showOnline:'bool',
+ showFollowers:'bool',showFollowing:'bool',dmFrom:'mode',roomInviteFrom:'mode',mentionFrom:'mode',commentFrom:'mode'};
+app.get('/api/security/privacy',auth,(q,r)=>{const p=q.user.privacy||{};
+ r.json({privacy:{accountPrivate:!!p.accountPrivate,showProfile:p.showProfile!==false,showDetails:!!p.showDetails,
+  showLastSeen:p.showLastSeen!==false,showOnline:p.showOnline!==false,showFollowers:p.showFollowers!==false,
+  showFollowing:p.showFollowing!==false,dmFrom:p.dmFrom||'follow',roomInviteFrom:p.roomInviteFrom||'all',
+  mentionFrom:p.mentionFrom||'all',commentFrom:p.commentFrom||'all'},
+  blocked:(q.user.blocked||[]).map(id=>{const u=byId(id);return u?{id:u.id,name:u.name,username:u.username}:{id};}),
+  dataInfo:{collected:['الاسم واسم المستخدم وكلمة سر مشفرة (scrypt)','البريد/الجوال اختياري','تاريخ الميلاد/العمر إن أدخلته (يُعرض العمر فقط وبإذنك)','الصور: صورة الحساب والغلاف وصور الرسائل واللحظات (داخل قاعدة البيانات كبيانات مشفرة النقل)','الصوتيات: رسائل صوتية ولحظات صوتية تحفظها أنت — صوت الغرف المباشر لا يُسجّل ولا يُحفظ','الرسائل الخاصة والجماعية وشات الغرف والتعليقات','مشاهدات الملف الشخصي (عداد وآخر مشاهدة يومية)','بيانات الجلسة: IP وعنوان المتصفح/الجهاز (User-Agent) ووقت الدخول وآخر نشاط، لأمان الحساب','سجل الدخول والأمان والعمليات المالية والهدايا','عناوين IP تظهر أيضًا لخوادم STUN/TURN (Google/Cloudflare STUN وMetered TURN) عند اتصال الصوت لأنها تمرر الاتصال'],
+   why:'تشغيل الحساب والغرف والمحفظة وحماية الحساب فقط',
+   retention:'بيانات الحساب حتى حذف الحساب. الجلسات: 90 يومًا كحد أقصى و14 يوم خمول. محاولات الدخول الفاشلة وسجل الأمان: حتى 10000 قيد للتدقيق. السجلات المالية: محفوظة للتدقيق حتى بعد حذف الحساب لكن مجهّلة الهوية. مفاتيح عدم تكرار العمليات المالية: 180 يومًا.',
+   external:['Supabase لقاعدة البيانات (إن فعّلها المالك)','Render لاستضافة الخادم','Moyasar للدفع عند تفعيله فقط','Metered TURN لتمرير الصوت عند الحاجة وGoogle/Cloudflare STUN لاكتشاف الاتصال'],
+   notCollected:['بيانات بطاقات بنكية','تسجيل صوت الغرف المباشر','موقعك الجغرافي GPS','جهات اتصال هاتفك'],
+   deletion:'عند حذف الحساب تُحذف بياناتك الشخصية ورسائلك ومنشوراتك وصورك، ويبقى سجل مالي/أمني مجهّل الهوية للتدقيق ومنع الاحتيال.'}});});
+app.post('/api/security/privacy',auth,(q,r)=>{q.user.privacy=q.user.privacy||{};const p=q.body.privacy||{};
+ for(const k of Object.keys(PRIV_KEYS_417)){if(p[k]===undefined)continue;
+  if(PRIV_KEYS_417[k]==='bool')q.user.privacy[k]=!!p[k];
+  else if(['all','follow','friends','none'].includes(p[k]))q.user.privacy[k]=p[k];}
+ secLog417('privacy-change',q.user.id,q.user.id,'تحديث إعدادات الخصوصية',q.ip,'info');
+ save();r.json({ok:true,privacy:q.user.privacy});});
+app.post('/api/security/unblock',auth,(q,r)=>{const t=byId(+q.body.id);
+ q.user.blocked=(q.user.blocked||[]).filter(x=>x!==+q.body.id);
+ secLog417('unblock',q.user.id,+q.body.id||null,'فك حظر '+(t?t.username:+q.body.id),q.ip,'info');
+ save();r.json({ok:true,blocked:q.user.blocked});});
+/* --- follow requests --- */
+app.get('/api/follow-requests',auth,(q,r)=>r.json({requests:(db.followReqs||[])
+ .filter(x=>x.to===q.user.id&&x.status==='pending')
+ .map(x=>{const u=byId(x.from);return{id:x.id,from:x.from,name:u?u.name:x.fromName,username:u?u.username:'',at:x.at};})}));
+app.post('/api/follow-requests/decide',auth,(q,r)=>{
+ const fr=(db.followReqs||[]).find(x=>x.id===q.body.id&&x.to===q.user.id&&x.status==='pending');
+ if(!fr)return r.status(404).json({error:'الطلب غير موجود'});
+ const from=byId(fr.from);
+ if(q.body.accept){fr.status='accepted';if(from){from.following=from.following||[];if(!from.following.includes(q.user.id))from.following.push(q.user.id);
+   notify(from.id,q.user.name+' قبل طلب متابعتك ✅','follow');}}
+ else{fr.status='rejected';if(from)notify(from.id,'انرفض طلب متابعتك','follow');}
+ save();r.json({ok:true,status:fr.status});});
+app.post('/api/followers/remove',auth,(q,r)=>{const t=byId(+q.body.id);
+ if(t){t.following=(t.following||[]).filter(x=>x!==q.user.id);
+  db.followReqs=(db.followReqs||[]).filter(x=>!(x.from===t.id&&x.to===q.user.id&&x.status==='pending'));}
+ save();r.json({ok:true});});
+/* --- DM message requests --- */
+app.post('/api/dm-requests',auth,(q,r)=>{const t=byId(+q.body.toUserId);
+ if(!t||t.id===q.user.id)return r.status(400).json({error:'مستخدم غير موجود'});
+ if((t.blocked||[]).includes(q.user.id)||(q.user.blocked||[]).includes(t.id))return r.status(403).json({error:'فيه حظر بينكم'});
+ const mode=(t.privacy&&t.privacy.dmFrom)||'follow';
+ if(mode==='none')return r.status(403).json({error:'هذا الشخص مقفل الرسائل الخاصة'});
+ if(typeof dmAllowed==='function'&&dmAllowed(q.user,t))return r.json({ok:true,alreadyAllowed:true});
+ db.dmReqs=db.dmReqs||[];
+ let ex=db.dmReqs.find(x=>x.from===q.user.id&&x.to===t.id&&x.status==='pending');
+ if(!ex){ex={id:'dmr'+Date.now()+crypto.randomBytes(3).toString('hex'),from:q.user.id,fromName:q.user.name,to:t.id,
+   text:clean(q.body.text,300),status:'pending',at:Date.now()};db.dmReqs.unshift(ex);
+  notify(t.id,q.user.name+' طلب مراسلتك ✉️','dm');}
+ save();r.json({ok:true,request:{id:ex.id,status:ex.status}});});
+app.get('/api/dm-requests',auth,(q,r)=>r.json({requests:(db.dmReqs||[])
+ .filter(x=>x.to===q.user.id&&x.status==='pending')
+ .map(x=>{const u=byId(x.from);return{id:x.id,from:x.from,name:u?u.name:x.fromName,username:u?u.username:'',text:x.text,at:x.at};})}));
+app.post('/api/dm-requests/decide',auth,(q,r)=>{
+ const ex=(db.dmReqs||[]).find(x=>x.id===q.body.id&&x.to===q.user.id&&x.status==='pending');
+ if(!ex)return r.status(404).json({error:'الطلب غير موجود'});
+ if(q.body.block){ex.status='blocked';q.user.blocked=q.user.blocked||[];
+  if(!q.user.blocked.includes(ex.from))q.user.blocked.push(ex.from);}
+ else if(q.body.accept){ex.status='accepted';q.user.dmApproved=q.user.dmApproved||[];
+  if(!q.user.dmApproved.includes(ex.from))q.user.dmApproved.push(ex.from);
+  notify(ex.from,q.user.name+' قبل طلب مراسلتك ✅ تقدر تراسله الحين','dm');}
+ else ex.status='rejected';
+ save();r.json({ok:true,status:ex.status});});
+/* --- wallet reconciliation (owner): recompute every balance from ledger --- */
+function ledgerDelta418(x){
+ if(!x||typeof x!=='object')return null;
+ if(Number.isFinite(x.coinsDelta)||Number.isFinite(x.diamondsDelta))
+  return {coins:x.coinsDelta||0,diamonds:x.diamondsDelta||0};
+ const amt=Number(x.amount||0);
+ if(x.kind==='daily'||x.kind==='task'||x.kind==='event')
+  return x.currency==='diamonds'?{coins:0,diamonds:amt}:{coins:amt,diamonds:0};
+ if(x.kind==='daily-event')return {coins:0,diamonds:amt};
+ if(x.kind==='convert'){
+  if(x.dir==='dia2coins')return {coins:amt*10,diamonds:-amt};
+  if(x.dir==='coins2dia')return {coins:-amt*12,diamonds:amt};
+  return null;}
+ if(x.kind==='shop')return x.currency==='diamonds'?{coins:0,diamonds:-(x.price||0)}:{coins:-(x.price||0),diamonds:0};
+ if(x.kind==='vip-renew')return {coins:0,diamonds:-(x.price||0)};
+ return null;}
+function reconcile418(){
+ const log=db.balanceLog||[];const seen={};let dupOps=0;
+ for(const x of log){if(x.id){if(seen[x.id])dupOps++;seen[x.id]=1;}}
+ const expected={};let inconsistent=0;
+ for(const x of log){const d=ledgerDelta418(x);
+  if(!d){inconsistent++;continue;}
+  const e=expected[x.userId]=expected[x.userId]||{coins:0,diamonds:0,entries:0};
+  e.coins+=d.coins;e.diamonds+=d.diamonds;e.entries++;}
+ const diffs=[];
+ for(const u of db.users){const e=expected[u.id]||{coins:0,diamonds:0,entries:0};
+  const dc=(u.coins||0)-e.coins,dd=(u.diamonds||0)-e.diamonds;
+  if(dc||dd)diffs.push({id:u.id,username:u.username,actualCoins:u.coins||0,expectedCoins:e.coins,diffCoins:dc,
+   actualDiamonds:u.diamonds||0,expectedDiamonds:e.diamonds,diffDiamonds:dd,ledgerEntries:e.entries});}
+ diffs.sort((a,b)=>Math.abs(b.diffCoins)+Math.abs(b.diffDiamonds)*10-(Math.abs(a.diffCoins)+Math.abs(a.diffDiamonds)*10));
+ const totalAbs=diffs.reduce((a,d)=>a+Math.abs(d.diffCoins)+Math.abs(d.diffDiamonds)*10,0);
+ const bigUsers=diffs.filter(d=>Math.abs(d.diffCoins)>=10000||Math.abs(d.diffDiamonds)>=1000).length;
+ const danger=totalAbs>=500000||bigUsers>=3||dupOps>=5;
+ return {diffs,totalAbs,bigUsers,dupOps,inconsistent,danger,expected};}
+app.get('/api/owner/wallet-reconcile',auth,ownerOnly,(q,r)=>{
+ const rec=reconcile418();const log=db.balanceLog||[];const day=Date.now()-86400000;
+ const bad=db.users.filter(u=>!Number.isInteger(u.coins||0)||(u.coins||0)<0||!Number.isInteger(u.diamonds||0)||(u.diamonds||0)<0)
+  .map(u=>({id:u.id,username:u.username,coins:u.coins,diamonds:u.diamonds}));
+ const large=log.filter(x=>(x.at||0)>day&&Math.abs(x.coinsDelta||0)>=10000).slice(0,50);
+ let autoStopped=false;
+ if(rec.danger&&!(db.killSwitches&&db.killSwitches.gifts)){
+  db.killSwitches=db.killSwitches||{};db.killSwitches.gifts=true;autoStopped=true;
+  secLog417('reconcile-danger',q.user.id,q.user.id,
+   'تسوية: نمط خطر (فروق '+rec.totalAbs+'، مستخدمون كبار '+rec.bigUsers+'، عمليات مكررة '+rec.dupOps+') — أُوقفت الهدايا تلقائيًا',q.ip,'high');
+  notifyOwner418('🚨 تسوية المحفظة وجدت نمط خطر وأوقفت الهدايا تلقائيًا — راجع مركز الأمان، وإعادة التشغيل من مفاتيح الإيقاف');
+ }else if(rec.totalAbs>=10000){
+  secLog417('reconcile-anomaly',q.user.id,q.user.id,'تسوية: فروق كبيرة '+rec.totalAbs+' عند '+rec.diffs.length+' مستخدم',q.ip,'high');
+  notifyOwner418('⚠️ تسوية المحفظة: فروق كبيرة ('+rec.totalAbs+') — راجع التفاصيل');}
+ db.lastReconcile={at:Date.now(),totalAbs:rec.totalAbs,diffUsers:rec.diffs.length,danger:rec.danger,autoStopped};
+ save();
+ r.json({users:db.users.length,totalCoins:db.users.reduce((a,u)=>a+(u.coins||0),0),
+  totalDiamonds:db.users.reduce((a,u)=>a+(u.diamonds||0),0),
+  ledgerEntries:log.length,duplicateOpIds:rec.dupOps,badBalances:bad,largeOps24h:large,
+  diffs:rec.diffs.slice(0,100),diffUsers:rec.diffs.length,totalAbsDiff:rec.totalAbs,
+  inconsistentEntries:rec.inconsistent,danger:rec.danger,giftsAutoStopped:autoStopped,
+  giftsStopped:!!(db.killSwitches&&db.killSwitches.gifts),
+  note:'الرصيد المتوقع = مجموع دلتا القيود المتسقة. فرق قد يعني رصيدًا قديمًا قبل السجل أو قيدًا ناقص الدلتا. التصحيح بتعديل محفظة بسبب وcorrectionOf يربطه بالقيد الأصلي، ولا يُمحى القيد. إعادة تشغيل الهدايا من مفاتيح الإيقاف بمركز الأمان.'});});
+/* --- owner gift reversal: linked correction, gift marked reversed --- */
+app.post('/api/owner/gift-reverse',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;
+ const reason=clean(q.body.reason,200);
+ if(reason.length<2||q.body.confirm!==true)return r.status(400).json({error:'عكس الهدية يحتاج سببًا وتأكيدًا'});
+ const g=(db.gifts||[]).find(x=>String(x.id)===String(q.body.giftId||q.body.id));
+ if(!g)return r.status(404).json({error:'الهدية غير موجودة'});
+ if(g.status==='reversed'||g.reversedAt)return r.status(409).json({error:'الهدية معكوسة أصلًا'});
+ const from=byId(g.fromId),to=byId(g.toId),cost=g.cost||0;
+ if(cost>0&&(!from||!to))return r.status(400).json({error:'أحد الطرفين محذوف — صحّح بتعديل محفظة موثق'});
+ if(cost>0&&(to.coins||0)<cost)return r.status(400).json({error:'رصيد المستلم ما يكفي للعكس الكامل — صحّح جزئيًا بتعديل محفظة'});
+ if(cost>0){to.coins-=cost;from.coins=(from.coins||0)+cost;}
+ g.status='reversed';g.reversedAt=Date.now();g.reverseReason=reason;g.reversedBy=q.user.id;
+ const opId='op_'+crypto.randomBytes(8).toString('hex');
+ db.balanceLog=db.balanceLog||[];
+ if(cost>0){
+  db.balanceLog.unshift({id:opId+'-in',userId:from.id,kind:'gift-reversal',coinsDelta:cost,diamondsDelta:0,
+   coins:from.coins,diamonds:from.diamonds||0,at:Date.now(),by:q.user.name,byId:q.user.id,reason,
+   reversesOpId:g.opId||null,giftId:g.id,correction:true});
+  db.balanceLog.unshift({id:opId+'-out',userId:to.id,kind:'gift-reversal',coinsDelta:-cost,diamondsDelta:0,
+   coins:to.coins,diamonds:to.diamonds||0,at:Date.now(),by:q.user.name,byId:q.user.id,reason,
+   reversesOpId:g.opId||null,giftId:g.id,correction:true});}
+ secLog417('gift-reverse',q.user.id,to?to.id:null,'عكس هدية '+g.id+' بقيمة '+cost+' — '+reason,q.ip,'high');
+ if(from)notify(from.id,'عكس المالك هدية أرسلتها ورجع لك '+cost+' كوينز — السبب: '+reason,'payment');
+ if(to)notify(to.id,'عكس المالك هدية استلمتها وخُصم '+cost+' كوينز — السبب: '+reason,'payment');
+ save();r.json({ok:true,gift:g,opId});});
+/* --- encrypted backup --- */
+app.post('/api/owner/backup-encrypted',auth,ownerOnly,(q,r)=>{
+ const pw=String(q.body.password||'');if(pw.length<8)return r.status(400).json({error:'عبارة تشفير النسخة 8 أحرف على الأقل'});
+ const copy=JSON.parse(JSON.stringify(db));delete copy.sessions;delete copy.sessionMeta;
+ const salt=crypto.randomBytes(16),iv=crypto.randomBytes(12);
+ const key=crypto.scryptSync(pw,salt,32);
+ const cipher=crypto.createCipheriv('aes-256-gcm',key,iv);
+ const enc=Buffer.concat([cipher.update(JSON.stringify({app:'ملتقى الأحبة',exportedAt:new Date().toISOString(),data:copy}),'utf8'),cipher.final()]);
+ secLog417('backup-encrypted',q.user.id,q.user.id,'تنزيل نسخة احتياطية مشفرة',q.ip,'high');
+ r.set('Cache-Control','no-store');
+ r.json({ok:true,format:'multaqa-backup-aes256gcm-v1',salt:salt.toString('base64'),iv:iv.toString('base64'),
+  tag:cipher.getAuthTag().toString('base64'),data:enc.toString('base64')});});
+app.post('/api/owner/backup-decrypt-check',auth,ownerOnly,(q,r)=>{
+ try{const key=crypto.scryptSync(String(q.body.password||''),Buffer.from(q.body.salt||'','base64'),32);
+  const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(q.body.iv||'','base64'));
+  d.setAuthTag(Buffer.from(q.body.tag||'','base64'));
+  const plain=Buffer.concat([d.update(Buffer.from(q.body.data||'','base64')),d.final()]).toString('utf8');
+  const j=JSON.parse(plain);
+  secLog417('backup-decrypt-check',q.user.id,q.user.id,'فحص فك نسخة مشفرة',q.ip,'warn');
+  r.json({ok:true,exportedAt:j.exportedAt,users:(j.data&&j.data.users||[]).length,
+   note:'النسخة سليمة. للاستعادة الفعلية استخدم مسار الاستعادة بسبب وتأكيد.'});
+ }catch(e){r.status(400).json({error:'تعذر فك النسخة: عبارة التشفير أو الملف غلط'});}});
+app.post('/api/owner/backup-restore',auth,ownerOnly,(q,r)=>{
+ const reason=clean(q.body.reason,200);
+ if(q.body.confirm!==true||reason.length<2)return r.status(400).json({error:'الاستعادة تحتاج سببًا وتأكيدًا'});
+ let j;
+ try{const key=crypto.scryptSync(String(q.body.password||''),Buffer.from(q.body.salt||'','base64'),32);
+  const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(q.body.iv||'','base64'));
+  d.setAuthTag(Buffer.from(q.body.tag||'','base64'));
+  j=JSON.parse(Buffer.concat([d.update(Buffer.from(q.body.data||'','base64')),d.final()]).toString('utf8'));
+ }catch(e){secLog417('backup-restore-fail',q.user.id,q.user.id,'فشل فك نسخة مشفرة للاستعادة',q.ip,'high');
+  return r.status(400).json({error:'تعذر فك النسخة: عبارة التشفير أو الملف غلط'});}
+ const data=j&&j.data;
+ if(!data||!Array.isArray(data.users)||!data.users.length)return r.status(400).json({error:'ملف نسخة غير صالح'});
+ if(!data.users.some(u=>u&&u.id===q.user.id))return r.status(400).json({error:'النسخة لا تحتوي حساب المالك الحالي — مرفوضة'});
+ const ids=new Set(),names=new Set();
+ for(const u of data.users){
+  if(!u||!Number.isInteger(u.id)||typeof u.username!=='string'||typeof u.pass!=='string'||!u.pass.includes(':'))
+   return r.status(400).json({error:'ملف نسخة غير صالح: بيانات مستخدم ناقصة'});
+  if(ids.has(u.id)||names.has(u.username))return r.status(400).json({error:'ملف نسخة غير صالح: تكرار'});
+  if((u.coins!==undefined&&(!Number.isInteger(u.coins)||u.coins<0))||(u.diamonds!==undefined&&(!Number.isInteger(u.diamonds)||u.diamonds<0)))
+   return r.status(400).json({error:'ملف نسخة غير صالح: أرصدة'});
+  ids.add(u.id);names.add(u.username);}
+ try{const snap=JSON.parse(JSON.stringify(db));delete snap.sessions;delete snap.sessionMeta;
+  global._preRestoreSnapshot={at:Date.now(),by:q.user.id,data:snap};
+  fs.writeFileSync(DBF+'.pre-restore.json',JSON.stringify(snap));}catch(e){}
+ for(const u of data.users)if(u.id!==q.user.id)u.isAdmin=false;
+ const keepSessions=db.sessions,keepMeta=db.sessionMeta,keepFirst=db.firstAdminId;
+ delete data.sessions;delete data.sessionMeta;
+ db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0},data);
+ db.sessions=keepSessions;db.sessionMeta=keepMeta;
+ db.seq=Math.max(db.seq||0,...db.users.map(u=>u.id),1000);
+ db.firstAdminId=keepFirst||q.user.id;
+ normalizeDb();if(typeof rebuildRooms==='function')rebuildRooms();if(typeof ensureExt==='function')ensureExt(true);
+ secLog417('backup-restore',q.user.id,q.user.id,'استعادة نسخة مشفرة ('+db.users.length+' مستخدم) — '+reason,q.ip,'high');
+ logAdmin(q.user,'backup-restore','users='+db.users.length+' | '+reason);save();broadcastRooms();
+ r.json({ok:true,users:db.users.length,exportedAt:j.exportedAt||null});});
+/* --- owner security center + kill switches --- */
+app.get('/api/owner/security-center',auth,ownerOnly,(q,r)=>{
+ const log=db.securityLog||[];const day=Date.now()-86400000;
+ const byType=t=>log.filter(e=>e.type===t).slice(0,30);
+ const largeOps=(db.balanceLog||[]).filter(x=>(x.at||0)>day&&Math.abs(x.coinsDelta||0)>=10000).slice(0,30);
+ const reportCounts={};for(const x of db.reports||[])if(x.about)reportCounts[x.about]=(reportCounts[x.about]||0)+1;
+ r.json({version:APP_VERSION,chainOk:secChainOk417(),chain:secChainInfo418(),lastReconcile:db.lastReconcile||null,
+  server:{uptimeSec:Math.floor(process.uptime()),memoryMB:Math.round(process.memoryUsage().rss/1048576),
+   dbBytes:JSON.stringify(db).length,supabase:(typeof SUPA_ON!=='undefined'&&SUPA_ON)?'متصل/مضبوط':'غير مضبوط — حفظ محلي'},
+  counts:{users:db.users.length,online:new Set([...io.sockets.sockets.values()].map(x=>x.data.userId).filter(Boolean)).size,
+   securityEvents24h:log.filter(e=>e.at>day).length,failedLogins24h:log.filter(e=>e.type==='login-fail'&&e.at>day).length,
+   openReports:(db.reports||[]).filter(x=>!x.done).length},
+  failedLogins:log.filter(e=>/login-fail|login-2fa-fail|totp-lockout|recover/.test(e.type)).slice(0,50)
+   .map(e=>Object.assign({},e,{username:e.targetId?(byId(e.targetId)||{}).username||null:null})),
+  alerts:log.filter(e=>e.severity==='high').slice(0,30),
+  permissionAttempts:log.filter(e=>/stepup|forbidden|recover|backup|2fa|sensitive-view/.test(e.type)).slice(0,50),
+  suspiciousGifts:(db.gifts||[]).filter(g=>g.status==='reversed'||(g.cost||0)>=5000).slice(0,30),
+  giftEffectLog:(db.giftEffectLog||[]).slice(0,30),
+  backup:{encrypted:true,plainDisabled:true,lastBackupAt:(log.find(e=>/backup/.test(e.type))||{}).at||null,
+   snapshotAvailable:!!global._preRestoreSnapshot},
+  services:{supabase:(typeof SUPA_ON!=='undefined'&&SUPA_ON)?'مضبوط':'غير مضبوط — حفظ محلي',
+   turn:process.env.TURN_URLS?'مضبوط (للمسجلين فقط)':'غير مضبوط — STUN فقط',
+   moyasar:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل':'غير مفعّل'},
+  largeWalletOps24h:largeOps,
+  suspiciousAccounts:Object.entries(reportCounts).filter(([,n])=>n>=3)
+   .map(([id,n])=>({id:+id,name:(byId(+id)||{}).name||'محذوف',reports:n})),
+  adminLog:(db.adminLog||[]).slice(0,50),securityLog:log.slice(0,100),
+  killSwitches:db.killSwitches||{},
+  external:{moyasar:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل':'غير مفعّل — يحتاج حساب تاجر ومفاتيح',
+   smsEmail:'غير مفعّل — يحتاج خدمة SMS/بريد',push:'غير مفعّل — يحتاج VAPID/FCM',
+   biometric:'غير مفعّل — يحتاج WebAuthn على جهاز المستخدم',captcha:'غير مفعّل'}});});
+app.post('/api/owner/security/kill',auth,ownerOnly,(q,r)=>{
+ if(!stepUpOk417(q))
+  return r.status(403).json({error:'مفاتيح الإيقاف تحتاج تأكيد كلمة السر أو رمز التحقق 🔐',needStepUp:true,needTotp:!!q.user.totpEnabled});
+ const key=clean(q.body.key,30);if(!['registration','manualTopup','gifts'].includes(key))
+  return r.status(400).json({error:'مفتاح غير معروف'});
+ db.killSwitches=db.killSwitches||{};db.killSwitches[key]=!!q.body.on;
+ secLog417('kill-switch',q.user.id,q.user.id,(q.body.on?'إيقاف ':'تشغيل ')+key,q.ip,'high');
+ save();r.json({ok:true,killSwitches:db.killSwitches});});
+app.post('/api/owner/security/force-logout-user',auth,ownerOnly,(q,r)=>{
+ const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'مستخدم غير موجود'});
+ let n=0;for(const k in db.sessions)if(db.sessions[k]===t.id){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];n++;}
+ disconnectSessions417(t.id,null);
+ secLog417('owner-force-logout',q.user.id,t.id,'إنهاء جلسات '+t.username+' ('+n+')',q.ip,'high');
+ save();r.json({ok:true,revoked:n});});
+/* --- mic control (4.18): lock by userId, ranks, owner-final, policy, micManage --- */
+function micRole418(r,uid){
+ if(!uid)return 'guest';
+ if(uid===db.firstAdminId)return 'appOwner';
+ if(r.ownerId===uid)return 'owner';
+ const u=byId(uid);if(u&&u.isAdmin)return 'admin';
+ if(r.mods&&r.mods[uid])return r.mods[uid];
+ return 'member';}
+function micRank418(r,uid){return {appOwner:6,owner:5,admin:5,manager:4,mod:3,member:2,guest:1}[micRole418(r,uid)]||2;}
+function canMicManage418(r,uid){
+ if(!r||!uid)return false;
+ const role=micRole418(r,uid);
+ if(['appOwner','owner','admin'].includes(role))return true;
+ if(['manager','mod'].includes(role))return !!(r.micManage&&r.micManage[uid]);
+ return false;}
+function micLock418(r,uid){return (uid&&r.micLocksByUser)?r.micLocksByUser[uid]||null:null;}
+function canUnlock418(r,actorId,lock){
+ if(!lock)return true;
+ const role=micRole418(r,actorId);
+ if(role==='appOwner')return true;
+ if(actorId===lock.by)return true;
+ if(lock.byRole==='owner'||lock.byRole==='appOwner')return role==='owner';
+ if(lock.byRole==='admin')return ['owner','admin'].includes(role);
+ return canMicManage418(r,actorId)&&micRank418(r,actorId)>=(lock.byRank||3);}
+function micState418(r,sid,u){
+ const lock=micLock418(r,u.userId);
+ if(lock)return lock.byRole==='owner'||lock.byRole==='appOwner'?'locked-owner':lock.byRole==='admin'?'locked-admin':'locked-mod';
+ if(r.micOpenAllowed===false&&!canMicManage418(r,u.userId))return 'denied';
+ if(r.muted[sid])return 'admin-muted';
+ if(u.selfMuted)return 'self';
+ return 'open';}
+function micCanSpeak418(r,s){
+ const u=r.users[s.id];if(!u||u.seat===null||u.seat===undefined)return false;
+ if(!s.data.userId)return false;
+ if(micLock418(r,s.data.userId))return false;
+ if(r.micOpenAllowed===false&&!canMicManage418(r,s.data.userId))return false;
+ if(r.muted[s.id]||u.selfMuted)return false;
+ return true;}
+function micLog418(r,s,action,target,reason,before,after){
+ try{db.micLogs=db.micLogs||{};const arr=db.micLogs[r.id]=db.micLogs[r.id]||[];
+  arr.unshift({id:'mic'+Date.now()+crypto.randomBytes(3).toString('hex'),roomId:r.id,roomName:r.name,
+   action,byId:s?s.data.userId:null,byName:s?s.data.name:'النظام',
+   byRole:s?micRole418(r,s.data.userId):'system',
+   targetId:target?target.userId:null,targetName:target?target.name:'',
+   reason:clean(reason,160),before:before||null,after:after||null,seq:r.micSeq||0,at:Date.now()});
+  db.micLogs[r.id]=arr.slice(0,500);save();}catch(e){}}
+function micLog417(r,s,action,target,reason){micLog418(r,s,action,target,reason);}
+function applyMicState418(r,s){
+ const u=r.users[s.id];if(!u)return;
+ const lock=micLock418(r,s.data.userId);
+ if(lock||(r.micOpenAllowed===false&&!canMicManage418(r,s.data.userId))){
+  r.muted[s.id]=true;u.selfMuted=true;u.speaking=false;
+  io.to(s.id).emit('forceMute',true);
+  io.to(s.id).emit('micState',{locked:!!lock,denied:!lock,reason:lock?lock.reason:'فتح المايك ممنوع حاليًا',
+   byName:lock?lock.byName:'إدارة الروم',byRole:lock?lock.byRole:null,micOpenAllowed:r.micOpenAllowed!==false,seq:r.micSeq||0});
+ }}
+function applyMicLock418(r,targetUserId,actorSocket,reason,kind){
+ r.micLocksByUser=r.micLocksByUser||{};r.micSeq=(r.micSeq||0)+1;
+ const before=micLock418(r,targetUserId)?'locked':'unlocked';
+ r.micLocksByUser[targetUserId]={by:actorSocket.data.userId,byName:actorSocket.data.name,
+  byRole:micRole418(r,actorSocket.data.userId),byRank:micRank418(r,actorSocket.data.userId),
+  at:Date.now(),reason:clean(reason,160),kind:kind||'disciplinary',seq:r.micSeq};
+ let target=null;
+ for(const sid of Object.keys(r.users))if(r.users[sid].userId===targetUserId){
+  target=r.users[sid];r.muted[sid]=true;target.selfMuted=true;target.speaking=false;
+  const ts=io.sockets.sockets.get(sid);if(ts)ts.data._micOpenReq=null;
+  io.to(sid).emit('forceMute',true);
+  io.to(sid).emit('micState',{locked:true,reason:clean(reason,160),byName:actorSocket.data.name,
+   byRole:micRole418(r,actorSocket.data.userId),seq:r.micSeq});}
+ micLog418(r,actorSocket,'mic-lock',target||{userId:targetUserId,name:(byId(targetUserId)||{}).name||''},reason,before,'locked');
+ persistRoomMeta(r);return r.micLocksByUser[targetUserId];}
+function clearMicLock418(r,targetUserId,actorSocket,reason){
+ const lock=micLock418(r,targetUserId);if(!lock)return false;
+ r.micSeq=(r.micSeq||0)+1;delete r.micLocksByUser[targetUserId];
+ let target=null;
+ for(const sid of Object.keys(r.users))if(r.users[sid].userId===targetUserId){
+  target=r.users[sid];
+  if(r.micOpenAllowed===false&&!canMicManage418(r,targetUserId)){r.muted[sid]=true;}
+  else r.muted[sid]=false;
+  target.selfMuted=true;target.speaking=false;
+  io.to(sid).emit('micState',{locked:false,selfMuted:true,byName:actorSocket.data.name,
+   micOpenAllowed:r.micOpenAllowed!==false,seq:r.micSeq,note:'انفك القفل، افتح مايكك بنفسك'});}
+ micLog418(r,actorSocket,'mic-unlock',target||{userId:targetUserId,name:(byId(targetUserId)||{}).name||''},
+  reason||'','locked','unlocked-self-muted');
+ persistRoomMeta(r);return true;}
+app.get('/api/rooms/mic-log',auth,(q,r)=>{
+ const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
+ if(!room)return r.status(404).json({error:'الروم غير موجود'});
+ if(!canMicManage417(room,q.user.id)&&room.ownerId!==q.user.id&&!q.user.isAdmin)
+  return r.status(403).json({error:'سجل المايك لصاحب الروم والمشرفين فقط'});
+ r.json({roomId:room.id,micOpenAllowed:room.micOpenAllowed!==false,micSeq:room.micSeq||0,
+  micManage:room.micManage||{},log:(db.micLogs&&db.micLogs[room.id])||[]});});
+io.on('connection',s=>{
+ const done417=(ack,v)=>{if(typeof ack==='function')ack(v);};
+ const mgrRoom417=()=>{const r=findRoom(s);return (r&&canMicManage417(r,s.data.userId))?r:null;};
+ s.on('micManageGrant',({userId,grant}={},ack)=>{
+  const r=findRoom(s);if(!r)return done417(ack,{ok:false,error:'مو بالروم'});
+  const role=micRole418(r,s.data.userId);
+  if(!['owner','appOwner'].includes(role)&&!(r.fixed&&role==='admin'))
+   return done417(ack,{ok:false,error:'منح صلاحية المايك لصاحب الغرفة فقط'});
+  const tid=+userId;if(!tid||!byId(tid))return done417(ack,{ok:false,error:'عضو غير موجود'});
+  if(!['manager','mod'].includes(micRole418(r,tid)))
+   return done417(ack,{ok:false,error:'صلاحية المايك تُمنح لمشرف/مدير الغرفة فقط'});
+  r.micManage=r.micManage||{};
+  if(grant)r.micManage[tid]=true;else delete r.micManage[tid];
+  micLog418(r,s,grant?'mic-manage-grant':'mic-manage-revoke',{userId:tid,name:byId(tid).name},'');
+  persistRoomMeta(r);sync(r);
+  done417(ack,{ok:true,micManage:r.micManage});});
+ s.on('micLock',({socketId,userId,locked,reason}={},ack)=>{
+  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const t=socketId?r.users[socketId]:Object.values(r.users).find(u=>u.userId===+userId);
+  const tid=t?t.userId:+userId;
+  if(!tid||!byId(tid))return done417(ack,{ok:false,error:'العضو مو بالروم'});
+  if(locked){
+   if(micRank418(r,tid)>=micRank418(r,s.data.userId)&&tid!==s.data.userId)
+    return done417(ack,{ok:false,error:'ما تقدر تقفل مايك صاحب صلاحية أعلى أو مساوية'});
+   applyMicLock418(r,tid,s,reason,'disciplinary');
+  }else{
+   const lock=micLock418(r,tid);
+   if(lock&&!canUnlock418(r,s.data.userId,lock)){
+    micLog418(r,s,'mic-unlock-denied',t||{userId:tid,name:byId(tid).name},'قفل '+lock.byRole);
+    return done417(ack,{ok:false,error:'هذا القفل من '+(lock.byRole==='owner'?'صاحب الغرفة':'إدارة أعلى')+' — قراره نهائي، ما تقدر تفكه'});}
+   clearMicLock418(r,tid,s,reason);
+  }
+  sync(r);done417(ack,{ok:true,locked:!!locked,seq:r.micSeq||0});});
+ s.on('micLockAll',({locked,reason}={},ack)=>{
+  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  let n=0;
+  if(locked){
+   r.micOpenAllowed=false;r.micPolicyBulk=true;
+   for(const sid of r.seats){if(!sid||!r.users[sid]||!r.users[sid].userId)continue;
+    if(r.users[sid].userId===s.data.userId)continue;
+    if(micRank418(r,r.users[sid].userId)>=micRank418(r,s.data.userId))continue;
+    const ex=micLock418(r,r.users[sid].userId);
+    if(ex&&ex.kind!=='bulk')continue;
+    applyMicLock418(r,r.users[sid].userId,s,reason||'قفل جماعي','bulk');n++;}
+   io.to(r.id).emit('micPolicy',{allowed:false,byName:s.data.name,bulk:true});
+  }else{
+   for(const uid of Object.keys(r.micLocksByUser||{})){
+    const lock=r.micLocksByUser[uid];
+    if(lock.kind!=='bulk')continue;
+    if(!canUnlock418(r,s.data.userId,lock))continue;
+    clearMicLock418(r,+uid,s,'فك قفل جماعي');n++;}
+   if(r.micPolicyBulk){r.micOpenAllowed=true;r.micPolicyBulk=false;
+    for(const sid of Object.keys(r.users)){
+     if(!micLock418(r,r.users[sid].userId))r.muted[sid]=false;}
+    io.to(r.id).emit('micPolicy',{allowed:true,byName:s.data.name,bulk:true});}
+  }
+  micLog418(r,s,locked?'mic-lock-all':'mic-unlock-all',null,(reason||'')+' ('+n+')');
+  persistRoomMeta(r);sync(r);
+  done417(ack,{ok:true,count:n,locked:!!locked,micOpenAllowed:r.micOpenAllowed!==false});});
+ s.on('micOpenPolicy',({allowed}={},ack)=>{
+  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const before=r.micOpenAllowed!==false;
+  r.micOpenAllowed=!!allowed;r.micPolicyBulk=false;r.micSeq=(r.micSeq||0)+1;
+  if(!allowed){
+   for(const sid of r.seats){if(!sid||!r.users[sid])continue;
+    if(canMicManage418(r,r.users[sid].userId))continue;
+    r.muted[sid]=true;r.users[sid].selfMuted=true;r.users[sid].speaking=false;
+    io.to(sid).emit('forceMute',true);
+    io.to(sid).emit('micState',{locked:false,denied:true,byName:s.data.name,micOpenAllowed:false,seq:r.micSeq});}
+  }else{
+   for(const sid of Object.keys(r.users)){
+    if(micLock418(r,r.users[sid].userId))continue;
+    r.muted[sid]=false;r.users[sid].selfMuted=true;}
+  }
+  micLog418(r,s,allowed?'mic-open-allowed':'mic-open-denied',null,'',String(before),String(!!allowed));
+  io.to(r.id).emit('micPolicy',{allowed:!!allowed,byName:s.data.name,seq:r.micSeq});
+  persistRoomMeta(r);sync(r);
+  done417(ack,{ok:true,allowed:!!allowed,seq:r.micSeq});});
+ s.on('micSelf',({muted}={},ack)=>{
+  const r=findRoom(s);if(!r||!r.users[s.id])return done417(ack,{ok:false,error:'مو بالروم'});
+  const u=r.users[s.id];const before=micState418(r,s.id,u);
+  if(!muted){
+   if(u.seat===null)return done417(ack,{ok:false,error:'اطلع على مقعد أول'});
+   const lock=micLock418(r,s.data.userId);
+   if(lock){io.to(s.id).emit('forceMute',true);
+    micLog418(r,s,'mic-open-denied',u,'مقفل من '+lock.byRole,before,'locked');
+    return done417(ack,{ok:false,error:'مايكك مقفل إداريًا 🔒 ما تقدر تفتحه بنفسك',state:'locked'});}
+   if(r.micOpenAllowed===false&&!canMicManage418(r,s.data.userId)){
+    r.muted[s.id]=true;io.to(s.id).emit('forceMute',true);
+    micLog418(r,s,'mic-open-denied',u,'سياسة منع',before,'denied');
+    return done417(ack,{ok:false,error:'فتح المايك ممنوع حاليًا من إدارة الروم 🔇',state:'denied'});}
+   if(r.muted[s.id]){
+    micLog418(r,s,'mic-open-denied',u,'كتم إداري',before,'admin-muted');
+    return done417(ack,{ok:false,error:'أنت مكتوم إداريًا، انتظر فك الكتم',state:'admin-muted'});}
+  }
+  u.selfMuted=!!muted;if(muted)u.speaking=false;
+  micLog418(r,s,muted?'mic-self-mute':'mic-self-open',u,'',before,muted?'self':'open');
+  sync(r);done417(ack,{ok:true,muted:!!muted,state:micState418(r,s.id,u)});});
+ s.on('micAskOpen',({socketId}={},ack)=>{
+  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const t=r.users[socketId];if(!t)return done417(ack,{ok:false,error:'العضو مو بالروم'});
+  const ts=io.sockets.sockets.get(socketId);if(!ts)return done417(ack,{ok:false,error:'العضو غير متصل'});
+  const lock=micLock418(r,t.userId);
+  if(lock&&!canUnlock418(r,s.data.userId,lock))
+   return done417(ack,{ok:false,error:'قفل صاحب الغرفة/إدارة أعلى — ما تقدر تطلب فتحه'});
+  if(r.micOpenAllowed===false&&!canMicManage418(r,t.userId)&&micRole418(r,s.data.userId)!=='owner'&&micRole418(r,s.data.userId)!=='appOwner')
+   return done417(ack,{ok:false,error:'فتح المايك ممنوع بالسياسة الحالية'});
+  ts.data._micOpenReq={roomId:r.id,fromSocket:s.id,fromUserId:s.data.userId,fromName:s.data.name,
+   lockSeq:lock?lock.seq:0,seq:r.micSeq||0,expiresAt:Date.now()+60000};
+  ts.emit('micOpenRequest',{fromName:s.data.name,roomId:r.id,expiresAt:ts.data._micOpenReq.expiresAt});
+  micLog418(r,s,'mic-ask-open',t,'');
+  done417(ack,{ok:true});});
+ s.on('micOpenRespond',({accept}={},ack)=>{
+  const req=s.data._micOpenReq;s.data._micOpenReq=null;
+  if(!req||Date.now()>req.expiresAt)return done417(ack,{ok:false,error:'انتهى طلب فتح المايك'});
+  const r=findRoom(s);if(!r||r.id!==req.roomId||!r.users[s.id])return done417(ack,{ok:false,error:'مو بالروم'});
+  const from=io.sockets.sockets.get(req.fromSocket);
+  if(!from||from.data.roomId!==r.id||!canMicManage418(r,from.data.userId))
+   return done417(ack,{ok:false,error:'طلب الفتح أُلغي (خرج الطالب أو سُحبت صلاحيته)'});
+  const lock=micLock418(r,s.data.userId);
+  if(lock&&(lock.seq||0)!==(req.lockSeq||0))
+   return done417(ack,{ok:false,error:'صار قفل أحدث بعد الطلب — الطلب باطل'});
+  if(accept){
+   if(lock&&!canUnlock418(r,from.data.userId,lock))
+    return done417(ack,{ok:false,error:'القفل من إدارة أعلى، ما ينفتح بهذا الطلب'});
+   if(lock)clearMicLock418(r,s.data.userId,from,'موافقة العضو على طلب الفتح');
+   r.muted[s.id]=false;r.users[s.id].selfMuted=true;
+   io.to(s.id).emit('micState',{locked:false,selfMuted:true,byName:req.fromName,note:'وافقت — افتح مايكك للتأكيد'});
+  }
+  micLog418(r,s,accept?'mic-open-accepted-pending-confirm':'mic-open-declined',r.users[s.id],'طلب من '+req.fromName);
+  if(from)from.emit('micOpenResult',{name:s.data.name,accept:!!accept,pendingConfirm:!!accept});
+  sync(r);done417(ack,{ok:true,accept:!!accept,pendingConfirm:!!accept});});
+});
+
+/* periodic cleanup: expired/idle sessions, old login/totp fails, processed keys, guest bans */
+setInterval(()=>{try{const now=Date.now();let changed=false;
+ for(const t in db.sessions){const m=db.sessionMeta&&db.sessionMeta[t];
+  const exp=m&&(m.expiresAt||((m.at||0)+SESSION_TTL_MS));
+  const idle=m&&now-(m.lastActivity||m.at||0)>SESSION_IDLE_MS;
+  if((exp&&now>exp)||idle){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];changed=true;}}
+ if(db.loginFails)for(const k of Object.keys(db.loginFails)){
+  const x=db.loginFails[k];if(!x||(x.until&&x.until<now-86400000)){delete db.loginFails[k];changed=true;}}
+ if(db.totpFails)for(const k of Object.keys(db.totpFails)){
+  const x=db.totpFails[k];if(!x||(x.until&&x.until<now-86400000)){delete db.totpFails[k];changed=true;}}
+ if(db.guestBans)for(const k of Object.keys(db.guestBans))
+  if(db.guestBans[k]&&db.guestBans[k].until<now){delete db.guestBans[k];changed=true;}
+ pruneProcessed418();
+ if(changed)save();}catch(e){}},3600000).unref?.();
 app.use((err,q,r,n)=>{console.error('route error',err&&err.message);
  if(r.headersSent)return n(err);
  r.status(500).json({error:'صار خطأ بالخادم، حاول مرة ثانية'});});
