@@ -184,7 +184,7 @@ function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;co
 function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true});
  socket.on('rooms',rs=>{allRooms=rs;renderRooms();});
  socket.on('active',us=>{activeUsers=us;renderActive();});
- socket.on('sync',onSync);socket.on('chat',m=>bubble(vipBadge(m.vip)+'<b style="color:'+(m.color||'#f5c518')+'">'+esc(m.name)+':</b> '+esc(m.text)));
+ socket.on('sync',onSync);socket.on('chat',m=>{if(window.renderChatMsg)renderChatMsg(m);else bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+':</b> '+esc(m.text));});
  socket.on('entrance',m=>{if(curRoom===m.roomId)showEntrance(m);else pendingEntrance=m;});
  socket.on('vipUpdated',m=>{if(me){me.vip=m.vip;renderMe();}toast(m.vip>0?('صار عندك 👑 VIP'+m.vip):'انشالت عنك شارة VIP');});
  socket.on('image',m=>bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+'</b><img src="'+m.data+'">'));
@@ -297,7 +297,7 @@ $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recor
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
 let iceLoaded=false;
 async function loadIce(){if(iceLoaded)return;iceLoaded=true;
- try{const r=await fetch('/api/ice');const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
+ try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
 loadIce();
 async function startMic(){if(stream){applyMute();attachMicTrack();return;}
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -321,7 +321,7 @@ function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{c
  document.addEventListener('pointerdown',unlock,{once:true});});}
 function bindRemoteAudio(id,track,streamObj){let a=document.getElementById('au-'+id);
  if(!a){a=document.createElement('audio');a.id='au-'+id;a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');document.body.appendChild(a);}
- a.muted=false;a.volume=1;
+ a.muted=false;a.volume=(+(localStorage.vol||100))/100;
  const ms=streamObj||(!a.srcObject&&track?new MediaStream([track]):null);
  if(ms&&a.srcObject!==ms)a.srcObject=ms;
  playRemote(a);return a;}
@@ -379,7 +379,7 @@ window.openDmSocket=(socketId,name)=>{dmTarget={socketId,name};showDm();};
 function showDm(){panel('<h3>خاص مع '+esc(dmTarget.name)+'</h3><div id="dmBox"></div><div class="row"><input id="dmInput" class="field grow" placeholder="اكتب رسالتك..."><button class="small" onclick="sendDm()">إرسال</button><button class="small2" onclick="document.getElementById(\'imgFile\').click()">🖼️</button></div>');
  $('dmInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendDm();});}
 window.sendDm=()=>{const t=$('dmInput').value.trim();if(!t)return;$('dmInput').value='';
- socket.emit('dm',{toUserId:dmTarget.id,to:dmTarget.socketId,text:t});dmBubble(t,true);};
+ if(!dmTarget.id)return toast('الخاص للأعضاء المسجلين فقط');socket.emit('dm',{toUserId:dmTarget.id,text:t,replyTo:window._dmReply||null});window._dmReply=null;dmBubble(t,true);};
 function dmBubble(html,mine){const b=$('dmBox');if(!b)return;const d=document.createElement('div');d.className='dmMsg'+(mine?' me':'');d.innerHTML=html;b.appendChild(d);}
 function onDm(m){if(blocked.includes(m.fromUserId))return;
  if(!dmTarget||(dmTarget.id!==m.fromUserId&&dmTarget.socketId!==m.from)){dmTarget={id:m.fromUserId,socketId:m.from,name:m.name};showDm();toast('رسالة خاصة من '+m.name);}
@@ -408,9 +408,11 @@ window.answerQuiz=i=>socket.emit('quizAnswer',i);
 /* notifs */
 async function loadNotifs(){if(!me)return;try{const j=await api('/api/me');renderNotifs(j.notifs);}catch(e){}}
 function renderNotifs(ns){const un=(ns||[]).filter(n=>!n.read).length;
- $('notifBadge').hidden=!un;$('notifBadge').textContent=un;
+ const _nb=$('notifBadge');if(_nb){_nb.hidden=!un;_nb.textContent=un;}
+ const _bb=document.getElementById('bellBadge');if(_bb){_bb.hidden=!un;_bb.textContent=un;}
+ if(!$('notifList'))return;
  $('notifList').innerHTML=ns&&ns.length?ns.map(n=>'<div class="card">'+esc(n.text)+'<div class="mut">'+new Date(n.at).toLocaleString('ar')+'</div></div>').join(''):'<p class="mut">لا إشعارات</p>';
- if(me&&un)api('/api/notifs/read',{}).then(()=>{$('notifBadge').hidden=true;}).catch(()=>{});}
+ if(me&&un)api('/api/notifs/read',{}).then(()=>{const b=$('notifBadge');if(b)b.hidden=true;const bb=document.getElementById('bellBadge');if(bb)bb.hidden=true;}).catch(()=>{});}
 /* profile / admin */
 async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أنت ضيف</b><p class="mut">سجل دخولك عشان حسابك ونقاطك وروماتك</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  let myRooms=[];try{myRooms=await api('/api/myrooms');}catch(e){}
@@ -559,14 +561,14 @@ window.openGiftPanel=async(toId,toName)=>{
  if(toId)opts='<option value="'+toId+'">'+esc(toName||'')+'</option>';
  else if(lastSync)opts=lastSync.users.filter(u=>u.userId&&u.userId!==me.id).map(u=>'<option value="'+u.userId+'">'+esc(u.name)+'</option>').join('');
  if(!opts)opts=peopleCache.map(u=>'<option value="'+u.id+'">'+esc(u.name)+'</option>').join('');
- panel('<h3>🎁 إرسال هدية</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز</p><select id="giftTo" class="field">'+(opts||'<option value="">لا أعضاء</option>')+'</select>'
-  +'<div class="giftGrid">'+giftCatalog.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div>');
+ panel('<h3>🎁 إرسال هدية</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز</p><select id="giftToPanel" class="field">'+(opts||'<option value="">لا أعضاء</option>')+'</select>'
+  +'<div class="giftGrid">'+giftCatalog.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\',+document.getElementById(\'giftToPanel\').value)"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div>');
 };
 window.openSupportPanel=(toId,toName)=>{
  if(!me)return toast('سجل دخولك أول');
  panel('<h3>💎 دعم '+esc(toName||'عضو')+'</h3><p class="mut">رصيدك 🪙 '+(me.coins||0)+' كوينز</p>'
-  +'<input id="supportAmount" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
-  +'<button class="btn" onclick="sendSupport('+toId+')">💎 إرسال الدعم</button>');
+  +'<input id="supportAmountPanel" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
+  +'<button class="btn" onclick="sendSupport('+toId+',+document.getElementById(\'supportAmountPanel\').value)">💎 إرسال الدعم</button>');
 };
 
 boot();
@@ -938,7 +940,7 @@ addEventListener('error',e=>reportErr(e.message||'error'));
 addEventListener('unhandledrejection',e=>reportErr((e.reason&&e.reason.message)||'promise'));
 /* top bar bell */
 const bell=document.createElement('button');bell.id='topBell';bell.textContent='🔔';
-bell.title='الإشعارات';bell.onclick=()=>{const b=document.querySelector('.nav button[data-v="notifs"]');if(b)b.click();};
+bell.title='الإشعارات';bell.onclick=()=>{if(window.showView)showView('notifs');if(window.loadNotifsV4)loadNotifsV4();};
 const topSpan2=document.querySelector('.top span');if(topSpan2)topSpan2.prepend(bell);
 /* badge names instead of ids */
 const BADGE_NAMES={first:'🌱 أول خطوة',social:'🤝 اجتماعي',star:'⭐ نجم الرومات',legend:'🏆 أسطورة',giver:'🎁 كريم',supporter:'💎 داعم'};
@@ -946,7 +948,7 @@ window.badgeLabel=b=>BADGE_NAMES[b]||('🏅 '+b);
 /* wallet PIN: inject into money endpoints after prompt */
 const _api=api;
 api=function(path,body){if(body&&window._walletPin&&
- ['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert'].includes(path))
+ ['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew'].includes(path))
  body=Object.assign({},body,{pin:window._walletPin});return _api(path,body);};
 function askPin(cost){if(!me||!me.pinSet||!(cost>0))return true;
  const p=prompt('اكتب رمز PIN للمحفظة لتأكيد العملية 🔐');if(!p)return false;
@@ -1391,4 +1393,818 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
  b.onclick=function(){openLudo();};tools.appendChild(b);}
 })();
 </script>
+<script>
+/* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
+(function(){
+const APP_VERSION='4.1.0';
+const st=document.createElement('style');st.textContent=
+'.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
+'#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
+'.bubble{position:relative;cursor:pointer}.bubble .bt{font-size:10px;opacity:.65;margin-inline-start:6px}'+
+'.bubble .replyQ{background:rgba(255,255,255,.16);border-inline-start:3px solid var(--acc);padding:4px 8px;border-radius:8px;font-size:12px;margin-bottom:4px}'+
+'.bubble .stickerBig{font-size:52px;line-height:1.1}.bubble .reacts{font-size:12px;margin-top:3px}'+
+'.bubble .msgStatus{font-size:10px;opacity:.7}'+
+'#replyBar{display:none;background:rgba(255,255,255,.14);color:#fff;padding:7px 12px;font-size:13px}'+
+'.shopGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.shopItem{background:var(--bg);border:1px solid var(--line);border-radius:14px;padding:12px 6px;text-align:center}'+
+'.shopItem .si{font-size:34px}.taskRow{display:flex;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}'+
+'.prog{height:8px;background:var(--line);border-radius:6px;overflow:hidden}.prog i{display:block;height:100%;background:var(--acc)}'+
+'#connDot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#22c55e;margin-inline-start:6px}'+
+'.langBtn{background:rgba(255,255,255,.15);color:#fff;border-radius:10px;padding:7px 11px}'+
+'.ticketCard{border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;background:var(--bg)}';
+document.head.appendChild(st);
+/* ---- i18n ar/en ---- */
+const I18N={'الرئيسية':'Home','اكتشاف':'Discover','الرسائل':'Messages','الأصدقاء':'Friends','المتجر':'Store','حسابي':'Profile','الناس':'People','إشعارات':'Notifications','تسجيل دخول':'Log in','حساب جديد':'Sign up','دخول':'Log in','دخول كضيف':'Guest','إرسال':'Send','خروج ✕':'Exit ✕','مشاركة 🔗':'Share 🔗','اطلب المايك':'Request mic','دعوة صديق':'Invite','المشهورة':'Popular','روماتي':'My rooms','النشطين الآن':'Active now','الهدايا':'Gifts','دعم الأعضاء':'Support','ملتقى الأحبة':'Multaqa Alahiba','اكتب هنا...':'Type here...','ابحث عن روم...':'Search rooms...','ابحث عن شخص...':'Search people...'};
+let lang=localStorage.lang||'ar';
+window.applyLang=function(l){
+ lang=l==='en'?'en':'ar';localStorage.lang=lang;
+ document.documentElement.lang=lang;document.documentElement.dir=lang==='en'?'ltr':'rtl';
+ document.querySelectorAll('button,b,h2,h3,span,p').forEach(el=>{
+  if(el.children.length)return;const t=(el.textContent||'').trim();if(!t)return;
+  if(!el.dataset.ar)el.dataset.ar=t;
+  const ar=el.dataset.ar;
+  el.textContent=lang==='en'?(I18N[ar]||ar):ar;
+ });
+ document.querySelectorAll('input[placeholder]').forEach(el=>{
+  if(!el.dataset.arPh)el.dataset.arPh=el.placeholder;
+  el.placeholder=lang==='en'?(I18N[el.dataset.arPh]||el.dataset.arPh):el.dataset.arPh;
+ });
+ const lb=document.getElementById('langBtn');if(lb)lb.textContent=lang==='en'?'العربية':'EN';
+ const lb2=document.getElementById('langBtn2');if(lb2)lb2.textContent=lang==='en'?'العربية':'English';
+ if(me&&token)api('/api/settings/lang',{lang}).catch(()=>{});
+};
+window.toggleLang=function(){applyLang(lang==='en'?'ar':'en');};
+/* ---- app settings / version / splash extras ---- */
+async function loadAppSettings(){
+ try{const j=await (await fetch('/api/app-settings')).json();const s=j.settings||{};
+  if(s.primary)document.documentElement.style.setProperty('--pur',s.primary);
+  if(s.accent)document.documentElement.style.setProperty('--acc',s.accent);
+  if(s.bg)document.body.style.background=s.bg;
+  document.title=s.appName||'ملتقى الأحبة';
+  document.querySelectorAll('.top b').forEach(el=>el.textContent=(s.appName||'ملتقى الأحبة')+' '+(s.logoEmoji||'🎙️'));
+  const lg=document.querySelector('#authView .logo');
+  if(lg){if(s.logoImage)lg.innerHTML='<img src="'+s.logoImage+'" style="width:100%;height:100%;object-fit:cover;border-radius:26px">';else lg.textContent=s.logoEmoji||'🎙️';}
+ }catch(e){}
+}
+const ver=document.createElement('p');ver.className='mut';ver.style.textAlign='center';
+ver.textContent='الإصدار '+APP_VERSION;document.getElementById('authView').appendChild(ver);
+const langB=document.createElement('button');langB.id='langBtn2';langB.className='btn2';
+langB.textContent=lang==='en'?'العربية':'English';langB.onclick=toggleLang;
+document.getElementById('authView').appendChild(langB);
+const reactB=document.createElement('button');reactB.className='btn2';reactB.textContent='إعادة تفعيل حساب موقوف مؤقتًا';
+reactB.onclick=async()=>{try{await api('/api/account/reactivate',{username:$('authUser').value,password:$('authPass').value});
+ toast('تم تفعيل حسابك، سجل دخولك الآن ✓');}catch(e){toast(e.message);}};
+document.getElementById('authView').appendChild(reactB);
+const topSpan=document.querySelector('.top span');
+if(topSpan){
+ const lb=document.createElement('button');lb.id='langBtn';lb.className='langBtn';
+ lb.textContent=lang==='en'?'العربية':'EN';lb.onclick=toggleLang;topSpan.prepend(lb);
+ const bell=document.createElement('button');bell.id='bellBtn';bell.innerHTML='🔔 <span id="bellBadge" class="badge" hidden>0</span>';
+ bell.onclick=()=>{showView('notifs');loadNotifsV4();};topSpan.prepend(bell);
+}
+/* ---- bottom nav: home/discover/messages/friends/store/profile ---- */
+function mkView(id,html){let v=document.getElementById('v-'+id);
+ if(!v){v=document.createElement('section');v.id='v-'+id;v.className='view';v.innerHTML=html;
+  document.getElementById('appView').insertBefore(v,document.querySelector('.nav'));}
+ return v;}
+mkView('discover','<h3>🔎 اكتشاف الرومات</h3><input id="discSearch" class="search" placeholder="ابحث عن روم أو مستخدم أو رسالة..."><div id="discCats" class="emojiRow"></div><div id="discBox"></div>');
+mkView('messages','<h3>✉️ الرسائل</h3><input id="msgSearch" class="search" placeholder="ابحث في رسائلك..."><div id="convBox"></div><button class="btn" onclick="createGroupUI()">👥 إنشاء مجموعة</button>');
+mkView('friends','<h3>👥 الأصدقاء</h3><div id="friendsBox"></div>');
+window.showView=function(name){
+ document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+name));
+ document.querySelectorAll('.nav button[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===name));
+ if(name==='discover')loadDiscover();if(name==='messages')loadConversations();
+ if(name==='friends')loadFriendsV4();if(name==='people')loadPeople();
+ if(name==='notifs')loadNotifsV4();if(name==='me')renderMe();if(name==='store')loadStore();
+ if(name==='home'&&typeof loadHome==='function')loadHome();
+};
+const nav=document.querySelector('.nav');
+if(nav){nav.innerHTML=
+ '<button data-v="home" class="on">🏠<br>الرئيسية</button>'+
+ '<button data-v="discover">🔎<br>اكتشاف</button>'+
+ '<button data-v="messages">✉️<br>الرسائل</button>'+
+ '<button data-v="friends">👥<br>الأصدقاء</button>'+
+ '<button data-v="store">🛒<br>المتجر</button>'+
+ '<button data-v="me">👤<br>حسابي</button>';
+ nav.querySelectorAll('button[data-v]').forEach(b=>b.onclick=()=>showView(b.dataset.v));}
+/* create-room button on home (plus removed from nav) */
+const homeBtns=document.querySelector('.homeBtns');
+if(homeBtns){const b=document.createElement('button');
+ b.style.background='linear-gradient(135deg,#059669,#341c63)';b.textContent='➕ إنشاء روم';
+ b.onclick=()=>{const p=document.getElementById('plusBtn');if(p)p.click();else if(window.openCreateRoom)openCreateRoom();};
+ homeBtns.appendChild(b);}
+/* exit room -> home only, session stays */
+const _exit=document.getElementById('exitRoom');
+if(_exit)_exit.addEventListener('click',()=>setTimeout(()=>showView('home'),50));
+/* ---- discover ---- */
+let discCat='';
+window.loadDiscover=async function(){
+ const box=document.getElementById('discBox');if(!box)return;
+ const q=(document.getElementById('discSearch').value||'').trim();
+ let cats=['الكل','عام','سوالف','ألعاب','مسابقات','ثقافة','شعر وأدب','تقنية','رياضة','عائلي'];
+ try{const c=await api('/api/content');if(c.categories)cats=['الكل'].concat(c.categories);}catch(e){}
+ document.getElementById('discCats').innerHTML=cats.map(c=>'<button class="small2" onclick="discCatGo(\''+esc(c)+'\')">'+esc(c)+'</button>').join('');
+ let rs=allRooms.filter(r=>(!discCat||discCat==='الكل'||r.category===discCat)&&(!q||r.name.includes(q)));
+ rs=rs.slice().sort((a,b)=>b.count-a.count);
+ let html='<h3>الرومات ('+rs.length+')</h3><div class="grid">'+rs.map(r=>
+  '<div class="room"><div class="cover">'+(r.cover?'<img src="'+r.cover+'" style="width:100%;height:100%;object-fit:cover;border-radius:13px">':'🎙️')+'</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+(r.speakers||0)+' متحدث • المضيف '+esc(r.ownerName||'')+'<br>'+esc(r.category||'عام')+' • '+esc(r.desc||'')+'</span>'+
+  '<button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button>'+
+  '<button class="small2" style="width:100%;margin-top:6px" onclick="favRoomV4(\''+r.id+'\')">⭐ مفضلة</button>'+
+  '<button class="small2" style="width:100%;margin-top:6px" onclick="shareRoomV4(\''+r.id+'\',\''+esc(r.name)+'\')">🔗 مشاركة</button></div>').join('')+'</div>';
+ if(me){try{const v=await api('/api/visited');
+   if(v.visited.length)html+='<h3>رومات زرتها</h3>'+v.visited.map(r=>'<div class="card row"><span class="grow"><b>'+esc(r.name)+'</b> <span class="mut">'+r.count+' موجود</span></span><button class="small" onclick="joinRoom(\''+r.id+'\')">دخول</button></div>').join('');
+  }catch(e){}}
+ if(q&&me){
+  try{const us=await api('/api/users?q='+encodeURIComponent(q));
+   if(us.length)html+='<h3>مستخدمون</h3>'+us.map(u=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">@'+esc(u.username)+' • ID '+u.id+'</span></div><button class="small2" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small" onclick="showProfile('+u.id+')">ملف</button></div>').join('');
+  }catch(e){}
+  try{const ms=await api('/api/messages/search?q='+encodeURIComponent(q));
+   if(ms.results.length)html+='<h3>رسائل</h3>'+ms.results.map(m=>'<div class="card"><b>'+esc(m.fromName)+'</b> '+esc(m.text)+'<div class="mut">'+new Date(m.at).toLocaleString('ar')+'</div></div>').join('');
+  }catch(e){}
+ }
+ box.innerHTML=html||'<p class="mut">لا نتائج</p>';
+};
+document.addEventListener('input',e=>{if(e.target.id==='discSearch')loadDiscover();
+ if(e.target.id==='msgSearch')searchMessagesV4();});
+window.favRoomV4=async id=>{try{const j=await api('/api/fav-room',{roomId:id});toast(j.favorite?'انضاف للمفضلة ⭐':'انشال من المفضلة');}catch(e){toast(e.message);}};
+window.shareRoomV4=(id,name)=>{const url=location.origin+'/?room='+id;
+ if(navigator.share)navigator.share({title:name,url}).catch(()=>{});
+ else{navigator.clipboard&&navigator.clipboard.writeText(url);toast('انسخ رابط الروم: '+url);}};
+/* ---- conversations / groups ---- */
+window.loadConversations=async function(){
+ const box=document.getElementById('convBox');if(!box)return;
+ if(!me){box.innerHTML='<p class="mut">سجل دخولك</p>';return;}
+ try{const j=await api('/api/conversations');
+  box.innerHTML=(j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div><div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+'<div class="mut">'+esc(g.last||'')+'</div></div><button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\''+g.groupId+'\')">'+(g.muted?'🔔':'🔕')+'</button></div>').join('')+
+   j.conversations.map(c=>'<div class="card row"><div class="avatar" style="background:#341c63">'+esc((c.name||'?')[0])+'</div><div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+'<div class="mut">'+esc(c.last||'')+'</div></div><button class="small" onclick="openDmRead('+c.userId+',\''+esc(c.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button></div>').join(''))
+   ||'<p class="mut">لا محادثات بعد</p>';
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+};
+window.muteChatV4=async key=>{try{const j=await api('/api/dms/mute',{key});toast(j.muted?'كتمت المحادثة 🔕':'فكيت الكتم 🔔');loadConversations();}catch(e){toast(e.message);}};
+window.openDmRead=async(id,name)=>{openDm(id,name);
+ try{await api('/api/dms/read',{id});const j=await api('/api/dms/'+id);
+  const b=document.getElementById('dmBox');if(b)b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+esc(m.text||'')+(m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+'</div></div>').join('');
+ }catch(e){}};
+window.createGroupUI=async function(){
+ if(!me)return toast('سجل دخولك');
+ let friends=[];try{const j=await api('/api/friends');friends=j.friends;}catch(e){}
+ panel('<h3>👥 مجموعة جديدة</h3><input id="grpName" class="field" placeholder="اسم المجموعة">'+
+  (friends.length?friends.map(f=>'<label class="chk" style="display:block;padding:6px 0"><input type="checkbox" class="grpMember" value="'+f.id+'"> '+esc(f.name)+'</label>').join(''):'<p class="mut">لا أصدقاء بعد، أضف أصدقاء أول</p>')+
+  '<button class="btn" onclick="createGroupGo()">إنشاء</button>');
+};
+window.createGroupGo=async function(){
+ const ids=[...document.querySelectorAll('.grpMember:checked')].map(x=>+x.value);
+ try{const j=await api('/api/groups/create',{name:document.getElementById('grpName').value,memberIds:ids});
+  closePanel();toast('انشأت المجموعة 👥');loadConversations();openGroup(j.group.id,j.group.name);
+ }catch(e){toast(e.message);}};
+let curGroup=null;
+window.openGroup=async function(id,name){
+ curGroup={id,name};
+ panel('<h3>👥 '+esc(name)+'</h3><div id="grpBox"></div><div class="row"><input id="grpInput" class="field grow" placeholder="اكتب رسالتك..."><button class="small" onclick="sendGroup()">إرسال</button></div>');
+ try{await api('/api/dms/read',{groupId:id});const j=await api('/api/groups/'+id+'/messages');
+  document.getElementById('grpBox').innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'"><b>'+esc(m.fromName||'')+'</b><br>'+esc(m.text||'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+'</div></div>').join('');
+ }catch(e){toast(e.message);}
+ const inp=document.getElementById('grpInput');if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter')sendGroup();});
+};
+window.sendGroup=async function(){
+ const inp=document.getElementById('grpInput');const t=inp.value.trim();if(!t||!curGroup)return;inp.value='';
+ try{await api('/api/groups/send',{groupId:curGroup.id,text:t});openGroup(curGroup.id,curGroup.name);}
+ catch(e){toast(e.message);inp.value=t;}
+};
+window.searchMessagesV4=async function(){
+ const q=document.getElementById('msgSearch').value.trim();if(!q)return loadConversations();
+ try{const j=await api('/api/messages/search?q='+encodeURIComponent(q));
+  document.getElementById('convBox').innerHTML=j.results.length?j.results.map(m=>'<div class="card"><b>'+esc(m.fromName)+'</b> '+esc(m.text)+'<div class="mut">'+new Date(m.at).toLocaleString('ar')+'</div></div>').join(''):'<p class="mut">لا نتائج</p>';
+ }catch(e){toast(e.message);}
+};
+/* ---- friends view ---- */
+window.loadFriendsV4=async function(){
+ const box=document.getElementById('friendsBox');if(!box)return;
+ if(!me){box.innerHTML='<p class="mut">سجل دخولك</p>';return;}
+ try{const j=await api('/api/friends');const fl=await api('/api/follow-lists');
+  const row=(u,btns)=>'<div class="card row"><div class="avatar" style="background:'+u.color+'">'+esc(u.name[0])+'</div><div class="grow"><b>'+esc(u.name)+'</b> '+(u.online?'🟢':'⚪')+'<div class="mut">@'+esc(u.username)+' • ID '+u.id+'</div></div>'+btns+'</div>';
+  box.innerHTML='<h3>طلبات واردة</h3>'+(j.requestsIn.length?j.requestsIn.map(u=>row(u,'<button class="small" onclick="friendResp('+u.id+',true)">قبول</button><button class="small2" onclick="friendResp('+u.id+',false)">رفض</button>')).join(''):'<p class="mut">لا طلبات</p>')+
+   '<h3>أصدقائي</h3>'+(j.friends.length?j.friends.map(u=>row(u,'<button class="small2" onclick="openDmRead('+u.id+',\''+esc(u.name)+'\')">خاص</button><button class="small2" onclick="shareProfileV4('+u.id+')">مشاركة</button><button class="small2" onclick="removeFriendV4('+u.id+')">حذف</button>')).join(''):'<p class="mut">لا أصدقاء بعد</p>')+
+   '<h3>أتابعهم ('+fl.following.length+')</h3>'+fl.following.map(u=>row(u,'<button class="small" onclick="showProfile('+u.id+')">ملف</button>')).join('')+
+   '<h3>متابعوني ('+fl.followers.length+')</h3>'+fl.followers.map(u=>row(u,'<button class="small" onclick="showProfile('+u.id+')">ملف</button>')).join('');
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
+};
+window.friendResp=async(id,accept)=>{try{await api('/api/friends/respond',{id,accept});loadFriendsV4();}catch(e){toast(e.message);}};
+window.removeFriendV4=async id=>{if(!confirm('حذف الصديق؟'))return;try{await api('/api/friends/remove',{id});loadFriendsV4();}catch(e){toast(e.message);}};
+window.shareProfileV4=async id=>{try{const j=await api('/api/share-profile/'+id);
+ const url=location.origin+'/?profile='+id;
+ if(navigator.share)navigator.share({title:j.user.name,text:j.shareText,url}).catch(()=>{});
+ else{navigator.clipboard&&navigator.clipboard.writeText(j.shareText+' '+url);toast('انسخ رابط الملف');}}catch(e){toast(e.message);}};
+/* ---- notifications v4 ---- */
+window.loadNotifsV4=async function(){
+ if(!me)return;
+ try{const j=await api('/api/notifs');
+  const bb=document.getElementById('bellBadge');if(bb){bb.hidden=!j.unread;bb.textContent=j.unread;}
+  const nb=document.getElementById('notifBadge');if(nb){nb.hidden=!j.unread;nb.textContent=j.unread;}
+  document.getElementById('notifList').innerHTML=
+   '<div class="row" style="margin-bottom:10px"><button class="small" onclick="notifsAllRead()">تحديد الكل كمقروء</button><button class="small2" onclick="notifsClear()">حذف الكل</button></div>'+
+   (j.notifs.length?j.notifs.map(n=>'<div class="card" style="'+(n.read?'opacity:.65':'')+'">'+esc(n.text)+'<div class="mut">'+new Date(n.at).toLocaleString('ar')+'</div><button class="small2" onclick="notifReadOne(\''+n.id+'\')">مقروء</button> <button class="small2" onclick="notifDel(\''+n.id+'\')">حذف</button></div>').join(''):'<p class="mut">لا إشعارات</p>');
+ }catch(e){}
+};
+window.notifsAllRead=async()=>{await api('/api/notifs/read',{});loadNotifsV4();};
+window.notifsClear=async()=>{await api('/api/notifs/delete',{all:true});loadNotifsV4();};
+window.notifReadOne=async id=>{await api('/api/notifs/read-one',{id});loadNotifsV4();};
+window.notifDel=async id=>{await api('/api/notifs/delete',{id});loadNotifsV4();};
+/* ---- room chat enhanced ---- */
+let replyTo=null;const pendingMsgs={};
+const ci=document.getElementById('chatInput');
+if(ci&&ci.tagName==='INPUT'){
+ const ta=document.createElement('textarea');ta.id='chatInput';ta.placeholder=ci.placeholder;ta.rows=1;
+ ci.replaceWith(ta);
+ ta.addEventListener('input',()=>{ta.style.height='auto';ta.style.height=Math.min(110,ta.scrollHeight)+'px';});
+ ta.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendChatV4();}});
+}
+const rbar=document.querySelector('.rbar');
+if(rbar){const rb=document.createElement('div');rb.id='replyBar';rbar.parentNode.insertBefore(rb,rbar);
+ const sb=document.createElement('button');sb.className='ic';sb.textContent='🧸';sb.title='ملصقات';
+ sb.onclick=()=>panel('<h3>🧸 ملصقات</h3><div class="emojiRow">'+['😂','❤️','🔥','👏','😍','🥳','👑','💎','🌹','🎉','😎','🤣'].map(e=>'<button onclick="sendSticker(\''+e+'\')">'+e+'</button>').join('')+'</div>');
+ rbar.appendChild(sb);
+ const snd=document.createElement('button');snd.className='ic';snd.textContent='🔊';snd.title='إعدادات الصوت';
+ snd.onclick=soundSettings; rbar.appendChild(snd);
+}
+window.soundSettings=function(){
+ const vol=+(localStorage.vol||100);
+ panel('<h3>🔊 إعدادات الصوت</h3><p class="mut">مستوى صوت المتحدثين: <b id="volVal">'+vol+'%</b></p>'+
+ '<input type="range" min="0" max="100" value="'+vol+'" style="width:100%" oninput="setVol(this.value)">'+
+ '<p class="mut">حالة الاتصال: '+(socket&&socket.connected?'🟢 متصل':'🔴 منقطع')+'</p>'+
+ '<button class="btn2" onclick="closePanel()">إغلاق</button>');
+};
+window.setVol=function(v){localStorage.vol=v;const el=document.getElementById('volVal');if(el)el.textContent=v+'%';
+ document.querySelectorAll('audio').forEach(a=>a.volume=v/100);};
+window.sendSticker=function(e){closePanel();sendChatPayload({text:'',sticker:e});};
+function chatTime(at){return new Date(at||Date.now()).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'});}
+window.renderChatMsg=function(m){
+ if(!m||(!m.text&&!m.sticker&&!m.id)){bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+':</b> '+esc(m.text||''));return;}
+ if(m.id&&document.querySelector('[data-mid="'+m.id+'"]'))return;
+ const d=document.createElement('div');d.className='bubble';if(m.id)d.dataset.mid=m.id;
+ d.dataset.payload=JSON.stringify({id:m.id||'',name:m.name||'',text:m.text||'',userId:m.userId||''});
+ let h='';
+ if(m.replyTo)h+='<div class="replyQ">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>';
+ h+=vipBadge(m.vip)+'<b style="color:'+(m.color||'#f5c518')+'">'+esc(m.name)+':</b> ';
+ if(m.sticker)h+='<span class="stickerBig">'+esc(m.sticker)+'</span>';
+ h+=esc(m.text||'').replace(/\n/g,'<br>');
+ h+='<span class="bt">'+chatTime(m.at)+'</span>';
+ const reacts=m.reactions?Object.entries(m.reactions).filter(([,v])=>v.length).map(([e,v])=>e+' '+v.length).join(' '):'';
+ h+='<div class="reacts">'+esc(reacts)+'</div>';
+ d.innerHTML=h;
+ d.onclick=()=>chatActions(m);
+ document.getElementById('chatBox').appendChild(d);
+ const rv=document.getElementById('roomView');rv.scrollTop=rv.scrollHeight;
+ if(m.clientId&&pendingMsgs[m.clientId]){const p=pendingMsgs[m.clientId];if(p.el)p.el.remove();delete pendingMsgs[m.clientId];}
+};
+window.chatActions=function(m){
+ if(!m.id)return;
+ panel('<h3>💬 رسالة '+esc(m.name)+'</h3><p>'+esc(m.text||m.sticker||'')+'</p>'+
+ '<div class="emojiRow">'+['❤️','😂','🔥','👏','😍'].map(e=>'<button onclick="reactChat(\''+m.id+'\',\''+e+'\')">'+e+'</button>').join('')+'</div>'+
+ '<button class="btn" onclick="replyChat(\''+m.id+'\')">↩️ رد</button>'+
+ ((me&&m.userId===me.id)||true?'<button class="btn2" onclick="deleteChat(\''+m.id+'\')">🗑️ حذف (لصاحبها أو المشرف)</button>':'')+
+ (m.userId?'<button class="btn2" onclick="reportUser('+m.userId+')">🚩 إبلاغ</button>':'')+
+ '<button class="btn2" onclick="closePanel()">إغلاق</button>');
+};
+window.reactChat=function(id,e){socket.emit('chatReact',{id,emoji:e});closePanel();};
+window.replyChat=function(id){
+ const el=document.querySelector('[data-mid="'+id+'"]');
+ let p={id,name:'',text:''};try{p=JSON.parse(el.dataset.payload);}catch(e){}
+ replyTo=p;const rb=document.getElementById('replyBar');
+ rb.style.display='block';rb.innerHTML='↩️ رد على '+esc(p.name)+': '+esc(p.text)+' <button class="small2" onclick="cancelReply()">✕</button>';
+ closePanel();document.getElementById('chatInput').focus();
+};
+window.cancelReply=function(){replyTo=null;document.getElementById('replyBar').style.display='none';};
+window.deleteChat=function(id){socket.emit('chatDelete',{id});closePanel();};
+function sendChatPayload(payload){
+ const clientId='cm'+Date.now()+Math.floor(Math.random()*1e6);
+ const full=Object.assign({},payload,{clientId,replyTo:replyTo?{id:replyTo.id,name:replyTo.name,text:replyTo.text}:null});
+ const d=document.createElement('div');d.className='bubble';d.style.opacity='.6';
+ d.innerHTML='<b>'+esc(me?me.name:'أنت')+':</b> '+(full.sticker?'<span class="stickerBig">'+esc(full.sticker)+'</span>':'')+esc(full.text||'').replace(/\n/g,'<br>')+' <span class="msgStatus">⏳ جاري الإرسال</span>';
+ document.getElementById('chatBox').appendChild(d);
+ pendingMsgs[clientId]={el:d,payload:full};
+ const rv=document.getElementById('roomView');rv.scrollTop=rv.scrollHeight;
+ const trySend=()=>{
+  if(!socket||!socket.connected){markFailed(clientId);return;}
+  socket.timeout(6000).emit('chat',full,(err,res)=>{
+   if(err||!res||!res.ok){markFailed(clientId,res&&res.error);return;}
+   /* server echo removes pending; if echo already handled, nothing to do */
+   setTimeout(()=>{if(pendingMsgs[clientId]&&pendingMsgs[clientId].el){pendingMsgs[clientId].el.remove();delete pendingMsgs[clientId];}},800);
+  });
+ };
+ trySend();
+ cancelReply();
+}
+function markFailed(clientId,err){
+ const p=pendingMsgs[clientId];if(!p||!p.el)return;
+ p.el.style.opacity='1';
+ const s=p.el.querySelector('.msgStatus');
+ if(s)s.innerHTML='❌ فشل الإرسال '+(err?esc(err):'')+' <button class="small" onclick="retryChat(\''+clientId+'\')">إعادة محاولة</button>';
+}
+window.retryChat=function(clientId){
+ const p=pendingMsgs[clientId];if(!p)return;const payload=p.payload;
+ if(p.el)p.el.remove();delete pendingMsgs[clientId];
+ sendChatPayload({text:payload.text,sticker:payload.sticker});
+};
+window.sendChatV4=function(){
+ const ta=document.getElementById('chatInput');const t=ta.value.trim();if(!t)return;
+ ta.value='';ta.style.height='auto';sendChatPayload({text:t});
+};
+const sendBtn=document.getElementById('sendBtn');
+if(sendBtn)sendBtn.onclick=sendChatV4;
+/* socket extras: reactions/delete/group/read/connection/settings */
+const _connectV4=connect;
+connect=function(){_connectV4();
+ socket.on('chatReact',m=>{const el=document.querySelector('[data-mid="'+m.id+'"] .reacts');
+  if(el)el.textContent=Object.entries(m.reactions||{}).filter(([,v])=>v.length).map(([e,v])=>e+' '+v.length).join(' ');});
+ socket.on('chatDelete',m=>{const el=document.querySelector('[data-mid="'+m.id+'"]');if(el)el.remove();});
+ socket.on('groupDm',m=>{if(curGroup&&m.groupId===curGroup.id)openGroup(curGroup.id,curGroup.name);
+  else toast('👥 '+m.groupName+': '+m.name);});
+ socket.on('dmRead',()=>toast('✓✓ قُرئت رسالتك'));
+ socket.on('appSettings',()=>loadAppSettings());
+ socket.on('adminEvent',ev=>toast('🎉 فعالية: '+ev.title));
+ const dot=()=>{let d=document.getElementById('connDot');
+  if(!d){d=document.createElement('span');d.id='connDot';const t=document.getElementById('roomTitle');if(t)t.after(d);}
+  d.style.background=socket.connected?'#22c55e':'#ef4444';d.title=socket.connected?'متصل':'منقطع';};
+ socket.on('connect',dot);socket.on('disconnect',dot);dot();
+ /* chat history on join */
+ socket.on('sync',d=>{if(d.roomId===curRoom&&window._histFor!==d.roomId){window._histFor=d.roomId;
+  socket.emit('chatHistory',res=>{if(res&&res.ok)res.messages.forEach(m=>renderChatMsg(m));});}});
+};
+/* ---- me extras: username/self-suspend/tasks/vip/support/shop ---- */
+const _renderMe=renderMe;
+renderMe=async function(){await _renderMe();
+ if(!me)return;const box=document.getElementById('meBox');if(!box||document.getElementById('meExtraV4'))return;
+ const d=document.createElement('div');d.id='meExtraV4';
+ const vipExp=me.vipExpiresAt?new Date(me.vipExpiresAt).toLocaleDateString('ar'):'بدون انتهاء';
+ d.innerHTML=
+ '<div class="card"><b>👑 VIP</b><p class="mut">مستواك VIP'+(me.vip||0)+' • الانتهاء: '+vipExp+'</p>'+
+ '<button class="btn2" onclick="vipRenew(7)">تجديد 7 أيام (10 💎)</button><button class="btn2" onclick="vipRenew(30)">تجديد 30 يوم (30 💎)</button><button class="btn2" onclick="vipRenew(90)">تجديد 90 يوم (75 💎)</button></div>'+
+ '<div class="card"><b>🎯 مهامي</b><div id="tasksBox"><p class="mut">جاري التحميل...</p></div></div>'+
+ '<div class="card"><b>🛍️ متجر المظاهر</b><div id="shopBox"><p class="mut">جاري التحميل...</p></div></div>'+
+ '<div class="card"><b>🎧 الدعم الفني</b><div id="supportBox"></div>'+
+ '<button class="btn" onclick="newTicketUI()">فتح تذكرة دعم</button><button class="btn2" onclick="loadTickets()">تذاكري</button><button class="btn2" onclick="showFaq()">الأسئلة الشائعة والسياسات</button></div>'+
+ '<div class="card"><b>⚙️ الحساب</b>'+
+ '<input id="newUsername" class="field" placeholder="اسم مستخدم جديد بالإنجليزي"><input id="unPass" type="password" class="field" placeholder="كلمة السر للتأكيد">'+
+ '<button class="btn2" onclick="changeUsername()">تغيير اسم المستخدم (مرة كل 30 يوم)</button>'+
+ '<button class="btn2" onclick="shareProfileV4('+me.id+')">🔗 مشاركة ملفي</button>'+
+ '<button class="btn2" onclick="toggleLang()">🌐 '+(lang==='en'?'العربية':'English')+'</button>'+
+ '<button class="btnR" onclick="selfSuspend()">إيقاف حسابي مؤقتًا</button></div>';
+ box.appendChild(d);
+ loadTasks();loadShopV4();
+};
+window.vipRenew=async days=>{try{const pin=(typeof askPin==='function'&&askPin(1))?(window._walletPin||''):'';if(typeof askPin==='function'&&me&&me.pinSet&&!pin)return; 
+ const j=await api('/api/vip/renew',{days,pin});me.vipExpiresAt=j.vipExpiresAt;me.diamonds=j.diamonds;
+ toast('تجدد VIP حتى '+new Date(j.vipExpiresAt).toLocaleDateString('ar')+' 👑');renderMe();}catch(e){toast(e.message);}};
+window.changeUsername=async()=>{try{const j=await api('/api/account/username',
+ {username:document.getElementById('newUsername').value,password:document.getElementById('unPass').value});
+ me=j.user;toast('صار اسم المستخدم @'+j.username+' ✓');renderMe();}catch(e){toast(e.message);}};
+window.selfSuspend=async()=>{const days=prompt('كم يوم تبي توقف حسابك؟ (1-90)','7');if(!days)return;
+ const pw=prompt('اكتب كلمة السر للتأكيد');if(!pw)return;
+ try{await api('/api/account/self-suspend',{days:+days,password:pw});
+  toast('انوقف حسابك مؤقتًا');localStorage.removeItem('token');setTimeout(()=>location.reload(),800);
+ }catch(e){toast(e.message);}};
+window.loadTasks=async function(){const box=document.getElementById('tasksBox');if(!box)return;
+ try{const j=await api('/api/tasks');
+  box.innerHTML=j.tasks.map(t=>'<div class="taskRow"><span style="font-size:22px">'+t.icon+'</span><div class="grow"><b>'+esc(t.title)+'</b> <span class="mut">('+(t.period==='daily'?'يومية':'أسبوعية')+')</span><div class="prog"><i style="width:'+Math.round(t.progress/t.goal*100)+'%"></i></div><span class="mut">'+t.progress+'/'+t.goal+' • مكافأة '+t.rewardCoins+' كوينز + '+t.rewardXp+' خبرة</span></div>'+
+   (t.claimed?'<span class="mut">✓ أُخذت</span>':t.done?'<button class="small" onclick="claimTask(\''+t.id+'\')">استلم</button>':'<span class="mut">جارية</span>')+'</div>').join('');
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}};
+window.claimTask=async id=>{try{const j=await api('/api/tasks/claim',{id});me.coins=j.coins;toast('استلمت المكافأة 🎉');loadTasks();}catch(e){toast(e.message);}};
+window.loadShopV4=async function(){const box=document.getElementById('shopBox');if(!box)return;
+ try{const j=await api('/api/shop');
+  const kinds={frame:'إطارات',background:'خلفيات',title:'ألقاب',badge:'شارات',appearance:'مظاهر'};
+  box.innerHTML='<p class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة</p>'+Object.keys(kinds).map(k=>
+   '<h4>'+kinds[k]+'</h4><div class="shopGrid">'+j.items.filter(i=>i.kind===k).map(i=>
+    '<div class="shopItem"><div class="si">'+esc(i.icon)+'</div><b>'+esc(i.name)+'</b><div class="mut">'+i.price+' '+(i.currency==='diamonds'?'💎':'كوينز')+'</div>'+
+    (j.owned.includes(i.id)?'<button class="small" onclick="equipItem(\''+i.id+'\')">استخدم</button>'
+     :'<button class="small2" onclick="buyItem(\''+i.id+'\')">شراء</button>')+'</div>').join('')+'</div>').join('')+
+   (j.purchases.length?'<h4>مشترياتي</h4>'+j.purchases.map(p=>'<div class="ordRow"><span>'+esc(p.itemName)+'</span><span>'+p.price+' '+(p.currency==='diamonds'?'💎':'كوينز')+'</span></div>').join(''):'');
+ }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}};
+window.buyItem=async id=>{if(!confirm('تأكيد الشراء؟'))return;
+ try{const pin=(typeof askPin==='function'&&askPin(1))?(window._walletPin||''):'';if(typeof askPin==='function'&&me&&me.pinSet&&!pin)return;
+  const j=await api('/api/shop/buy',{itemId:id,pin});me.coins=j.coins;me.diamonds=j.diamonds;
+  toast('اشتريت '+j.item.name+' 🛍️');loadShopV4();}catch(e){toast(e.message);}};
+window.equipItem=async id=>{try{const j=await api('/api/shop/equip',{itemId:id});me=j.user;toast('تم التطبيق ✓');renderMe();}catch(e){toast(e.message);}};
+/* support tickets UI */
+window.newTicketUI=function(){
+ panel('<h3>🎧 تذكرة دعم</h3><select id="tkType" class="field">'+['حساب','روم','هدايا','دفع','بلاغ','أخرى'].map(t=>'<option>'+t+'</option>').join('')+'</select>'+
+ '<textarea id="tkDesc" class="field" rows="4" placeholder="اشرح المشكلة..."></textarea>'+
+ '<input type="file" id="tkImg" accept="image/*" class="field">'+
+ '<button class="btn" onclick="sendTicket()">إرسال التذكرة</button>');
+};
+window.sendTicket=async function(){
+ const f=document.getElementById('tkImg').files[0];
+ const go=async img=>{try{const j=await api('/api/support/ticket',
+   {type:document.getElementById('tkType').value,desc:document.getElementById('tkDesc').value,image:img||''});
+   closePanel();toast('انشأت تذكرتك '+j.ticket.id+' 🎧');}catch(e){toast(e.message);}};
+ if(f&&typeof compressImg==='function')compressImg(f,900,go);else go('');
+};
+window.loadTickets=async function(){
+ try{const j=await api('/api/support/tickets');
+  panel('<h3>🎧 '+(j.isStaff?'كل التذاكر':'تذاكري')+'</h3>'+(j.tickets.length?j.tickets.map(t=>
+   '<div class="ticketCard"><b>'+esc(t.id)+'</b> • '+esc(t.type)+' • '+esc(t.status)+'<div class="mut">'+esc(t.userName)+' • '+new Date(t.at).toLocaleString('ar')+'</div><p>'+esc(t.desc)+'</p>'+
+   (t.image?'<img src="'+t.image+'" style="max-width:200px;border-radius:10px">':'')+
+   t.replies.map(r=>'<div class="dmMsg'+(r.staff?' me':'')+'"><b>'+esc(r.from)+'</b><br>'+esc(r.text)+'</div>').join('')+
+   '<div class="row"><input id="tkReply-'+t.id+'" class="field grow" placeholder="رد..."><button class="small" onclick="replyTicket(\''+t.id+'\')">رد</button></div>'+
+   '<button class="small2" onclick="ticketStatus(\''+t.id+'\',\'مغلقة\')">إغلاق</button></div>').join(''):'<p class="mut">لا تذاكر</p>'));
+ }catch(e){toast(e.message);}
+};
+window.replyTicket=async id=>{try{await api('/api/support/ticket-reply',{id,text:document.getElementById('tkReply-'+id).value});loadTickets();}catch(e){toast(e.message);}};
+window.ticketStatus=async(id,status)=>{try{await api('/api/support/ticket-status',{id,status});loadTickets();}catch(e){toast(e.message);}};
+window.showFaq=async function(){
+ try{const j=await (await fetch('/api/support/faq')).json();
+  panel('<h3>❓ الأسئلة الشائعة</h3>'+j.faq.map(f=>'<div class="card"><b>'+esc(f.q)+'</b><p class="mut">'+esc(f.a)+'</p></div>').join('')+
+   '<h3>📜 السياسات</h3><div class="card"><b>شروط الاستخدام</b><p class="mut">'+esc(j.policies.terms)+'</p></div>'+
+   '<div class="card"><b>سياسة الخصوصية</b><p class="mut">'+esc(j.policies.privacy)+'</p></div>'+
+   '<div class="card"><b>سياسة الهدايا والمشتريات</b><p class="mut">'+esc(j.policies.gifts)+'</p></div>'+
+   '<div class="card"><b>تواصل معنا</b><p class="mut">'+esc(j.contact)+'</p></div>');
+ }catch(e){toast(e.message);}
+};
+/* store extras: appearance shop link */
+const _loadStore=loadStore;
+loadStore=async function(){await _loadStore();
+ const box=document.getElementById('storeBox');
+ if(box&&!document.getElementById('storeShopLink')){
+  const d=document.createElement('div');d.className='card';d.id='storeShopLink';
+  d.innerHTML='<b>🛍️ متجر الإطارات والخلفيات والألقاب والشارات والمظاهر</b><p class="mut">اشترِ بالكوينز والماسات من حسابك</p><button class="btn" onclick="showView(\'me\')">افتح متجر المظاهر</button>';
+  box.appendChild(d);}
+};
+/* home extras: admin events + monthly rankings + matches */
+const _loadHome=typeof loadHome==='function'?loadHome:null;
+if(_loadHome){loadHome=async function(){await _loadHome();
+ const home=document.getElementById('v-home');if(!home||!me)return;
+ let ex=document.getElementById('homeExtraV4');
+ if(!ex){ex=document.createElement('div');ex.id='homeExtraV4';home.appendChild(ex);}
+ try{const ev=await api('/api/admin-events');const rk=await api('/api/rankings2');
+  ex.innerHTML=(ev.events.filter(e=>e.active).length?'<h3>🎉 فعاليات</h3>'+ev.events.filter(e=>e.active).map(e=>'<div class="card"><b>'+esc(e.title)+'</b> <span class="mut">('+(e.period==='weekly'?'أسبوعية':e.period==='monthly'?'شهرية':'يومية')+')</span><p class="mut">'+esc(e.desc)+' • الجائزة: '+esc(e.reward)+'</p></div>').join(''):'')+
+   '<h3>🏆 ترتيب شهري</h3><div class="card">'+(rk.monthlySupporters.length?rk.monthlySupporters.map(s=>'<div class="ordRow"><span>'+s.rank+'. '+esc(s.name)+'</span><span>'+s.total+' 💎</span></div>').join(''):'<p class="mut">لا داعمين هالشهر بعد</p>')+'</div>'+
+   (rk.matches.length?'<h3>🎲 آخر نتائج المباريات</h3><div class="card">'+rk.matches.slice(0,5).map(m=>'<div class="ordRow"><span>'+esc(m.game)+' • '+esc(m.roomName||'')+'</span><span>🏆 '+esc(m.winner)+'</span></div>').join('')+'</div>':'');
+ }catch(e){}
+};}
+/* admin extras */
+const _loadAdminV4=window.loadAdmin;
+if(_loadAdminV4){window.loadAdmin=async function(){await _loadAdminV4();
+ const box=document.getElementById('adminBox');if(!box||!me||!me.isAdmin||document.getElementById('adminExtraV4'))return;
+ const d=document.createElement('div');d.id='adminExtraV4';
+ d.innerHTML='<h3>⚙️ إعدادات التطبيق</h3>'+
+ '<input id="asName" class="field" placeholder="اسم التطبيق"><div class="row"><input id="asPrimary" type="color" value="#341c63" style="flex:1;height:44px"><input id="asAccent" type="color" value="#f5c518" style="flex:1;height:44px"></div>'+
+ '<input id="asLogo" class="field" placeholder="رمز الشعار 🎙️"><input type="file" id="asLogoImg" accept="image/*" class="field">'+
+ '<button class="btn" onclick="saveAppSettings()">حفظ الهوية والألوان والشعار</button>'+
+ '<h3>📊 تقارير</h3><div class="row"><button class="small" onclick="adminReport(\'day\')">يومي</button><button class="small" onclick="adminReport(\'week\')">أسبوعي</button><button class="small" onclick="adminReport(\'month\')">شهري</button></div><div id="adminReportBox"></div>'+
+ '<h3>👑 منح VIP بمدة</h3><input id="vgId" class="field" placeholder="ID المستخدم"><input id="vgLevel" class="field" type="number" min="0" max="10" placeholder="مستوى VIP"><input id="vgDays" class="field" type="number" placeholder="المدة بالأيام (0 = دائم)"><button class="btn2" onclick="vipGrant()">منح VIP</button>'+
+ '<h3>🛡️ صلاحيات الموظفين</h3><input id="staffId" class="field" placeholder="ID المستخدم"><select id="staffRole" class="field"><option value="support">دعم فني</option><option value="moderator">مشرف</option><option value="viewer">مشاهدة</option><option value="">إزالة</option></select><button class="btn2" onclick="staffRoleGo()">حفظ الصلاحية</button><div id="staffList"></div>'+
+ '<h3>🎉 الفعاليات</h3><input id="evTitle" class="field" placeholder="عنوان الفعالية"><input id="evDesc" class="field" placeholder="الوصف"><select id="evPeriod" class="field"><option value="weekly">أسبوعية</option><option value="monthly">شهرية</option><option value="daily">يومية</option></select><input id="evReward" class="field" placeholder="الجائزة"><button class="btn2" onclick="eventSave()">إنشاء فعالية</button><div id="evList"></div>'+
+ '<h3>🛍️ إدارة متجر المظاهر</h3><input id="shopId" class="field" placeholder="معرف المنتج (للتعديل/الحذف)"><input id="shopName" class="field" placeholder="الاسم"><input id="shopPrice" class="field" type="number" placeholder="السعر"><select id="shopCur" class="field"><option value="coins">كوينز</option><option value="diamonds">ماسات</option></select><select id="shopKind" class="field"><option value="frame">إطار</option><option value="background">خلفية</option><option value="title">لقب</option><option value="badge">شارة</option><option value="appearance">مظهر</option></select><button class="btn2" onclick="shopSave()">حفظ منتج/سعر</button><button class="btnR" onclick="shopDelete()">حذف منتج</button>'+
+ '<h3>🎧 تذاكر الدعم</h3><button class="btn2" onclick="loadTickets()">فتح التذاكر</button>';
+ box.appendChild(d);
+ try{const s=await api('/api/admin/staff');
+  document.getElementById('staffList').innerHTML=s.staff.map(x=>'<div class="ordRow"><span>'+esc(x.name)+' @'+esc(x.username)+'</span><span>'+esc(x.role)+'</span></div>').join('')||'<p class="mut">لا موظفين</p>';}catch(e){}
+ try{const ev=await api('/api/admin-events');
+  document.getElementById('evList').innerHTML=ev.events.map(e=>'<div class="ordRow"><span>'+esc(e.title)+' ('+esc(e.period)+')</span><button class="small2" onclick="eventDelete(\''+e.id+'\')">حذف</button></div>').join('');}catch(e){}
+};}
+window.saveAppSettings=async function(){
+ const f=document.getElementById('asLogoImg').files[0];
+ const go=async img=>{try{await api('/api/admin/app-settings',{
+   appName:document.getElementById('asName').value,primary:document.getElementById('asPrimary').value,
+   accent:document.getElementById('asAccent').value,logoEmoji:document.getElementById('asLogo').value,logoImage:img});
+   toast('انحفظت الهوية ✓');loadAppSettings();}catch(e){toast(e.message);}};
+ if(f&&typeof compressImg==='function')compressImg(f,512,go);else go(undefined);
+};
+window.adminReport=async period=>{try{const j=await api('/api/admin/reports-period?period='+period);
+ document.getElementById('adminReportBox').innerHTML='<div class="card">مستخدمون '+j.users+' (جدد '+j.newUsers+') • رومات '+j.rooms+' نشطة '+j.activeRooms+' • متصل '+j.online+'<br>رسائل '+j.messages+' • هدايا '+j.gifts+' • دعم '+j.supportTotal+' كوينز<br>طلبات '+j.orders+' مدفوعة '+j.paidOrders+' • إيراد '+(j.revenueHalalas/100)+' ر.س<br>بلاغات '+j.reports+' (مفتوحة '+j.openReports+') • تذاكر '+j.tickets+' (مفتوحة '+j.openTickets+') • مباريات '+j.matches+' • أخطاء '+j.errors+'</div>';
+ }catch(e){toast(e.message);}};
+window.vipGrant=async()=>{try{await api('/api/admin/vip-grant',{id:+document.getElementById('vgId').value,
+ vip:+document.getElementById('vgLevel').value,days:+document.getElementById('vgDays').value});toast('تم منح VIP 👑');}catch(e){toast(e.message);}};
+window.staffRoleGo=async()=>{try{await api('/api/admin/staff-role',{id:+document.getElementById('staffId').value,
+ role:document.getElementById('staffRole').value});toast('انحفظت الصلاحية 🛡️');}catch(e){toast(e.message);}};
+window.eventSave=async()=>{const period=document.getElementById('evPeriod').value;
+ const days=period==='monthly'?30:period==='weekly'?7:1;
+ try{await api('/api/admin/event-save',{title:document.getElementById('evTitle').value,
+  desc:document.getElementById('evDesc').value,period,reward:document.getElementById('evReward').value,
+  startsAt:Date.now(),endsAt:Date.now()+days*86400000});toast('انشأت الفعالية 🎉');}catch(e){toast(e.message);}};
+window.eventDelete=async id=>{try{await api('/api/admin/event-delete',{id});toast('انحذفت');}catch(e){toast(e.message);}};
+window.shopSave=async()=>{try{await api('/api/admin/shop-save',{id:document.getElementById('shopId').value,
+ name:document.getElementById('shopName').value,price:+document.getElementById('shopPrice').value,
+ currency:document.getElementById('shopCur').value,kind:document.getElementById('shopKind').value,icon:'✨'});
+ toast('انحفظ المنتج 🛍️');}catch(e){toast(e.message);}};
+window.shopDelete=async()=>{try{await api('/api/admin/shop-delete',{id:document.getElementById('shopId').value});toast('انحذف');}catch(e){toast(e.message);}};
+/* room manage extras: transfer owner / banned / activity (in room tools) */
+const tools=document.getElementById('roomTools');
+if(tools){const b=document.createElement('button');b.textContent='🛡️ إدارة متقدمة';
+ b.onclick=async()=>{if(!curRoom)return;
+  try{const j=await api('/api/rooms/manage-info?roomId='+encodeURIComponent(curRoom));
+   panel('<h3>🛡️ إدارة الروم</h3><p class="mut">المالك: '+esc(j.ownerName||'')+'</p>'+
+   '<input id="transferId" class="field" placeholder="ID المالك الجديد"><button class="btn2" onclick="transferOwner()">نقل الملكية 👑</button>'+
+   '<h4>المحظورون</h4>'+(j.banned.length?j.banned.map(u=>'<div class="ordRow"><span>'+esc(u.name)+' ID '+u.id+'</span><button class="small2" onclick="unbanRoom('+u.id+')">فك حظر</button></div>').join(''):'<p class="mut">لا محظورين</p>')+
+   '<h4>سجل نشاط الروم</h4>'+(j.activityLog.length?j.activityLog.slice(0,30).map(a=>'<div class="ordRow"><span>'+esc(a.action)+' • '+esc(a.by)+' '+esc(a.detail)+'</span><span class="mut">'+new Date(a.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا نشاط مسجل</p>'));
+  }catch(e){toast(e.message);}};
+ tools.appendChild(b);}
+window.transferOwner=async()=>{try{await api('/api/rooms/transfer-owner',{roomId:curRoom,toId:+document.getElementById('transferId').value});
+ toast('انتقلت ملكية الروم 👑');closePanel();}catch(e){toast(e.message);}};
+window.unbanRoom=async id=>{try{await api('/api/rooms/ban',{roomId:curRoom,userId:id,ban:false});toast('انفك الحظر');closePanel();}catch(e){toast(e.message);}};
+loadAppSettings();
+if(lang==='en')setTimeout(()=>applyLang('en'),300);
+})();
+</script>
+
+<script>
+/* ===== v5 audit fixes (23 Dec 2026): dead create-room button, home sections,
+   outgoing friend requests, owner close/delete, gift preview/ranking,
+   DM sticker/reply/delete, group members, admin prices/stock/bg/verify,
+   typing, profile medals/gifts, i18n dynamic, idempotency keys ===== */
+(function(){
+const $id=id=>document.getElementById(id);
+/* idempotency keys for economy calls */
+const _api=api;
+api=async function(path,body){
+ if(body&&['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew'].includes(path)&&!body.clientRequestId)
+  body=Object.assign({},body,{clientRequestId:Date.now().toString(36)+Math.random().toString(36).slice(2,10)});
+ return _api(path,body);};
+/* create room (button was dead after nav replacement) */
+window.openCreateRoom=async function(){
+ if(!me)return toast('سجل دخولك لإنشاء روم');
+ let cats=['عام','سوالف','ألعاب','مسابقات','ثقافة','شعر وأدب','تقنية','رياضة','عائلي','18+'],bgs=[];
+ try{const c=await api('/api/content');cats=c.categories;bgs=c.backgrounds||[];}catch(e){}
+ panel('<h3>إنشاء غرفة</h3>'+
+ '<input id="nrName" class="field" placeholder="اسم الغرفة">'+
+ '<input id="nrDesc" class="field" placeholder="وصف الغرفة (اختياري)">'+
+ '<select id="nrCat" class="field">'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
+ '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option><option>15</option><option>20</option></select>'+
+ '<label class="mut">صلاحية التحدث</label><select id="nrSpeak" class="field"><option value="open">مفتوح للكل</option><option value="request">بطلب وموافقة المشرف</option></select>'+
+ '<label class="mut">صلاحية الدخول</label><select id="nrEntry" class="field"><option value="public">مفتوحة للكل</option><option value="friends">أصدقائي فقط 👥</option></select>'+
+ '<label class="mut">خلفية الغرفة</label><select id="nrBg" class="field"><option value="">افتراضية</option>'+bgs.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join('')+'</select>'+
+ '<input id="nrPass" class="field" placeholder="كلمة سر (اختياري = غرفة خاصة)">'+
+ '<button class="btn2" onclick="document.getElementById(\'nrCoverFile\').click()">📷 صورة الغرفة</button>'+
+ '<input type="file" id="nrCoverFile" accept="image/*" hidden>'+
+ '<button class="btn" onclick="createRoom()">إنشاء ودخول</button>');
+ const f=$id('nrCoverFile');if(f)f.onchange=()=>{const file=f.files[0];if(file)compressImg(file,900,url=>{window._nrCover=url;toast('انحفظت صورة الغرفة 📷');});};
+};
+/* home extra sections */
+const roomCard=r=>'<div class="room"><div class="cover">'+(r.cover?'<img src="'+r.cover+'" style="width:100%;height:100%;object-fit:cover;border-radius:13px">':'🎙️')+'</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+(r.speakers||0)+' متحدث<br>'+esc(r.ownerName||'')+' • '+esc(r.category||'عام')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>';
+async function loadHomeExtraV5(){
+ if(!me)return;
+ let box=$id('homeExtraV5');
+ if(!box){box=document.createElement('div');box.id='homeExtraV5';
+  const home=$id('v-home');if(home)home.appendChild(box);}
+ try{const j=await api('/api/home-extra');
+  box.innerHTML=
+   (j.events&&j.events.length?j.events.map(e=>'<div class="card"><b>🎉 '+esc(e.title)+'</b><p class="mut">'+esc(e.desc||'')+'<br>الجائزة: '+esc(e.reward||'')+'</p>'+(e.claimed?'<p class="mut">استلمت الجائزة ✓</p>':'<button class="btn" onclick="claimEventV5(\''+e.id+'\')">استلم الجائزة 🎁</button>')+'</div>').join(''):'')+
+   (j.friendsOnline&&j.friendsOnline.length?'<h3 class="secTitle">🟢 أصدقاء متصلون</h3>'+j.friendsOnline.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b> <span class="mut">ID '+u.id+'</span></div><button class="small" onclick="openDm('+u.id+',\''+esc(u.name)+'\')">خاص</button></div>').join(''):'')+
+   (j.featured&&j.featured.length?'<h3 class="secTitle">🌟 رومات مميزة الآن</h3><div class="hscroll">'+j.featured.map(roomCard).join('')+'</div>':'')+
+   (j.privateRooms&&j.privateRooms.length?'<h3 class="secTitle">🔒 رومات خاصة</h3><div class="hscroll">'+j.privateRooms.map(roomCard).join('')+'</div>':'')+
+   (j.giftRanking&&j.giftRanking.length?'<div class="card"><b>🎁 ترتيب المهدين</b>'+j.giftRanking.map((u,i)=>'<div class="ordRow"><span>'+(i+1)+'. '+esc(u.name)+'</span><span>'+u.total+' كوينز</span></div>').join('')+'</div>':'')+
+   (j.latestActivity&&j.latestActivity.length?'<div class="card"><b>🕘 آخر نشاط</b>'+j.latestActivity.map(a=>'<div class="ordRow"><span>'+esc(a.roomName)+' • '+esc(a.action)+' '+esc(a.by||'')+'</span><span class="mut">'+new Date(a.at).toLocaleTimeString('ar')+'</span></div>').join('')+'</div>':'');
+ }catch(e){}
+}
+window.claimEventV5=async id=>{try{const j=await api('/api/admin-events/claim',{id});
+ if(me){me.coins=j.coins;me.diamonds=j.diamonds;}toast('استلمت '+j.amount+(j.currency==='diamonds'?' ماسة 💎':' كوينز 🪙'));loadHomeExtraV5();}
+ catch(e){toast(e.message);}};
+const _loadHomeV5=loadHome;
+loadHome=async function(){await _loadHomeV5();loadHomeExtraV5();};
+/* friends: outgoing requests + cancel */
+const _loadFriendsV5=window.loadFriendsV4;
+window.loadFriendsV4=async function(){await _loadFriendsV5();
+ const box=$id('friendsBox');if(!box||!me)return;
+ try{const j=await api('/api/friends');
+  if(j.requestsOut&&j.requestsOut.length){
+   const d=document.createElement('div');
+   d.innerHTML='<h3>طلبات أرسلتها</h3>'+j.requestsOut.map(u=>'<div class="card row"><div class="grow"><b>'+esc(u.name)+'</b><div class="mut">@'+esc(u.username)+' • ID '+u.id+'</div></div><button class="small2" onclick="cancelFriendV5('+u.id+')">إلغاء الطلب</button></div>').join('');
+   box.appendChild(d);}
+ }catch(e){}};
+window.cancelFriendV5=async id=>{try{await api('/api/friends/cancel',{id});toast('انلغى الطلب');loadFriendsV4();}catch(e){toast(e.message);}};
+/* room tools: owner close/open/delete + chat search */
+const tools=$id('roomTools');
+if(tools){
+ const b1=document.createElement('button');b1.textContent='🔐 إغلاق/فتح الروم';
+ b1.onclick=async()=>{if(!curRoom)return;const closed=confirm('إغلاق الروم على الكل؟ (إلغاء = فتح الروم)');
+  try{await api('/api/rooms/owner-close',{roomId:curRoom,closed});toast(closed?'انغلق الروم 🔐':'انفتح الروم ✓');}
+  catch(e){toast(e.message);}};
+ const b2=document.createElement('button');b2.textContent='🗑️ حذف الروم';
+ b2.onclick=async()=>{if(!curRoom||!confirm('حذف الروم نهائيًا؟'))return;
+  try{await api('/api/rooms/owner-delete',{roomId:curRoom});toast('انحذف الروم');showView('home');}
+  catch(e){toast(e.message);}};
+ const b3=document.createElement('button');b3.textContent='🔎 بحث بالشات';
+ b3.onclick=async()=>{if(!curRoom)return;const q=prompt('ابحث في رسائل الروم:');if(q===null)return;
+  try{const j=await api('/api/rooms/chat-search?roomId='+encodeURIComponent(curRoom)+'&q='+encodeURIComponent(q));
+   panel('<h3>🔎 نتائج البحث</h3>'+(j.results.length?j.results.map(m=>'<div class="card"><b>'+esc(m.name)+'</b> '+esc(m.text||m.sticker||'')+'<div class="mut">'+new Date(m.at).toLocaleString('ar')+'</div></div>').join(''):'<p class="mut">لا نتائج</p>'));}
+  catch(e){toast(e.message);}};
+ tools.appendChild(b1);tools.appendChild(b2);tools.appendChild(b3);
+}
+/* typing indicator */
+let typingT=0;
+document.addEventListener('input',e=>{
+ if(e.target.id==='chatInput'&&typeof socket!=='undefined'&&socket&&Date.now()-typingT>2500){
+  typingT=Date.now();socket.emit('typing');}});
+setInterval(()=>{if(typeof socket!=='undefined'&&socket&&!socket._typingV5){
+ socket._typingV5=true;socket.on('typing',m=>{
+  if(!me||m.userId===me.id)return;
+  let el=$id('typingBar');
+  if(!el){el=document.createElement('div');el.id='typingBar';el.className='mut';
+   const cb=$id('chatBox');if(cb&&cb.parentNode)cb.parentNode.insertBefore(el,cb.nextSibling);}
+  el.textContent='✍️ '+m.name+' يكتب الآن...';
+  clearTimeout(el._t);el._t=setTimeout(()=>el.textContent='',3000);});}},1500);
+/* gift preview + ranking */
+const _sendGiftV5=window.sendGift;
+window.sendGift=function(giftId,cost,label,toId){
+ if(cost>0&&!confirm('معاينة الهدية: '+label+'\nالسعر: '+cost+' كوينز\nرصيدك: '+((me&&me.coins)||0)+' كوينز\nإرسال؟'))return;
+ return _sendGiftV5(giftId,cost,label,toId);};
+window.giftRankingV5=async function(){try{const j=await api('/api/gifts/ranking');
+ panel('<h3>🎁 ترتيب المهدين</h3>'+(j.ranking.length?j.ranking.map((u,i)=>'<div class="ordRow"><span>'+(i+1)+'. '+esc(u.name)+' ('+u.count+' هدية)</span><span>'+u.total+' كوينز</span></div>').join(''):'<p class="mut">لا هدايا بعد</p>'));}
+ catch(e){toast(e.message);}};
+/* DM sticker/reply/delete-one */
+window.dmStickerV5=function(st){
+ if(!dmTarget||!dmTarget.id)return toast('افتح محادثة عضو مسجل');
+ socket.emit('dm',{toUserId:dmTarget.id,text:'',sticker:st});
+ const b=$id('dmBox');if(b){const d=document.createElement('div');d.className='dmMsg me';d.textContent=st;b.appendChild(d);}};
+window.dmReplyV5=function(id,name,text){window._dmReply={id,name,text};
+ const inp=$id('dmInput');if(inp){inp.placeholder='رد على '+name+': '+text;inp.focus();}};
+window.dmDeleteOneV5=async function(id){if(!confirm('حذف الرسالة للطرفين؟'))return;
+ try{await api('/api/dms/delete-one',{id});toast('انحذفت الرسالة');
+  if(dmTarget&&dmTarget.id)openDmRead(dmTarget.id,dmTarget.name);}
+ catch(e){toast(e.message);}};
+const _openDmReadV5=window.openDmRead;
+window.openDmRead=async function(id,name){await _openDmReadV5(id,name);
+ const b=$id('dmBox');if(!b)return;
+ try{const j=await api('/api/dms/'+id);
+  b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+
+   (m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
+   esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+
+   (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
+   '<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+
+   ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+esc(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
+   (m.mine&&m.id?' <button class="small2" onclick="dmDeleteOneV5(\''+m.id+'\')">حذف</button>':'')+'</div></div>').join('');
+  const row=b.parentNode?b.parentNode.querySelector('.row'):null;
+  if(row&&!$id('dmStickers')){const d=document.createElement('div');d.id='dmStickers';
+   d.innerHTML=['😂','❤️','🔥','👏','😍','🥳','👑','💎','🌹','🎉'].map(st=>'<button class="small2" onclick="dmStickerV5(\''+st+'\')">'+st+'</button>').join(' ');
+   row.parentNode.insertBefore(d,row);}
+ }catch(e){}};
+/* group members/leave/add/rename + sticker */
+window.groupManageV5=async function(){
+ if(!curGroup)return;
+ try{const j=await api('/api/groups/manage',{groupId:curGroup.id,action:'members'});
+  panel('<h3>👥 أعضاء '+esc(j.group.name)+'</h3>'+
+   j.group.members.map(u=>'<div class="ordRow"><span>'+esc(u.name)+' ID '+u.id+(u.id===j.group.createdBy?' 👑':'')+'</span>'+
+    (j.group.createdBy===(me&&me.id)&&u.id!==me.id?'<button class="small2" onclick="groupRemoveV5('+u.id+')">إزالة</button>':'')+'</div>').join('')+
+   '<input id="grpAddId" class="field" placeholder="ID عضو للإضافة"><button class="btn2" onclick="groupAddV5()">إضافة عضو</button>'+
+   '<input id="grpNewName" class="field" placeholder="اسم جديد للمجموعة"><button class="btn2" onclick="groupRenameV5()">تغيير الاسم</button>'+
+   '<button class="btn2" onclick="groupLeaveV5()">🚪 مغادرة المجموعة</button>');
+ }catch(e){toast(e.message);}};
+window.groupAddV5=async()=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'add',userId:+$id('grpAddId').value});toast('انضاف العضو 👥');groupManageV5();}catch(e){toast(e.message);}};
+window.groupRemoveV5=async id=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'remove',userId:id});groupManageV5();}catch(e){toast(e.message);}};
+window.groupRenameV5=async()=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'rename',name:$id('grpNewName').value});toast('تغير الاسم ✓');closePanel();loadConversations();}catch(e){toast(e.message);}};
+window.groupLeaveV5=async()=>{if(!confirm('مغادرة المجموعة؟'))return;
+ try{await api('/api/groups/manage',{groupId:curGroup.id,action:'leave'});toast('غادرت المجموعة');closePanel();loadConversations();}catch(e){toast(e.message);}};
+const _openGroupV5=window.openGroup;
+window.openGroup=async function(id,name){await _openGroupV5(id,name);
+ const p=$id('panel');if(!p)return;
+ const h=p.querySelector('h3');
+ if(h&&!$id('grpManageBtn')){const b=document.createElement('button');
+  b.id='grpManageBtn';b.className='small2';b.textContent='👥 الأعضاء والإدارة';
+  b.onclick=groupManageV5;h.appendChild(document.createTextNode(' '));h.appendChild(b);}
+ const inp=$id('grpInput');
+ if(inp&&!$id('grpStickers')){const d=document.createElement('div');d.id='grpStickers';
+  d.innerHTML=['😂','❤️','🔥','👏','😍','🥳'].map(st=>'<button class="small2" onclick="groupStickerV5(\''+st+'\')">'+st+'</button>').join(' ');
+  inp.parentNode.parentNode.insertBefore(d,inp.parentNode);}};
+window.groupStickerV5=async st=>{if(!curGroup)return;
+ try{await api('/api/groups/send',{groupId:curGroup.id,text:'',sticker:st});openGroup(curGroup.id,curGroup.name);}
+ catch(e){toast(e.message);}};
+/* profile medals + gifts received */
+const _showProfileV5=window.showProfile;
+window.showProfile=async function(id){await _showProfileV5(id);
+ try{const j=await api('/api/profile/'+id);const p=$id('panel');if(!p||p.hidden)return;
+  const d=document.createElement('div');
+  d.innerHTML=((j.medals&&j.medals.length)?'<b>🏅 ميدالياته</b>'+j.medals.map(m=>'<div class="ordRow"><span>'+esc(m.icon||'🏅')+' '+esc(m.name)+'</span><span class="mut">'+new Date(m.at).toLocaleDateString('ar')+'</span></div>').join(''):'')+
+   ((j.giftsReceived&&j.giftsReceived.length)?'<b>🎁 هدايا وصلته</b>'+j.giftsReceived.map(g=>'<div class="ordRow"><span>'+g.icon+' '+esc(g.title)+' من '+esc(g.fromName)+'</span><span>'+(g.cost?g.cost+' كوينز':'مجانية')+'</span></div>').join(''):'');
+  if(d.innerHTML)p.appendChild(d);
+ }catch(e){}};
+/* verify request + admin extras injected into admin panel when it opens */
+window.verifyRequestV5=async function(){const note=prompt('طلب توثيق الحساب ☑️ اكتب نبذة عنك:');if(note===null)return;
+ try{await api('/api/verify/request',{note});toast('انرسل طلب التوثيق ☑️');}catch(e){toast(e.message);}};
+window.adminPackagePriceV5=async function(){
+ try{await api('/api/admin/package-price',{id:$id('pkgId').value,amount:+$id('pkgAmount').value});
+  toast('انحفظ سعر الباقة ✓');}catch(e){toast(e.message);}};
+window.adminVerifyListV5=async function(){
+ try{const j=await api('/api/admin/verify-requests');
+  $id('verifyReqBox').innerHTML=j.requests.filter(x=>x.status==='pending').map(x=>
+   '<div class="ordRow"><span>'+esc(x.userName)+' @'+esc(x.username)+' — '+esc(x.note||'')+'</span><span><button class="small" onclick="adminVerifyDecideV5(\''+x.id+'\',true)">قبول ☑️</button> <button class="small2" onclick="adminVerifyDecideV5(\''+x.id+'\',false)">رفض</button></span></div>').join('')||'<p class="mut">لا طلبات توثيق</p>';
+ }catch(e){toast(e.message);}};
+window.adminVerifyDecideV5=async(id,approve)=>{try{await api('/api/admin/verify-decide',{id,approve});toast('تم');adminVerifyListV5();}catch(e){toast(e.message);}};
+setInterval(()=>{
+ const shopPrice=$id('shopPrice');
+ if(shopPrice&&!$id('shopStock')){const i=document.createElement('input');
+  i.id='shopStock';i.className='field';i.type='number';i.placeholder='المخزون (فاضي = غير محدود)';
+  shopPrice.parentNode.insertBefore(i,shopPrice.nextSibling);}
+ const asName=$id('asName');
+ if(asName&&!$id('asBg')){const i=document.createElement('input');
+  i.id='asBg';i.className='field';i.placeholder='خلفية التطبيق (#341c63 أو linear-gradient...)';
+  asName.parentNode.insertBefore(i,asName.nextSibling);
+  const b=document.createElement('button');b.className='btn2';b.textContent='حفظ خلفية التطبيق';
+  b.onclick=async()=>{try{await api('/api/admin/app-settings',{bg:i.value});toast('انحفظت الخلفية ✓');loadAppSettings();}catch(e){toast(e.message);}};
+  i.parentNode.insertBefore(b,i.nextSibling);}
+ const adminBox=$id('adminBox')||document.querySelector('#v-me .card');
+ if(me&&me.isAdmin&&asName&&!$id('adminV5Box')){
+  const d=document.createElement('div');d.id='adminV5Box';
+  d.innerHTML='<h3>💰 أسعار باقات الشحن</h3><input id="pkgId" class="field" placeholder="معرف الباقة (coins100...)">'+
+   '<input id="pkgAmount" class="field" type="number" placeholder="السعر بالهللات (1000 = 10 ريال)">'+
+   '<button class="btn2" onclick="adminPackagePriceV5()">حفظ سعر الباقة</button>'+
+   '<h3>☑️ طلبات التوثيق</h3><button class="btn2" onclick="adminVerifyListV5()">عرض الطلبات</button><div id="verifyReqBox"></div>'+
+   '<h3>📈 إحصاءات إضافية</h3><div id="statsExtraBox" class="mut">...</div>';
+  asName.parentNode.parentNode.appendChild(d);
+  api('/api/admin/stats-extra').then(j=>{const el=$id('statsExtraBox');
+   if(el)el.textContent='رسائل '+j.messages+' • داخل الرومات '+j.inRooms+' • متحدثون '+j.speakers+' • تذاكر مفتوحة '+j.openTickets+' • طلبات توثيق '+j.verifyPending;}).catch(()=>{});
+ }
+},2000);
+/* shop save include stock */
+const _shopSaveV5=window.shopSave;
+if(_shopSaveV5)window.shopSave=async function(){
+ const st=$id('shopStock');
+ try{await api('/api/admin/shop-save',{id:$id('shopId').value,name:$id('shopName').value,
+  price:+$id('shopPrice').value,currency:$id('shopCur').value,kind:$id('shopKind').value,icon:'✨',
+  stock:st&&st.value!==''?+st.value:undefined});
+  toast('انحفظ المنتج 🛍️');}catch(e){toast(e.message);}};
+/* i18n: translate dynamically rendered UI too */
+const I18N_V5={'إنشاء روم':'Create room','➕ إنشاء روم':'➕ Create room','طلبات أرسلتها':'Sent requests',
+ 'إلغاء الطلب':'Cancel request','أصدقاء متصلون':'Friends online','رومات مميزة الآن':'Featured rooms',
+ 'رومات خاصة':'Private rooms','ترتيب المهدين':'Top gifters','آخر نشاط':'Latest activity',
+ 'استلم الجائزة':'Claim reward','الأعضاء والإدارة':'Members & manage','مغادرة المجموعة':'Leave group',
+ 'بحث بالشات':'Search chat','حذف الروم':'Delete room','إغلاق/فتح الروم':'Close/open room','رد':'Reply','حذف':'Delete'};
+let i18nBusy=false;
+const obs=new MutationObserver(()=>{
+ if(typeof lang==='undefined'||lang!=='en'||i18nBusy)return;
+ i18nBusy=true;
+ document.querySelectorAll('button,b,h2,h3,h4,span,p').forEach(el=>{
+  if(el.children.length)return;const t=(el.textContent||'').trim();
+  const clean=t.replace(/^[^\u0600-\u06FF]+/,'').trim();
+  if(I18N_V5[t])el.textContent=I18N_V5[t];
+  else if(I18N_V5[clean])el.textContent=t.replace(clean,I18N_V5[clean]);
+ });
+ setTimeout(()=>{i18nBusy=false;},50);
+});
+obs.observe(document.body,{childList:true,subtree:true});
+})();
+</script>
+
+
+<script>
+/* v5b: client-audit critical fixes */
+(function(){
+const $id=id=>document.getElementById(id);
+window.discCatGo=function(c){try{discCat=c;}catch(e){window.discCat=c;}loadDiscover();};
+/* discover debounce */
+const _loadDiscover=window.loadDiscover;let discT=null,discSeq=0;
+window.loadDiscover=function(){clearTimeout(discT);const seq=++discSeq;
+ discT=setTimeout(()=>{if(seq===discSeq)_loadDiscover();},250);};
+/* profile deep link + people entry */
+setTimeout(()=>{
+ const pid=new URLSearchParams(location.search).get('profile');
+ if(pid&&me)showProfile(+pid);
+ const disc=$id('v-discover');
+ if(disc&&!$id('peopleEntryBtn')){const b=document.createElement('button');
+  b.id='peopleEntryBtn';b.className='btn2';b.textContent='👥 كل الناس والمتابعة';
+  b.onclick=()=>{showView('people');loadPeople();};
+  disc.insertBefore(b,disc.children[1]||null);}
+},1800);
+/* DM: don't hijack open panel; toast + counter instead */
+setInterval(()=>{
+ if(typeof socket!=='undefined'&&socket&&!socket._dmV5b){
+  socket._dmV5b=true;
+  socket.off('dm');
+  socket.on('dm',m=>{
+   if(blocked.includes(m.fromUserId))return;
+   const panelOpen=$id('panel')&&!$id('panel').hidden;
+   const inDm=dmTarget&&dmTarget.id===m.fromUserId&&$id('dmBox');
+   if(inDm){const b=$id('dmBox');const d=document.createElement('div');
+    d.className='dmMsg';d.innerHTML=(m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
+     esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+(m.image?'<img src="'+m.image+'">':'');
+    b.appendChild(d);}
+   else toast('💬 رسالة خاصة من '+m.name+(m.text?': '+m.text.slice(0,60):''));
+  });
+  socket.on('notif',()=>{if(window.loadNotifsV4)loadNotifsV4();});
+ }
+},1200);
+/* back button: panel -> room -> home */
+history.pushState({app:1},'');
+addEventListener('popstate',()=>{
+ const panelEl=$id('panel');
+ if(panelEl&&!panelEl.hidden){closePanel();}
+ else if(typeof curRoom!=='undefined'&&curRoom){
+  if(typeof socket!=='undefined'&&socket)socket.emit('leave');
+  exitRoomUI();showView('home');}
+ history.pushState({app:1},'');
+});
+/* home fav/event refresh each load */
+const _loadHomeV5b=loadHome;
+loadHome=async function(){
+ const f=$id('favSec');if(f)f.remove();
+ const e=$id('eventCard');if(e)e.remove();
+ return _loadHomeV5b();};
+/* kicked -> home */
+setInterval(()=>{
+ if(typeof socket!=='undefined'&&socket&&!socket._kickV5b){
+  socket._kickV5b=true;
+  socket.on('kicked',()=>setTimeout(()=>{if(window.showView)showView('home');},100));
+ }
+},1200);
+})();
+</script>
+
 </body></html>
