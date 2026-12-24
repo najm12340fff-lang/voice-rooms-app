@@ -886,8 +886,8 @@ window.editRoom=()=>{const d=lastSync;if(!d)return;
  '<button class="btn2" onclick="socket.emit(\'lockRoom\','+(!d.locked)+');closePanel()">'+(d.locked?'🔓 فتح الغرفة':'🔐 قفل الغرفة')+'</button>'+
  '<p class="mut">قفل المقاعد:</p><div class="emojiRow">'+d.seats.map((x,k)=>'<button class="small2" onclick="socket.emit(\'lockSeat\',{seat:'+k+',locked:'+(!(x&&x.locked))+'});closePanel();toast(\'تم تحديث قفل المقعد '+(k+1)+'\')">مقعد '+(k+1)+' '+(x&&x.locked?'🔒 فتح':'🔓 قفل')+'</button>').join('')+'</div>'+
  '<p class="mut">تعيين المشرفين: اضغط اسم العضو داخل الغرفة. الصعود على المايك: اضغط أي مقعد فاضي مباشرة.</p>');};
-window.saveRoomEdit=()=>{socket.emit('editRoom',{name:$('erName').value,desc:$('erDesc').value,seatsCount:+$('erSeats').value,
- speakMode:$('erSpeak').value,password:$('erPass').value});closePanel();toast('انحفظت تعديلات الغرفة ✓');};
+window.saveRoomEdit=()=>{const _pw=$('erPass').value;socket.emit('editRoom',{name:$('erName').value,desc:$('erDesc').value,seatsCount:+$('erSeats').value,
+ speakMode:$('erSpeak').value,password:_pw,clearPassword:!_pw});closePanel();toast('انرسلت تعديلات الغرفة');};
 /* backgrounds with preview + animated */
 $('roomBgBtn').onclick=async()=>{let bgs=[];try{bgs=(await api('/api/content')).backgrounds;}catch(e){}
  panel('<h3>🖼️ خلفية الغرفة</h3><p class="mut">اضغط للمعاينة، ثم تأكيد. التغيير فوري بدون إعادة تشغيل.</p><div class="emojiRow">'+
@@ -1278,7 +1278,9 @@ window.loadAdmin=async function(){await _loadAdmin();const box=$('adminBox');if(
  '<input id="egCost" class="field" type="number" placeholder="السعر" style="max-width:90px"></div>'+
  '<select id="egCat" class="field"><option value="simple">بسيطة</option><option value="medium">متوسطة</option>'+
  '<option value="premium">مميزة</option><option value="seasonal">موسمية</option>'+
- '<option value="animated">متحركة</option><option value="group">جماعية</option></select>'+
+ '<option value="animated">متحركة</option><option value="group">جماعية</option><option value="rare">نادرة 🌟</option><option value="room">خاصة بالغرف 🏰</option></select>'+
+'<div class="row"><input id="egLevel" class="field grow" type="number" min="0" max="100" placeholder="المستوى الأدنى"><input id="egEffect" class="field grow" placeholder="التأثير (burst/glow/room)"></div>'+
+'<label class="chk"><input type="checkbox" id="egEnabled" checked><span>الهدية مفعّلة</span></label>'+
  '<button class="btn2" onclick="document.getElementById(\'egImgFile\').click()">🖼️ صورة متحركة/صورة للهدية</button>'+
  '<input type="file" id="egImgFile" accept="image/*" hidden>'+
  '<button class="btn" onclick="adminGiftEdit()">حفظ تعديل الهدية</button>'
@@ -1301,7 +1303,7 @@ window.adminRestore=function(){const f=$('restoreFile').files[0];
 window.adminGiftEdit=async function(){try{await api('/api/admin/gift-save',
  {id:$('egId').value,icon:$('egIcon').value||'🎁',title:$('egTitle').value,
  cost:+$('egCost').value,cat:$('egCat').value,animated:$('egCat').value==='animated',
- image:window._egImage||''});window._egImage='';toast('تعدلت الهدية 🎁');loadAdmin();}
+ image:window._egImage||'',minLevel:+($('egLevel')||{}).value||0,effect:($('egEffect')||{}).value||'',enabled:!$('egEnabled')||$('egEnabled').checked});window._egImage='';toast('تعدلت الهدية 🎁');loadAdmin();}
  catch(e){toast(e.message);}};
 window.adminContentDelete=async function(kind,id){if(!confirm('حذف هذا العنصر؟'))return;
  try{await api('/api/admin/content-delete',{kind,id});toast('انحذف ✓');loadAdmin();}
@@ -1575,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.39.0';
+const APP_VERSION='4.40.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5048,7 +5050,7 @@ setInterval(()=>{
   set('owPkgId410',p.id);set('owPkgTitle410',p.title);set('owPkgDesc410',p.desc||'');set('owPkgIcon410',p.icon||'🪙');
   set('owPkgSar410',(usdCents429(p)/100));set('owPkgCoins410',p.coins||0);set('owPkgBonus410',p.bonusCoins||0);
   set('owPkgDia410',p.diamonds||0);set('owPkgBonusDia410',p.bonusDiamonds||0);
-  set('owPkgVip410',p.vip||0);set('owPkgDays410',p.durationDays||30);
+  set('owPkgVip410',p.vip||0);set('owPkgDays410',p.durationDays||30);set('owPkgOfferStart440',p.offerStartsAt?new Date(p.offerStartsAt).toISOString().slice(0,16):'');set('owPkgOfferEnd440',p.offerEndsAt?new Date(p.offerEndsAt).toISOString().slice(0,16):'');
   $id('owPkgHidden410').checked=!!p.hidden;
   $id('owPkgId410').scrollIntoView({behavior:'smooth'});};
  window.ownerPkgNew410=function(){['owPkgId410','owPkgTitle410','owPkgDesc410','owPkgSar410','owPkgCoins410','owPkgBonus410','owPkgDia410','owPkgBonusDia410','owPkgVip410'].forEach(i=>{const e=$id(i);if(e)e.value='';});
@@ -5076,6 +5078,8 @@ setInterval(()=>{
    coins:+$id('owPkgCoins410').value||0,bonusCoins:+$id('owPkgBonus410').value||0,
    diamonds:+$id('owPkgDia410').value||0,bonusDiamonds:+$id('owPkgBonusDia410').value||0,
    vip:+$id('owPkgVip410').value||0,durationDays:+$id('owPkgDays410').value||30,
+   offerStartsAt:$id('owPkgOfferStart440')&&$id('owPkgOfferStart440').value?new Date($id('owPkgOfferStart440').value).getTime():0,
+   offerEndsAt:$id('owPkgOfferEnd440')&&$id('owPkgOfferEnd440').value?new Date($id('owPkgOfferEnd440').value).getTime():0,
    hidden:$id('owPkgHidden410').checked};
   const exists=window._ownerPkgs410.some(x=>x.id===body.id);
   if(!confirm((exists?'⚠️ المعرف موجود — الحفظ يستبدل الباقة الحالية.\n':'')+'حفظ الباقة «'+body.title+'» بسعر '+usdPrice429({priceUsdCents:body.amountUsdCents})+'؟\nكوينز '+body.coins+' + مكافأة '+body.bonusCoins+' • ماسات '+body.diamonds+' + مكافأة '+body.bonusDiamonds+(body.vip?'\nVIP'+body.vip+' لمدة '+body.durationDays+' يوم':'')+(body.hidden?'\nمخفية من المتجر':'')))return;
@@ -5112,7 +5116,8 @@ setInterval(()=>{
    '<input id="owPkgBonusDia410" class="field grow" type="number" placeholder="ماسات مكافأة"></div>'+
    '<div class="row"><input id="owPkgVip410" class="field grow" type="number" min="0" max="10" placeholder="VIP (0 = بدون)">'+
    '<input id="owPkgDays410" class="field grow" type="number" placeholder="مدة VIP بالأيام"></div>'+
-   '<label class="chk"><input type="checkbox" id="owPkgHidden410"><span>إخفاء الباقة من المتجر</span></label>'+
+   '<div class="row"><label class="grow">بداية العرض<input id="owPkgOfferStart440" class="field" type="datetime-local"></label><label class="grow">نهاية العرض<input id="owPkgOfferEnd440" class="field" type="datetime-local"></label></div>'+
+'<label class="chk"><input type="checkbox" id="owPkgHidden410"><span>إخفاء الباقة من المتجر</span></label>'+
    '<div id="owPkgPreview410"></div>'+
    '<button class="btn2" onclick="ownerPkgNew410()">➕ باقة جديدة / مسح الحقول</button>'+
    '<button class="btn2" onclick="ownerPkgPreview410()">👁️ معاينة البطاقة</button>'+
@@ -6917,11 +6922,12 @@ setInterval(()=>{
    +'<div class="giftBar436"><span>🪙 <b id="giftBal436">'+(me.coins||0)+'</b></span>'
    +'<span class="qty"><button onclick="giftQty436(-1)">−</button><b id="giftQtyVal436">1</b>'
    +'<button onclick="giftQty436(1)">+</button></span>'
+   +'<span class="qtyQuick440">'+[1,5,10,50,99].map(function(n){return '<button onclick="giftQtySet440('+n+')">×'+n+'</button>';}).join('')+'</span>'
    +'<button class="send" onclick="giftSend436()">إرسال 🎁</button></div>');
   renderGift436();
  };
  function renderGift436(){
-  var cats=[['all','الكل'],['simple','عادية'],['premium','مميزة'],['animated','متحركة ✨'],['seasonal','موسمية'],['rare','نادرة 🌟'],['group','جماعية'],['room','خاصة بالغرف 🏰']];
+  var cats=[['all','الكل'],['simple','عادية'],['medium','متوسطة'],['premium','مميزة'],['animated','متحركة ✨'],['seasonal','موسمية'],['rare','نادرة 🌟'],['group','جماعية'],['room','خاصة بالغرف 🏰']];
   var seen={};giftCatalog.forEach(function(g){if(g.cat&&!cats.some(function(c){return c[0]===g.cat;}))cats.push([g.cat,g.cat]);});
   var tabs=document.getElementById('giftTabs436');if(!tabs)return;
   tabs.innerHTML=cats.map(function(c){
@@ -6930,12 +6936,13 @@ setInterval(()=>{
    return giftState436.cat==='all'||g.cat===giftState436.cat||(giftState436.cat==='animated'&&g.animated);});
   document.getElementById('giftGrid436').innerHTML=list.map(function(g){
    return '<button class="giftItem'+(giftState436.sel===g.id?' sel436':'')+'" onclick="giftSel436(\''+g.id+'\')">'
-    +'<div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b>'
+    +'<div class="gi">'+(g.image?'<img src="'+g.image+'" alt="" style="width:44px;height:44px;object-fit:contain">':g.icon)+'</div><b>'+esc(g.title)+'</b>'
     +'<div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>';}).join('')
    ||'<p class="mut">لا هدايا بهذا التصنيف</p>';
  }
  window.giftCat436=function(c){giftState436.cat=c;renderGift436();};
  window.giftSel436=function(id){giftState436.sel=id;renderGift436();};
+ window.giftQtySet440=function(n){giftState436.qty=Math.max(1,Math.min(99,n));var el=document.getElementById('giftQtyVal436');if(el)el.textContent=giftState436.qty;};
  window.giftQty436=function(d){
   giftState436.qty=Math.max(1,Math.min(99,giftState436.qty+d));
   var el=document.getElementById('giftQtyVal436');if(el)el.textContent=giftState436.qty;};
@@ -6947,7 +6954,9 @@ setInterval(()=>{
   var total=g.cost*giftState436.qty;
   if(total>0&&typeof askPin==='function'&&!askPin(total))return;
   if(total>0&&!confirm('إرسال '+g.icon+' '+g.title+' ×'+giftState436.qty+' وخصم '+total+' كوينز؟'))return;
-  try{var j=await api('/api/gifts/send',{toId:to,giftId:g.id,qty:giftState436.qty,roomId:(typeof curRoom!=='undefined'?curRoom:'')||''});
+  try{var j=(giftState436.cat==='group'||g.cat==='group')
+   ?await api('/api/gifts/group',{giftId:g.id,roomId:(typeof curRoom!=='undefined'?curRoom:'')||''})
+   :await api('/api/gifts/send',{toId:to,giftId:g.id,qty:giftState436.qty,roomId:(typeof curRoom!=='undefined'?curRoom:'')||''});
    if(me)me.coins=j.coins;toast('انرسلت الهدية 🎁 رصيدك '+j.coins+' كوينز');closePanel();
   }catch(e){toast(e.message);}
  };
@@ -7345,13 +7354,18 @@ setInterval(()=>{
    +(owner?'<div class="finRow438"><button class="btn2" onclick="finAdmin438()">👑 لوحة مالية للمالك</button></div>':'')
    +((w.withdrawals||[]).length?'<h4 style="margin:12px 0 4px">طلبات السحب</h4>'+w.withdrawals.map(function(x){
       return '<div class="finTx438">'+esc438(x.id)+' • '+fmt438(x.amountCoins)+' كوينز ('+x.amountUsd+'$) • '+(WD438[x.status]||x.status)
-      +' • '+new Date(x.at).toLocaleString('ar')+(x.decisionReason?' • '+esc438(x.decisionReason):'')+'</div>';}).join(''):'')
+      +' • '+esc438(x.method||'')+' • '+esc438(x.beneficiary||'')+' • '+esc438(x.accountRef||'')
+      +(x.transferRef?' • مرجع التحويل '+esc438(x.transferRef):'')
+      +' • '+new Date(x.at).toLocaleString('ar')+(x.decisionReason?' • '+esc438(x.decisionReason):'')
+      +(x.status==='review'?'<div class="finRow438"><button class="btn2" onclick="finWithdrawCancel440(\''+x.id+'\')">إلغاء الطلب</button></div>':'')
+      +'</div>';}).join(''):'')
    +((w.earnings||[]).length?'<h4 style="margin:12px 0 4px">أرباح الهدايا</h4>'+w.earnings.slice(0,15).map(function(e){
       return '<div class="finTx438">'+esc438(e.title)+' من '+esc438(e.fromName)+' • قيمة '+fmt438(e.value)
-      +' • ربحك '+fmt438(e.earn)+' ('+e.rate+'%) • '+(e.status==='pending'?'معلقة':'معتمدة')
+      +' • ربحك '+fmt438(e.earn)+' ('+e.rate+'%) • '+({pending:'معلقة',approved:'معتمدة',rejected:'مرفوضة',reversed:'معكوسة'}[e.status]||e.status)
       +' • '+new Date(e.at).toLocaleString('ar')+'</div>';}).join(''):'');
   }catch(e){box.innerHTML='<h3>💰 الأرباح والسحب</h3><p>'+esc438(e.message)+'</p>';}
  };
+ window.finWithdrawCancel440=async function(id){if(!confirm('إلغاء طلب السحب ورجوع المبلغ لأرباحك المعتمدة؟'))return;try{await api('/api/fin/withdraw-cancel440',{id:id,clientRequestId:rid438()});toast('انلغى الطلب ورجع المبلغ ✅');finRender438();}catch(e){toast(e.message);}};
  window.finWithdraw438=async function(){
   try{
    var body={amountCoins:+document.getElementById('wdAmt438').value,
@@ -7377,6 +7391,10 @@ setInterval(()=>{
    +'<label>الحد الأدنى للسحب (كوينز)</label><input id="finMin438" type="number" value="'+f.minWithdrawCoins+'">'
    +'<label>أيام تعليق الأرباح قبل الاعتماد</label><input id="finHold438" type="number" value="'+f.holdDays+'">'
    +'<label style="display:block;margin:6px 0"><input id="finWdOn438" type="checkbox" '+(f.withdrawEnabled?'checked':'')+'> السحب مفعّل</label>'
+   +'<label style="display:block;margin:6px 0"><input id="finKyc440" type="checkbox" '+(f.requireKyc439?'checked':'')+'> إلزام توثيق الهوية قبل السحب</label>'
+   +'<label style="display:block;margin:6px 0"><input id="finTrOn440" type="checkbox" '+(f.transferEnabled439!==false?'checked':'')+'> التحويل بين المستخدمين مفعّل</label>'
+   +'<label>حد التحويل الأقصى (كوينز)</label><input id="finTrMax440" type="number" value="'+(f.transferMax439||100000)+'">'
+   +'<p>نشطون اليوم '+fmt438(j.dau||0)+' • نشطون ٣٠ يوم '+fmt438(j.mau||0)+'</p>'
    +'<div class="finRow438"><button class="btn" onclick="finSaveSettings438()">حفظ الإعدادات</button>'
    +'<button class="btn2" onclick="finApproveEarn438()">اعتماد كل الأرباح المعلقة</button></div>'
    +'<h4>طلبات السحب</h4>'
@@ -7396,7 +7414,7 @@ setInterval(()=>{
  window.finSaveSettings438=async function(){
   try{await api('/api/fin/admin/settings438',{earnRatePct:+document.getElementById('finRate438').value,
    minWithdrawCoins:+document.getElementById('finMin438').value,holdDays:+document.getElementById('finHold438').value,
-   withdrawEnabled:document.getElementById('finWdOn438').checked});
+   withdrawEnabled:document.getElementById('finWdOn438').checked,requireKyc439:document.getElementById('finKyc440').checked,transferEnabled439:document.getElementById('finTrOn440').checked,transferMax439:+document.getElementById('finTrMax440').value});
    toast('انحفظت الإعدادات المالية ✅');finAdmin438();finRender438();}catch(e){toast(e.message);}
  };
  window.finApproveEarn438=async function(){
@@ -7421,7 +7439,7 @@ setInterval(()=>{
 </script>
 
 <script>
-/* 4.39.0 UI: activity, transfers, KYC, perks, owner completion tools */
+/* 4.40.0 UI: activity, transfers, KYC, perks, owner completion tools */
 (function(){
  function rid439(){return 'c439-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
  window.finActivity439=async function(){
@@ -7554,6 +7572,36 @@ setInterval(()=>{
   }
   document.querySelectorAll('img:not([loading])').forEach(function(im){im.loading='lazy';});
  },900);
+})();
+</script>
+<script>
+/* ===== 4.40.0: platform sections hub + accessibility polish ===== */
+(function(){
+ var st=document.createElement('style');
+ st.textContent='.hub440{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:10px 0}'
+ +'.hub440 button{min-height:44px;border-radius:14px;border:1px solid #ffffff2a;background:#ffffff14;color:inherit;font-weight:700;cursor:pointer}'
+ +'@media(min-width:900px){.panel,.sheet,.giftSheet436{max-width:560px!important;margin-inline:auto}}'
+ +'#iconRow435 button{min-width:38px;min-height:38px}';
+ document.head.appendChild(st);
+ window.hub440=function(){
+  var secs=[['🏠 الرئيسية',"showTab('home')"],['🎙️ الغرف الصوتية',"showTab('home')"],['🧭 استكشاف الغرف',"showTab('discover')"],
+  ['👥 المستخدمون',"showTab('people')"],['✉️ الرسائل الخاصة',"showTab('chats')"],['🔔 الإشعارات',"showTab('notifs')"],
+  ['👤 الملف الشخصي',"showTab('me')"],['👛 المحفظة',"showTab('store')"],['💳 الشحن',"showTab('store')"],
+  ['🎁 الهدايا',"showTab('store')"],['💰 الأرباح',"showTab('store')"],['💸 السحب المالي',"showTab('store')"],
+  ['🎯 المهام والمكافآت',"showTab('me')"],['🛍️ المتجر',"showTab('store')"],['⭐ المستويات والأوسمة',"showTab('me')"],
+  ['⚙️ الإعدادات',"showTab('me')"],['🛟 مركز الدعم',"showTab('me')"],['👑 لوحة الإدارة',"showTab('me')"]];
+  panel('<h3>🧭 أقسام المنصة</h3><div class="hub440">'+secs.map(function(x){
+   return '<button onclick="closePanel();'+x[1]+'">'+x[0]+'</button>';}).join('')+'</div>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');};
+ setInterval(function(){
+  var host=document.getElementById('meBox')||document.getElementById('homeBox');
+  if(host&&typeof me!=='undefined'&&me&&!document.getElementById('hubBtn440')){
+   var b=document.createElement('button');b.id='hubBtn440';b.className='btn2';
+   b.textContent='🧭 أقسام المنصة (١٨ قسمًا)';b.setAttribute('aria-label','أقسام المنصة');
+   b.onclick=window.hub440;host.prepend(b);}
+  document.querySelectorAll('#iconRow435 button:not([aria-label])').forEach(function(b){
+   b.setAttribute('aria-label',(b.title||b.textContent||'زر').trim()||'زر');});
+ },1200);
 })();
 </script>
 </body></html>
