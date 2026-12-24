@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.35.0';
+const APP_VERSION='4.36.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6505,7 +6505,7 @@ setInterval(()=>{
 </script>
 
 <script>
-/* ===== 4.35.0: chat in the marked area + all round buttons in one row =====
+/* ===== 4.36.0: chat in the marked area + all round buttons in one row =====
    Najm marked the area under the seats and above the writing bar:
    "here is the chat place, adjust it and keep it like this", then marked
    the round bottom buttons: "all of them in one slot and widen the
@@ -6583,7 +6583,7 @@ setInterval(()=>{
 </script>
 
 <script>
-/* ===== 4.35.0 (video reference): text lines + VIP entrance strip =====
+/* ===== 4.36.0 (video reference): text lines + VIP entrance strip =====
    Najm sent a reference video: arrange the text like it, and the VIP
    entrance strip like it. Layout/idea only, no protected art/brands:
    plain small gold lines right-aligned (no big bubbles), a green
@@ -6768,6 +6768,265 @@ setInterval(()=>{
    setTimeout(function(){if(d.parentNode)d.remove();},4200);
   };
  }
+})();
+</script>
+<script>
+/* ===== 4.36.0: completing the spec points Najm found missing =====
+   Room level/points/badges + supporter avatar circles in the header,
+   room name visible again, seat popup menu like the video (take /
+   leave / open / close / mute / unmute / open all / close all,
+   permission-filtered), gift panel with category tabs + quantity +
+   balance + room-level progress + send button, sender photos in
+   text lines, animated-background presets + owner toggles (gifts /
+   animated bg), speaking pulse, seat frames, room enter/exit
+   transitions, sound on/off in the one bottom row. Nothing removed. */
+(function(){
+ var st=document.createElement('style');st.id='v436style';
+ st.textContent=
+ '#roomView.on{animation:roomIn436 .38s cubic-bezier(.2,1.2,.4,1) both}'
+ +'@keyframes roomIn436{from{opacity:0;transform:translateY(26px) scale(.985)}to{opacity:1;transform:none}}'
+ +'#roomView.leaving436{transition:opacity .25s,transform .25s;opacity:0;transform:translateY(20px)}'
+ +'.seat.speaking .av{animation:speak436 .7s ease-in-out infinite alternate}'
+ +'@keyframes speak436{from{box-shadow:0 0 0 3px rgba(245,197,24,.55)}to{box-shadow:0 0 0 8px rgba(245,197,24,.95),0 0 22px rgba(245,197,24,.8)}}'
+ +'#roomView.bgAnim436::before{animation-duration:5s!important;opacity:1}'
+ +'#roomStrip436{display:flex;align-items:center;gap:6px;padding:2px 12px 4px;font-size:11.5px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}'
+ +'#roomStrip436::-webkit-scrollbar{display:none}'
+ +'#roomStrip436>*{flex:0 0 auto}'
+ +'#roomStrip436 .rsName{font-weight:900;font-size:13px;color:#fff;max-width:38vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+ +'#roomStrip436 .rsPill{background:rgba(0,0,0,.35);border:1px solid rgba(245,197,24,.45);color:#fde68a;border-radius:14px;padding:2px 9px;font-weight:800}'
+ +'#roomStrip436 .rsBadge{background:rgba(255,255,255,.12);border-radius:12px;padding:2px 8px;font-weight:700}'
+ +'#roomStrip436 .rsSup{display:inline-flex;gap:3px;align-items:center}'
+ +'#roomStrip436 .rsSup .sa{width:26px;height:26px;border-radius:50%;overflow:hidden;display:inline-flex;align-items:center;justify-content:center;font-size:12px;font-weight:900;color:#fff;border:2px solid #f5c518;background:#7c3aed}'
+ +'#roomStrip436 .rsSup .sa img{width:100%;height:100%;object-fit:cover}'
+ +'#roomStrip436 .rsTgl{background:rgba(255,255,255,.14);color:#fff;border-radius:12px;padding:3px 9px;font-size:11px;font-weight:800}'
+ +'.seatMenu436{display:flex;flex-direction:column;gap:2px}'
+ +'.seatMenu436 button{background:#fff;color:#1c1033;font-weight:800;font-size:15px;padding:14px;border-radius:14px;width:100%}'
+ +'.seatMenu436 button:active{background:#f3e8ff}'
+ +'.giftTabs436{display:flex;gap:6px;overflow-x:auto;padding:4px 0 8px;scrollbar-width:none}'
+ +'.giftTabs436 button{flex:0 0 auto;background:rgba(255,255,255,.12);color:#fff;border-radius:16px;padding:6px 13px;font-weight:800;font-size:12.5px}'
+ +'.giftTabs436 button.on{background:#f5c518;color:#221a00}'
+ +'.giftItem.sel436{outline:3px solid #f5c518;background:rgba(245,197,24,.18)}'
+ +'.giftBar436{display:flex;align-items:center;gap:8px;margin-top:10px}'
+ +'.giftBar436 .qty{display:flex;align-items:center;gap:6px;background:rgba(255,255,255,.10);border-radius:20px;padding:4px 8px}'
+ +'.giftBar436 .qty button{width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.18);color:#fff;font-size:17px;font-weight:900}'
+ +'.giftBar436 .send{flex:1;background:linear-gradient(135deg,#f5c518,#f97316);color:#221a00;font-weight:900;font-size:16px;border-radius:22px;padding:13px}'
+ +'.lvlBar436{height:8px;background:rgba(255,255,255,.14);border-radius:6px;overflow:hidden;margin:4px 0 8px}'
+ +'.lvlBar436 i{display:block;height:100%;background:linear-gradient(90deg,#f5c518,#db2777);border-radius:6px;transition:width .5s}'
+ +'#chatBox .bubble .cav436{width:22px;height:22px;border-radius:50%;object-fit:cover;vertical-align:-6px;margin-inline-end:5px;border:1.5px solid rgba(245,197,24,.7)}'
+ +'#chatBox .bubble .cav436t{display:inline-flex;width:22px;height:22px;border-radius:50%;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff;vertical-align:-6px;margin-inline-end:5px;border:1.5px solid rgba(245,197,24,.7)}';
+ document.head.appendChild(st);
+
+ function fmtK(n){n=+n||0;return n>=1000000?(n/1000000).toFixed(1).replace(/\.0$/,'')+'M':n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'K':String(n);}
+ function perms(){return (typeof myPerms432==='function')?myPerms432():{};}
+
+ /* header strip: room name + level + points + badges + supporters */
+ var strip=document.createElement('div');strip.id='roomStrip436';
+ var head=document.getElementById('ownerHead433');
+ if(head&&head.parentNode)head.parentNode.insertBefore(strip,head.nextSibling);
+ setInterval(function(){
+  var rv=document.getElementById('roomView');
+  if(!rv||!rv.classList.contains('on')||typeof lastSync==='undefined'||!lastSync)return;
+  var d=lastSync,p=perms();
+  rv.classList.toggle('bgAnim436',!!d.bgAnim);
+  var sup=(d.supporters||[]).slice(0,3).map(function(x,i){
+   var inner=x.avatar?'<img src="'+x.avatar+'" alt="">':esc(x.avatarEmoji||(x.name||'⭐')[0]);
+   return '<span class="sa" title="'+esc(x.name||'')+'" style="background:'+esc(x.color||'#7c3aed')+'">'+inner+'</span>';}).join('');
+  var html='<span class="rsName">'+esc(d.roomName||'')+'</span>'
+   +'<span class="rsPill">⭐ LV.'+(d.roomLevel||1)+'</span>'
+   +'<span class="rsPill">🏆 '+fmtK(d.roomPoints||0)+'</span>'
+   +(sup?'<span class="rsSup">'+sup+'</span>':'')
+   +(d.roomBadges||[]).map(function(b){return '<span class="rsBadge">'+esc(b)+'</span>';}).join('')
+   +(d.giftsEnabled===false?'<span class="rsBadge">🎁 الهدايا موقوفة</span>':'')
+   +(p.settings?'<button class="rsTgl" onclick="roomToggle436(\'giftsEnabled\','+(d.giftsEnabled===false?'true':'false')+')">'+(d.giftsEnabled===false?'🎁 تشغيل الهدايا':'🎁 إيقاف الهدايا')+'</button>'
+    +'<button class="rsTgl" onclick="roomToggle436(\'bgAnim\','+(d.bgAnim?'false':'true')+')">'+(d.bgAnim?'✨ إيقاف حركة الخلفية':'✨ خلفية متحركة')+'</button>':'');
+  if(strip.dataset.h!==html){strip.innerHTML=html;strip.dataset.h=html;}
+  /* seat frames from cosmetics */
+  var seats=rv.querySelectorAll('#seats .seat.taken .av');
+  (d.seats||[]).filter(function(x){return x&&!x.empty;}).forEach(function(x,i){
+   if(seats[i]&&x.frameCss&&seats[i].dataset.fr!==x.frameCss){seats[i].dataset.fr=x.frameCss;seats[i].style.cssText+=x.frameCss;}});
+ },450);
+ window.roomToggle436=function(key,value){
+  if(typeof socket!=='undefined'&&socket)socket.emit('roomToggle436',{key:key,value:!!value});
+  toast(key==='giftsEnabled'?(value?'🎁 الهدايا اشتغلت':'🎁 الهدايا توقفت'):(value?'✨ الخلفية المتحركة اشتغلت':'✨ حركة الخلفية توقفت'));};
+
+ /* animated background presets inside the room menu */
+ var prevMenu434=window.roomMenu434;
+ if(typeof prevMenu434==='function')window.roomMenu434=function(){
+  prevMenu434();
+  if(!perms().settings)return;
+  var grid=document.querySelector('.menu434Grid');if(!grid)return;
+  var presets=[['🌌 ليل نجومي','linear-gradient(160deg,#0f0c29,#302b63,#24243e)'],
+   ['🌅 غروب ذهبي','linear-gradient(160deg,#3b0764,#9d174d,#f97316)'],
+   ['🌊 بحر عميق','linear-gradient(160deg,#082f49,#0e7490,#22d3ee)'],
+   ['🌿 زمردي','linear-gradient(160deg,#052e16,#166534,#4ade80)']];
+  presets.forEach(function(pr){
+   var b=document.createElement('button');b.className='btn2';b.textContent='✨ خلفية '+pr[0];
+   b.onclick=function(){closePanel();socket.emit('setRoomBg',pr[1]);
+    socket.emit('roomToggle436',{key:'bgAnim',value:true});toast('✨ خلفية متحركة: '+pr[0]);};
+   grid.appendChild(b);});
+ };
+
+ /* seat popup menu like the video, permission-filtered */
+ var prevTapSeat=window.tapSeat;
+ window.tapSeat=function(i){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;
+  if(!d||!d.seats||!d.seats[i])return prevTapSeat&&prevTapSeat(i);
+  var s=d.seats[i],p=perms(),opts=[];
+  var mine=(typeof mySeat!=='undefined'&&mySeat===i);
+  var takenByOther=!s.empty&&!mine;
+  if(takenByOther&&!p.seats&&!p.mic)return prevTapSeat&&prevTapSeat(i);
+  if(s.empty&&!s.locked)opts.push(['🎙️ خذ الميكروفون',function(){prevTapSeat(i);}]);
+  if(s.empty&&s.locked&&!p.seats)opts.push(['🔒 هذا المقعد مقفل',null]);
+  if(mine)opts.push(['🚪 اترك المقعد',function(){prevTapSeat(i);}]);
+  if(takenByOther)opts.push(['👤 ملف '+esc(s.name||''),function(){prevTapSeat(i);}]);
+  if(p.mic&&takenByOther)opts.push([(s.muted||s.selfMuted)?'🔊 تشغيل الميكروفون':'🔇 صمت الميكروفون',function(){
+   var sid=d.seatIds&&d.seatIds[i];if(sid&&typeof adminMute420==='function')adminMute420(sid);}]);
+  if(p.seats&&s.locked)opts.push(['🔓 افتح هذا المقعد',function(){socket.emit('lockSeat',{seat:i,locked:false});}]);
+  if(p.seats&&!s.locked)opts.push(['🔒 أغلق هذا المقعد',function(){socket.emit('lockSeat',{seat:i,locked:true});}]);
+  if(p.seats)opts.push(['🔓 افتح كل المقاعد',function(){socket.emit('lockAllSeats',{locked:false});toast('🔓 انفتحت كل المقاعد');}]);
+  if(p.seats)opts.push(['🔒 أغلق كل المقاعد',function(){socket.emit('lockAllSeats',{locked:true});toast('🔒 انقفلت كل المقاعد الفاضية');}]);
+  window._seatOpts436=opts;
+  panel('<h3>🎙️ مقعد '+(i+1)+(s.empty?'':' — '+esc(s.name||''))+'</h3><div class="seatMenu436">'
+   +opts.map(function(o,k){return '<button onclick="seatPick436('+k+')">'+o[0]+'</button>';}).join('')
+   +'<button onclick="closePanel()">إلغاء</button></div>');
+ };
+ window.seatPick436=function(k){
+  var o=(window._seatOpts436||[])[k];closePanel();
+  if(o&&o[1])setTimeout(o[1],40);};
+
+ /* gift panel like the video: tabs + quantity + balance + level bar */
+ var giftState436={cat:'all',sel:null,qty:1,toId:0};
+ window.openGiftPanel=async function(toId,toName){
+  if(!me)return toast('سجل دخولك أول');
+  try{await loadGiftData();}catch(e){return toast(e.message);}
+  giftState436.toId=toId||0;giftState436.qty=1;giftState436.sel=null;giftState436.cat='all';
+  var opts='';
+  if(toId)opts='<option value="'+toId+'">'+esc(toName||'')+'</option>';
+  else if(lastSync)opts=lastSync.users.filter(function(u){return u.userId&&u.userId!==me.id;})
+   .map(function(u){return '<option value="'+u.userId+'">'+esc(u.name)+'</option>';}).join('');
+  if(!opts)opts=peopleCache.map(function(u){return '<option value="'+u.id+'">'+esc(u.name)+'</option>';}).join('');
+  var d=lastSync||{},pts=d.roomPoints||0,prev=d.roomLevelPrev||0,next=d.roomLevelNext;
+  var pct=next?Math.min(100,Math.round((pts-prev)/Math.max(1,next-prev)*100)):100;
+  panel('<h3>🎁 الهدايا</h3>'
+   +'<div class="mut">⭐ مستوى الغرفة LV.'+(d.roomLevel||1)+' • 🏆 '+fmtK(pts)+' نقطة'
+   +(next?' • باقي '+fmtK(next-pts)+' للمستوى الجاي':' • أعلى مستوى 👑')+'</div>'
+   +'<div class="lvlBar436"><i style="width:'+pct+'%"></i></div>'
+   +'<select id="giftToPanel" class="field">'+(opts||'<option value="">لا أعضاء</option>')+'</select>'
+   +'<div class="giftTabs436" id="giftTabs436"></div>'
+   +'<div class="giftGrid" id="giftGrid436"></div>'
+   +'<div class="giftBar436"><span>🪙 <b id="giftBal436">'+(me.coins||0)+'</b></span>'
+   +'<span class="qty"><button onclick="giftQty436(-1)">−</button><b id="giftQtyVal436">1</b>'
+   +'<button onclick="giftQty436(1)">+</button></span>'
+   +'<button class="send" onclick="giftSend436()">إرسال 🎁</button></div>');
+  renderGift436();
+ };
+ function renderGift436(){
+  var cats=[['all','الكل'],['animated','متحركة ✨'],['group','جماعية'],['seasonal','موسمية']];
+  var seen={};giftCatalog.forEach(function(g){if(g.cat&&!cats.some(function(c){return c[0]===g.cat;}))cats.push([g.cat,g.cat]);});
+  var tabs=document.getElementById('giftTabs436');if(!tabs)return;
+  tabs.innerHTML=cats.map(function(c){
+   return '<button class="'+(giftState436.cat===c[0]?'on':'')+'" onclick="giftCat436(\''+c[0]+'\')">'+esc(c[1])+'</button>';}).join('');
+  var list=giftCatalog.filter(function(g){
+   return giftState436.cat==='all'||g.cat===giftState436.cat||(giftState436.cat==='animated'&&g.animated);});
+  document.getElementById('giftGrid436').innerHTML=list.map(function(g){
+   return '<button class="giftItem'+(giftState436.sel===g.id?' sel436':'')+'" onclick="giftSel436(\''+g.id+'\')">'
+    +'<div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b>'
+    +'<div class="mut">'+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>';}).join('')
+   ||'<p class="mut">لا هدايا بهذا التصنيف</p>';
+ }
+ window.giftCat436=function(c){giftState436.cat=c;renderGift436();};
+ window.giftSel436=function(id){giftState436.sel=id;renderGift436();};
+ window.giftQty436=function(d){
+  giftState436.qty=Math.max(1,Math.min(99,giftState436.qty+d));
+  var el=document.getElementById('giftQtyVal436');if(el)el.textContent=giftState436.qty;};
+ window.giftSend436=async function(){
+  var g=giftCatalog.find(function(x){return x.id===giftState436.sel;});
+  if(!g)return toast('اختر هدية أول 🎁');
+  var to=+(document.getElementById('giftToPanel')||{}).value||giftState436.toId;
+  if(!to)return toast('اختر العضو أول');
+  var total=g.cost*giftState436.qty;
+  if(total>0&&typeof askPin==='function'&&!askPin(total))return;
+  if(total>0&&!confirm('إرسال '+g.icon+' '+g.title+' ×'+giftState436.qty+' وخصم '+total+' كوينز؟'))return;
+  try{var j=await api('/api/gifts/send',{toId:to,giftId:g.id,qty:giftState436.qty,roomId:(typeof curRoom!=='undefined'?curRoom:'')||''});
+   if(me)me.coins=j.coins;toast('انرسلت الهدية 🎁 رصيدك '+j.coins+' كوينز');closePanel();
+  }catch(e){toast(e.message);}
+ };
+
+ /* sender photo at the start of each text line */
+ var cb=document.getElementById('chatBox');
+ if(cb&&window.MutationObserver)new MutationObserver(function(muts){
+  muts.forEach(function(m){m.addedNodes.forEach(function(n){
+   if(!n.classList||!n.classList.contains('bubble'))return;
+   if(n.classList.contains('sys435')||n.classList.contains('presenceBubble'))return;
+   if(n.querySelector('.cav436,.cav436t'))return;
+   var b=n.querySelector('b');if(!b||typeof lastSync==='undefined'||!lastSync)return;
+   var name=(b.textContent||'').replace(/[:：]\s*$/,'').trim();
+   var u=(lastSync.users||[]).find(function(x){return x.name===name;});
+   if(!u)return;
+   var av=document.createElement(u.avatar?'img':'span');
+   if(u.avatar){av.src=u.avatar;av.className='cav436';}
+   else{av.className='cav436t';av.style.background=u.color||'#7c3aed';
+    av.textContent=u.avatarEmoji||(name[0]||'⭐');}
+   n.insertBefore(av,n.firstChild);});});
+ }).observe(cb,{childList:true});
+
+ /* sound on/off in the one bottom row */
+ var iconRow=document.getElementById('iconRow435');
+ if(iconRow&&!document.getElementById('soundBtn436')){
+  var sb=document.createElement('button');sb.className='ic';sb.id='soundBtn436';
+  sb.textContent='🔊';sb.title='التحكم بالصوت';
+  sb.onclick=function(){
+   var cur=+(localStorage.vol||100),next=cur>0?0:100;
+   localStorage.vol=next;
+   document.querySelectorAll('audio').forEach(function(a){a.volume=next/100;a.muted=next===0;});
+   sb.textContent=next?'🔊':'🔇';toast(next?'🔊 الصوت شغال':'🔇 الصوت مكتوم');};
+  iconRow.appendChild(sb);}
+
+ /* exit transition */
+ var exitBtn=document.getElementById('exitRoom');
+ if(exitBtn)exitBtn.addEventListener('click',function(){
+  var rv=document.getElementById('roomView');if(!rv)return;
+  rv.classList.add('leaving436');
+  setTimeout(function(){rv.classList.remove('leaving436');},300);},true);
+})();
+</script>
+<script>
+/* 4.36.0b: gifts place + writing place matched to the reference video.
+   Gifts: big gift button at the end of the bottom bar opens a dark
+   bottom sheet (level progress, category tabs, 4-column grid with
+   prices, quantity + balance + send at the very bottom) like the
+   video. Writing: small gold lines anchored at the bottom of the
+   text area just above the writing bar, tabs at its top edge,
+   entrant line pinned last. */
+(function(){
+ var st=document.createElement('style');st.id='v436gifts';
+ st.textContent=
+ '#panel.giftSheet436{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;'
+ +'background:linear-gradient(180deg,#2a1454,#170b33);color:#fff;max-height:74vh;'
+ +'padding:14px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetUp436 .32s cubic-bezier(.2,1.2,.4,1) both}'
+ +'@keyframes sheetUp436{from{transform:translateY(60px);opacity:.4}to{transform:none;opacity:1}}'
+ +'#panel.giftSheet436 h3{margin:2px 0 6px}'
+ +'#panel.giftSheet436 .giftGrid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}'
+ +'#panel.giftSheet436 .giftItem{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:10px 4px;color:#fff}'
+ +'#panel.giftSheet436 .giftItem .gi{font-size:30px}'
+ +'#panel.giftSheet436 .giftItem b{font-size:11.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+ +'#panel.giftSheet436 .giftItem .mut{color:#f5c518;font-size:11px;font-weight:800}'
+ +'#panel.giftSheet436 select.field{background:rgba(255,255,255,.10);color:#fff;border:1px solid rgba(255,255,255,.16)}'
+ /* writing place: lines hug the bottom, just above the writing bar */
+ +'#roomView.on>#chatBox{justify-content:flex-end}'
+ +'#chatBox .bubble{font-size:13.5px;line-height:1.55;padding:1px 4px;text-align:right}'
+ +'#chatTabs435{justify-content:flex-start;padding-top:2px}'
+ +'#writeRow435{margin-top:2px}';
+ document.head.appendChild(st);
+ var prevOpen=window.openGiftPanel;
+ window.openGiftPanel=async function(toId,toName){
+  await prevOpen(toId,toName);
+  var p=document.getElementById('panel');
+  if(p&&!p.hidden)p.classList.add('giftSheet436');};
+ var prevClose=window.closePanel;
+ if(typeof prevClose==='function')window.closePanel=function(){
+  var p=document.getElementById('panel');if(p)p.classList.remove('giftSheet436');
+  return prevClose.apply(this,arguments);};
 })();
 </script>
 </body></html>
