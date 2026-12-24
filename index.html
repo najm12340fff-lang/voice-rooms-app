@@ -5926,4 +5926,48 @@ setInterval(()=>{
   return _edit421.apply(this,arguments);};
 })();
 </script>
+
+<script>
+/* ===== 4.27.0: compact room — written chat takes a small strip ===== */
+(function(){
+ var st=document.createElement('style');st.id='v427style';
+ st.textContent=
+ /* room stays fixed on screen: only the written chat scrolls, inside its own area */'#roomView.on{display:flex;flex-direction:column;overflow:hidden;padding-bottom:112px}'+'#roomView.on>*{flex:0 0 auto}'+'#reqBox{max-height:12dvh;overflow-y:auto}'+'#chatBox{flex:0 1 auto;min-height:0;max-height:30dvh;margin-top:auto;width:100%}'+
+ '.rhead{padding:6px 10px}.rhead b{font-size:15px}.rhead button{padding:5px 9px;font-size:12px;border-radius:8px}'+
+ '.hostSeat{margin:0}.hostSeat .av{width:46px!important;height:46px!important;font-size:22px!important}'+
+ '.seats{gap:5px 3px;padding:0 10px;max-width:470px;width:100%;max-height:36dvh;overflow-y:auto;scrollbar-width:none}'+'.seats::-webkit-scrollbar{display:none}'+
+ '.seat .av{width:40px;height:40px;font-size:17px}'+
+ '.seat .nm{font-size:10px;margin-top:1px;line-height:1.25}'+
+ '.seat .nm .vip{font-size:8px;padding:0 5px;margin-top:1px}'+
+ '.seat .nm .lvl{font-size:8px;padding:0 5px}.seat .nm .ttl{font-size:8px}'+
+ '#micReqBtn,#quizBtn,#inviteBtn,#roomBgBtn{padding:6px 10px;font-size:12px;border-radius:9px}'+
+ /* tools: one sideways row instead of several wrapped rows */
+ '.roomTools{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:5px;padding:6px 8px 2px;scrollbar-width:none}'+
+ '.roomTools::-webkit-scrollbar{display:none}'+
+ '.roomTools button{flex:0 0 auto;padding:5px 8px;font-size:11.5px;border-radius:8px;white-space:nowrap}'+
+ '#micTools417{display:contents}'+
+ '.aud{gap:6px;padding:5px 10px 0}.aud .av{width:30px;height:30px;font-size:14px}.aud button{font-size:9.5px}'+
+ /* written chat: small fixed strip, scrolls inside itself */
+ '#chatBox{overflow-y:auto;padding:6px 10px;gap:4px;scrollbar-width:thin}'+
+ '#chatBox .bubble{font-size:12.5px;line-height:1.4;padding:5px 9px;border-radius:12px;max-width:92%}'+
+ '#chatBox .bubble img{max-width:min(150px,55vw)}'+
+ '#chatBox .bubble audio{max-width:180px;height:30px}'+
+ '#typingBar{font-size:11px;padding:0 12px}'+
+ /* bottom bar slimmer */
+ '.rbar{gap:5px;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}'+
+ '#chatInput{min-height:42px;padding:9px 13px;font-size:15px;border-radius:13px}'+
+ '#sendBtn{min-height:42px;padding:9px 16px;font-size:15px;border-radius:13px}'+
+ '.rbar .ic{width:36px;height:36px;flex:0 0 36px;font-size:16px}'+
+ '@media(max-width:380px){.seat .av{width:38px;height:38px}.hostSeat .av{width:42px!important;height:42px!important}}';
+ document.head.appendChild(st);
+ /* tighten the action-buttons row spacing */
+ var mr=document.getElementById('micReqBtn');
+ if(mr&&mr.parentNode)mr.parentNode.style.marginTop='6px';
+ /* keep newest written message visible inside the small chat strip */
+ var cb=document.getElementById('chatBox');
+ if(cb&&window.MutationObserver)
+  new MutationObserver(function(){cb.scrollTop=cb.scrollHeight;})
+   .observe(cb,{childList:true});
+})();
+</script>
 </body></html>
