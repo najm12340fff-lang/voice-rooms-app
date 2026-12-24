@@ -2,7 +2,7 @@ const express=require('express'),http=require('http'),fs=require('fs'),path=requ
 const {Server}=require('socket.io');
 const app=express(),server=http.createServer(app);
 app.set('trust proxy',1);
-app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(),geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
+app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' ws: wss: https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
 function tokHash(t){return crypto.createHash('sha256').update(String(t||'')).digest('hex');}
 const io=new Server(server,{maxHttpBufferSize:2e6});
 app.use(express.json({limit:'1mb'}));
@@ -640,6 +640,33 @@ function roomRole(r,userId){if(!userId)return 'guest';const u=byId(userId);if(u&
 function canManage(r,userId){return ['owner','manager','mod','admin'].includes(roomRole(r,userId));}
 function canMicManage417(r,userId){return typeof canMicManage418==='function'?canMicManage418(r,userId):canManage(r,userId);}
 function canOwner(r,userId){return ['owner','admin'].includes(roomRole(r,userId));}
+/* ===== 4.32.0: strict room permissions. The room owner (and app admin)
+   holds every power. A supervisor/manager holds ONLY the permissions the
+   owner granted: stored per-user in r.modPerms; until the owner sets them,
+   a legacy mod keeps basic mic/seats/kick/chat (never camera, never room
+   settings, never managing mods) and a manager also room lock/entry.
+   Members/guests hold none. Every gate below is server-side; the client
+   only hides buttons. ===== */
+const ROOM_PERMS432=['mic','seats','kick','chat','room','settings','camera','mods'];
+const ROOM_PERM_DEFAULTS432={manager:{mic:true,seats:true,kick:true,chat:true,room:true},mod:{mic:true,seats:true,kick:true,chat:true,room:true}};
+function roomPerms432(r,userId){
+ const out={};for(const k of ROOM_PERMS432)out[k]=false;
+ if(!r||!userId)return out;
+ const role=roomRole(r,userId);
+ if(role==='owner'||role==='admin'){for(const k of ROOM_PERMS432)out[k]=true;return out;}
+ if(role==='manager'||role==='mod'){
+  const stored=(r.modPerms&&typeof r.modPerms==='object')?r.modPerms[userId]:null;
+  const base=ROOM_PERM_DEFAULTS432[role]||{};
+  for(const k of ROOM_PERMS432)out[k]=stored&&typeof stored==='object'&&k in stored?!!stored[k]:!!base[k];
+  /* mic control stays grant-based (4.18): explicit owner grant in
+     micManage or an explicit mic:true in modPerms; explicit mic:false
+     revokes even a manager. */
+  if(stored&&typeof stored==='object'&&'mic' in stored)out.mic=!!stored.mic;
+  else out.mic=!!(r.micManage&&r.micManage[userId]);
+ }
+ return out;}
+function canPerm432(r,userId,perm){return !!roomPerms432(r,userId)[perm];}
+function sanitizeModPerms432(v){const out={};if(v&&typeof v==='object')for(const k of ROOM_PERMS432)if(k in v)out[k]=!!v[k];return out;}
 function supportersOf(filter){const m={};for(const g of db.gifts){if(g.type!=='support')continue;if(filter&&!filter(g))continue;
  const k=g.fromId;if(!m[k])m[k]={userId:k,name:g.fromName,total:0,count:0};m[k].total+=g.cost||0;m[k].count++;}
  return Object.values(m).sort((a,b)=>b.total-a.total).map((x,i)=>Object.assign(x,{rank:i+1,badge:x.total>=5000?'👑 داعم ذهبي':x.total>=1000?'💎 داعم ألماسي':x.total>=200?'⭐ داعم مميز':'🤝 داعم'}));}
@@ -938,10 +965,10 @@ function rebuildRooms(){
   rooms=FIXED.map((name,i)=>{const id='room'+(i+1);const fx=db.fixedRooms[id]||{};
    if(prev[id]){Object.assign(prev[id],{language:prev[id].language||fx.language||'ar',interests:prev[id].interests||fx.interests||[],slowSec:prev[id].slowSec||fx.slowSec||0});return prev[id];}
    const sc=[8,9,12,15,20].includes(fx.seatsCount)?fx.seatsCount:9;
-   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,ownerClosed:!!fx.ownerClosed,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',micPolicyExceptions:fx.micPolicyExceptions||{},visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
+   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,ownerClosed:!!fx.ownerClosed,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',micPolicyExceptions:fx.micPolicyExceptions||{},modPerms:fx.modPerms||{},cameraAllowed:fx.cameraAllowed!==false,cameraBanned:fx.cameraBanned||{},visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
  for(const x of db.rooms){if(prev[x.id]){rooms.push(prev[x.id]);continue;}
   const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;
-  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,micPolicyBulk:!!x.micPolicyBulk,micPolicyById:x.micPolicyById||null,micPolicyByRole:x.micPolicyByRole||null,micPolicyByRank:x.micPolicyByRank||0,micPolicyByName:x.micPolicyByName||'',micPolicyExceptions:x.micPolicyExceptions||{},visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
+  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,micPolicyBulk:!!x.micPolicyBulk,micPolicyById:x.micPolicyById||null,micPolicyByRole:x.micPolicyByRole||null,micPolicyByRank:x.micPolicyByRank||0,micPolicyByName:x.micPolicyByName||'',micPolicyExceptions:x.micPolicyExceptions||{},modPerms:x.modPerms||{},cameraAllowed:x.cameraAllowed!==false,cameraBanned:x.cameraBanned||{},visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
  for(const r of rooms)if((!r.chatLog||!r.chatLog.length)&&db.roomChat&&Array.isArray(db.roomChat[r.id]))r.chatLog=db.roomChat[r.id].slice(-500);
 }
 rebuildRooms();
@@ -950,12 +977,12 @@ const broadcastRooms=()=>io.emit('rooms',roomList());
 const findRoom=s=>rooms.find(x=>x.id===s.data.roomId);
 const hostId=r=>r.ownerId||(r.seats[0]&&r.users[r.seats[0]]?r.users[r.seats[0]].userId:null);
 function sync(r){io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hostId(r),ownerId:r.ownerId,bg:r.bg||'',desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',
- seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},micOpenAllowed:r.micOpenAllowed!==false,micSeq:r.micSeq||0,micManage:r.micManage||{},count:Object.keys(r.users).length,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,private:!!r.passHash,
+ seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},modPerms:r.modPerms||{},cameraAllowed:r.cameraAllowed!==false,cameraBanned:r.cameraBanned||{},micOpenAllowed:r.micOpenAllowed!==false,micSeq:r.micSeq||0,micManage:r.micManage||{},count:Object.keys(r.users).length,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,private:!!r.passHash,
  supporters:supportersOf(g=>g.roomId===r.id).slice(0,10),gameScores:r.gameScores||{},ludo:ludoPub(r),
- seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],micLocked:!!(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId]),lockedBy:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byName:null,lockedByRole:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,r.users[id]):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
- users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],micLocked:!!(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId]),lockedBy:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byName:null,lockedByRole:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,u):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',frameCss:u.frameCss||'',hostBadge:!!u.hostBadge,title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId)})),requests:r.requests});}
+ seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],micLocked:!!(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId]),lockedBy:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byName:null,lockedByRole:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,r.users[id]):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),cameraOn:!!r.users[id].cameraOn,locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
+ users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],micLocked:!!(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId]),lockedBy:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byName:null,lockedByRole:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,u):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',frameCss:u.frameCss||'',hostBadge:!!u.hostBadge,title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId),cameraOn:!!u.cameraOn})),requests:r.requests});}
 function persistRoomMeta(r){if(!r)return;
- const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[],micLocksByUser:r.micLocksByUser||{},micOpenAllowed:r.micOpenAllowed!==false,micManage:r.micManage||{},micSeq:r.micSeq||0,micPolicyBulk:!!r.micPolicyBulk,micPolicyById:r.micPolicyById||null,micPolicyByRole:r.micPolicyByRole||null,micPolicyByRank:r.micPolicyByRank||0,micPolicyByName:r.micPolicyByName||'',micPolicyExceptions:r.micPolicyExceptions||{},suspended:!!r.suspended,ownerClosed:!!r.ownerClosed};
+ const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[],micLocksByUser:r.micLocksByUser||{},micOpenAllowed:r.micOpenAllowed!==false,micManage:r.micManage||{},micSeq:r.micSeq||0,micPolicyBulk:!!r.micPolicyBulk,micPolicyById:r.micPolicyById||null,micPolicyByRole:r.micPolicyByRole||null,micPolicyByRank:r.micPolicyByRank||0,micPolicyByName:r.micPolicyByName||'',micPolicyExceptions:r.micPolicyExceptions||{},modPerms:r.modPerms||{},cameraAllowed:r.cameraAllowed!==false,cameraBanned:r.cameraBanned||{},suspended:!!r.suspended,ownerClosed:!!r.ownerClosed};
  if(r.fixed){db.fixedRooms=db.fixedRooms||{};db.fixedRooms[r.id]=Object.assign({},db.fixedRooms[r.id]||{},fields);}
  else{const meta=db.rooms.find(x=>x.id===r.id);if(meta)Object.assign(meta,fields);}
  save();}
@@ -1107,7 +1134,7 @@ io.on('connection',s=>{
   const id='room-'+(++db.roomSeq)+'-'+Date.now().toString(36);
   const meta={id,name,ownerId:s.data.userId,ownerName:s.data.name,passHash:p.password?hash(String(p.password).slice(0,50)):null,
    desc:clean(p.desc,160),category:(CATEGORIES.includes(p.category)||((db.content&&db.content.categories)||[]).includes(p.category))?p.category:'عام',cover,bg,seatsCount:sc,
-   speakMode:p.speakMode==='request'?'request':'open',entryMode:p.entryMode==='friends'?'friends':'public',locked:false,suspended:false,mods:{},lockedSeats:[],visits:0,activity:0,createdAt:Date.now(),totalDuration:0,language:['ar','en','ur','hi','bn','tl','id','ms','tr','fr','es','pt','ru','zh','am','so'].includes(p.language)?p.language:'ar',interests:(Array.isArray(p.interests)?p.interests:String(p.interests||'').split(',')).map(x=>clean(x,30)).filter(Boolean).slice(0,8),slowSec:0};
+   speakMode:p.speakMode==='request'?'request':'open',entryMode:p.entryMode==='friends'?'friends':'public',locked:false,suspended:false,mods:{},modPerms:{},cameraAllowed:true,cameraBanned:{},lockedSeats:[],visits:0,activity:0,createdAt:Date.now(),totalDuration:0,language:['ar','en','ur','hi','bn','tl','id','ms','tr','fr','es','pt','ru','zh','am','so'].includes(p.language)?p.language:'ar',interests:(Array.isArray(p.interests)?p.interests:String(p.interests||'').split(',')).map(x=>clean(x,30)).filter(Boolean).slice(0,8),slowSec:0};
   db.rooms.push(meta);save();rooms.push({...meta,fixed:false,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});
   const meU=byId(s.data.userId);if(meU)addXp(meU,10);
   broadcastRooms();ack&&ack({ok:true,room:{id,name}});});
@@ -1164,11 +1191,11 @@ io.on('connection',s=>{
   ack&&ack({ok:true});});
  s.on('leave',()=>{const n=Date.now();s.data.leaveTimes=(s.data.leaveTimes||[]).filter(t=>n-t<60000);if(s.data.leaveTimes.length>=20)return;s.data.leaveTimes.push(n);leaveRoom(s);});
  s.on('seat',n=>{const r=findRoom(s);if(!r||!r.users[s.id])return;if(!s.data.userId){s.emit('roomError','المايك للمسجلين فقط، سجل دخولك 🎙️');return;}const u=r.users[s.id];
-   if(n===null){if(u.seat!==null)r.seats[u.seat]=null;u.seat=null;u.hand=false;u.approved=false;u.speaking=false;u.selfMuted=true;if(typeof micLog418==='function')micLog418(r,s,'seat-down',u,'نزول من المقعد');}
+   if(n===null){if(u.seat!==null)r.seats[u.seat]=null;u.seat=null;u.cameraOn=false;u.hand=false;u.approved=false;u.speaking=false;u.selfMuted=true;if(typeof micLog418==='function')micLog418(r,s,'seat-down',u,'نزول من المقعد');}
   else if(Number.isInteger(n)&&n>=0&&n<(r.seatsCount||9)&&r.seats[n]===null){
     if(s.data.userId)for(const sid of Object.keys(r.users)){const ou=r.users[sid];if(sid!==s.id&&ou.userId===s.data.userId&&ou.seat!==null){r.seats[ou.seat]=null;ou.seat=null;}}
-   if((r.lockedSeats||[]).includes(n)&&!canManage(r,s.data.userId))return s.emit('roomError','هذا المقعد مقفل 🔒');
-   if(r.speakMode==='request'&&!canManage(r,s.data.userId)&&u.seat===null&&!u.approved)return s.emit('roomError','ارفع يدك وانتظر قبول المشرف ✋');
+   if((r.lockedSeats||[]).includes(n)&&!canPerm432(r,s.data.userId,'seats'))return s.emit('roomError','هذا المقعد مقفل 🔒');
+   if(r.speakMode==='request'&&!canPerm432(r,s.data.userId,'mic')&&u.seat===null&&!u.approved)return s.emit('roomError','ارفع يدك وانتظر قبول المشرف ✋');
    if(u.seat!==null)r.seats[u.seat]=null;r.seats[n]=s.id;u.seat=n;u.hand=false;
    if(typeof applyMicState418==='function')applyMicState418(r,s);
    if(typeof micLog418==='function')micLog418(r,s,'seat-up',u,'صعود مقعد '+(n+1));}
@@ -1180,8 +1207,14 @@ io.on('connection',s=>{
     r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,at:Date.now()});
    if(!r.users[s.id].hand)r.requests=r.requests.filter(x=>x.socketId!==s.id);
    sync(r);});
- s.on('setMod',({userId,role}={})=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;
+ s.on('setMod',({userId,role}={})=>{const r=findRoom(s);if(!r)return;
+  const _own432=canOwner(r,s.data.userId);
+  if(!_own432&&!canPerm432(r,s.data.userId,'mods'))
+   return s.emit('roomError','إضافة/إزالة المشرفين لصاحب الروم فقط، أو مشرف منحه صاحب الروم هذي الصلاحية');
   const tid=+userId;if(!tid||tid===r.ownerId||!byId(tid)||(r.bannedUsers||[]).includes(tid))return;r.mods=r.mods||{};
+  if(!_own432&&(role==='manager'||r.mods[tid]==='manager'||tid===s.data.userId))
+   return s.emit('roomError','المشرف المخوّل يقدر يعيّن/يزيل مشرفين بس، مو مدير ولا نفسه ولا صاحب الروم');
+  if(!_own432&&role&&role!=='mod')return s.emit('roomError','تعيين المدير لصاحب الروم فقط');
   const _oldRole=r.mods[tid]||null;
   if(role==='manager'||role==='mod')r.mods[tid]=role;else delete r.mods[tid];
   if(_oldRole==='manager'&&role==='mod'&&r.micManage)delete r.micManage[tid];
@@ -1191,27 +1224,27 @@ io.on('connection',s=>{
   if(!role){if(r.micManage)delete r.micManage[tid];
    if(typeof applyMicLock418==='function')applyMicLock418(r,tid,s,'سحب صلاحية الإشراف','revoke');
    persistRoomMeta(r);}
-  notify(tid,role?('صرت '+(role==='manager'?'مدير':'مشرف')+' في روم '+r.name):('انشالت إشرافيتك من روم '+r.name),'invite');sync(r);broadcastRooms();});
- s.on('moveSeat',({socketId,to}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
+  if(!role&&r.modPerms)delete r.modPerms[tid];persistRoomMeta(r);if(typeof roomLog==='function')roomLog(r,role?'mod-add':'mod-remove',s.data.name,byId(tid).name+' '+(role||''));notify(tid,role?('صرت '+(role==='manager'?'مدير':'مشرف')+' في روم '+r.name):('انشالت إشرافيتك من روم '+r.name),'invite');sync(r);broadcastRooms();});
+ s.on('moveSeat',({socketId,to}={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'seats'))return s.emit('roomError','نقل المقاعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');
   const u=r.users[socketId];if(!u||!Number.isInteger(to)||to<0||to>=(r.seatsCount||9)||r.seats[to]!==null)return;
    if(['owner','manager'].includes(roomRole(r,u.userId))&&!canOwner(r,s.data.userId))return;
   if(u.seat!==null)r.seats[u.seat]=null;r.seats[to]=socketId;u.seat=to;sync(r);});
- s.on('removeSeat',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
+ s.on('removeSeat',socketId=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'seats'))return s.emit('roomError','إنزال الأعضاء لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');
   const u=r.users[socketId];if(!u||u.seat===null)return;
   if(typeof micRank418==='function'&&micRank418(r,u.userId)>=micRank418(r,s.data.userId)&&socketId!==s.id)
    return s.emit('roomError','ما تقدر تنزّل صاحب صلاحية أعلى أو مساوية');
   r.seats[u.seat]=null;u.seat=null;u.approved=false;u.speaking=false;
   if(typeof micLog418==='function')micLog418(r,s,'seat-remove',u,'إنزال إداري');
   io.to(socketId).emit('micDenied');sync(r);});
- s.on('lockSeat',({seat,locked}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
+ s.on('lockSeat',({seat,locked}={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'seats'))return s.emit('roomError','قفل المقاعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');
   if(!Number.isInteger(seat)||seat<0||seat>=(r.seatsCount||9))return;r.lockedSeats=r.lockedSeats||[];
   if(locked&&!r.lockedSeats.includes(seat))r.lockedSeats.push(seat);
   if(!locked)r.lockedSeats=r.lockedSeats.filter(x=>x!==seat);
   persistRoomMeta(r);sync(r);});
- s.on('lockRoom',v=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return s.emit('roomError','إغلاق/فتح الروم لصاحب الروم أو المشرف أو الأدمن فقط');r.locked=!!v;
+ s.on('lockRoom',v=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'room'))return s.emit('roomError','إغلاق/فتح الروم لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الدخول');r.locked=!!v;
   if(typeof roomLog==='function')roomLog(r,r.locked?'room-lock':'room-unlock',s.data.name,'');
   persistRoomMeta(r);sync(r);broadcastRooms();});
- s.on('editRoom',(p={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return s.emit('roomError','إدارة الغرفة لصاحب الروم أو المشرف أو الأدمن فقط');
+ s.on('editRoom',(p={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'settings'))return s.emit('roomError','إعدادات الروم لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الإعدادات');
   if(p.name)r.name=clean(p.name,40)||r.name;if(p.desc!==undefined)r.desc=clean(p.desc,160);
   if(CATEGORIES.includes(p.category)||((db.content&&db.content.categories)||[]).includes(p.category))r.category=p.category;
   if(p.speakMode)r.speakMode=p.speakMode==='request'?'request':'open';
@@ -1221,14 +1254,14 @@ io.on('connection',s=>{
    else if(typeof p.password==='string'&&p.password.length)r.passHash=hash(String(p.password).slice(0,50));
    if(['ar','en','ur','hi','bn','tl','id','ms','tr','fr','es','pt','ru','zh','am','so'].includes(p.language))r.language=p.language;
    if(p.interests!==undefined)r.interests=(Array.isArray(p.interests)?p.interests:String(p.interests||'').split(',')).map(x=>clean(x,30)).filter(Boolean).slice(0,8);
-   if(p.slowSec!==undefined&&canManage(r,s.data.userId))r.slowSec=Math.max(0,Math.min(120,Math.floor(+p.slowSec||0)));
+   if(p.slowSec!==undefined&&canPerm432(r,s.data.userId,'chat'))r.slowSec=Math.max(0,Math.min(120,Math.floor(+p.slowSec||0)));
   if([8,9,12,15,20].includes(+p.seatsCount)){const sc=+p.seatsCount;const occupied=r.seats.map((x,i)=>x?i:-1).filter(i=>i>=0);
    if(!occupied.some(i=>i>=sc)){r.seatsCount=sc;const old=r.seats;r.seats=Array(sc).fill(null);old.forEach((x,i)=>{if(i<sc)r.seats[i]=x;});}}
    if(typeof roomLog==='function')roomLog(r,'room-edit',s.data.name,r.name);
    persistRoomMeta(r);sync(r);broadcastRooms();});
  s.on('micRequest',()=>{const r=findRoom(s);if(!r||!r.users[s.id]||r.users[s.id].seat!==null)return;const n=Date.now();s.data.micReqTimes=(s.data.micReqTimes||[]).filter(t=>n-t<60000);if(s.data.micReqTimes.length>=10)return s.emit('roomError','طلبات مايك كثيرة، انتظر شوي');s.data.micReqTimes.push(n);
   if(!r.requests.some(x=>x.socketId===s.id))r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0});sync(r);});
- s.on('micDecision',({socketId,accept}={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
+ s.on('micDecision',({socketId,accept}={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'mic'))return s.emit('roomError','قرارات المايك لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك');
   r.requests=r.requests.filter(x=>x.socketId!==socketId);
   if(accept&&r.users[socketId]){r.users[socketId].approved=true;r.users[socketId].hand=false;const free=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
    if(free>=0){r.seats[free]=socketId;r.users[socketId].seat=free;
@@ -1267,7 +1300,7 @@ io.on('connection',s=>{
   sync(r);done({ok:true,muted:!!r.muted[socketId],adminMuted:false});});
  s.on('kick',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
   const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
-  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'الطرد لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'kick'))return done({ok:false,error:'الطرد لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الطرد'});
   const u=r.users[socketId];if(!u||socketId===s.id)return done({ok:false,error:'اختر عضوًا موجودًا غيرك'});
   const _rank={admin:6,owner:5,manager:4,mod:3,member:2,guest:1};
   const _ar=_rank[roomRole(r,s.data.userId)]||2,_tr=_rank[roomRole(r,u.userId)]||1;
@@ -1294,17 +1327,24 @@ io.on('connection',s=>{
    if(!_recvOnly){
     if(typeof micLog418==='function')micLog418(r,s,'signal-blocked',_u,'signal صوتي من مقفل/غير جالس');
     return;}}
+  /* 4.32 camera: a video m-line may only be SENT by a seated member whose
+     camera the server has marked on (own consent + owner policy). Answers
+     may carry recvonly video; sendrecv/sendonly video from a camera-off
+     sender is dropped so policy cannot be bypassed from the client. */
+  if(data.sdp&&data.sdp.sdp&&!_u.cameraOn){
+   const _vs=String(data.sdp.sdp).split(/m=video/)[1];
+   if(_vs&&/a=(sendrecv|sendonly)/.test(_vs.split(/\nm=/)[0]))return;}
   try{if(JSON.stringify(data).length>30000)return;}catch(e){return;}
   io.to(to).emit('signal',{from:s.id,data});});
  const rate=()=>{const now=Date.now();s.data.msgTimes=(s.data.msgTimes||[]).filter(t=>now-t<5000);if(now-s.data.lastChat<350||s.data.msgTimes.length>=6){s.emit('roomError','هدّي شوي 😅 رسائل كثيرة بسرعة');return false;}s.data.lastChat=now;s.data.msgTimes.push(now);return true;};
  s.on('chat',(payload,ack)=>{const r=findRoom(s);if(!r)return ack&&ack({ok:false,error:'مو بالروم'});
   const isObj=payload&&typeof payload==='object';
    const t=clean(isObj?payload.text:payload,1000);
-   if(r.chatMutedUntil&&r.chatMutedUntil>Date.now()&&!canManage(r,s.data.userId))return ack&&ack({ok:false,error:'الشات مكتوم مؤقتًا من المشرف 🔇'});
-   if(r.slowSec&&!canManage(r,s.data.userId)&&Date.now()-(s.data.lastRoomChatAt||0)<r.slowSec*1000)return ack&&ack({ok:false,error:'الوضع البطيء مفعّل: انتظر '+r.slowSec+' ثواني بين الرسائل 🐢'});
+   if(r.chatMutedUntil&&r.chatMutedUntil>Date.now()&&!canPerm432(r,s.data.userId,'chat'))return ack&&ack({ok:false,error:'الشات مكتوم مؤقتًا من المشرف 🔇'});
+   if(r.slowSec&&!canPerm432(r,s.data.userId,'chat')&&Date.now()-(s.data.lastRoomChatAt||0)<r.slowSec*1000)return ack&&ack({ok:false,error:'الوضع البطيء مفعّل: انتظر '+r.slowSec+' ثواني بين الرسائل 🐢'});
    const _ab=abuseCheck(s.data.userId||s.id,t);if(_ab)return ack&&ack({ok:false,error:_ab});
   const _cu0=s.data.userId?byId(s.data.userId):null;
-  if(/https?:\/\/|www\./i.test(t)&&(!_cu0||(_cu0.created&&Date.now()-_cu0.created<86400000)&&!canManage(r,s.data.userId)))
+  if(/https?:\/\/|www\./i.test(t)&&(!_cu0||(_cu0.created&&Date.now()-_cu0.created<86400000)&&!canPerm432(r,s.data.userId,'chat')))
    return ack&&ack({ok:false,error:'الروابط غير مسموحة للضيوف والحسابات الجديدة أول يوم 🔗'});
   const sticker=(isObj&&typeof stickerAllowed==='function'&&stickerAllowed(s.data.userId?byId(s.data.userId):null,clean(payload.sticker,16)))?clean(payload.sticker,16):'';
   if(!t&&!sticker)return ack&&ack({ok:false,error:'رسالة فاضية'});
@@ -1329,14 +1369,14 @@ io.on('connection',s=>{
   if(i>=0)m.reactions[e].splice(i,1);else m.reactions[e].push(key);
   persistRoomChat(r);io.to(r.id).emit('chatReact',{id,reactions:m.reactions});});
  s.on('chatDelete',p=>{const id=(p&&typeof p==='object')?p.id:p;const r=findRoom(s);if(!r)return;const m=(r.chatLog||[]).find(x=>x.id===id);
-  if(!m)return;const _own=(s.data.userId&&m.userId===s.data.userId)||(m.socketId&&m.socketId===s.id);if(!_own&&!canManage(r,s.data.userId))return s.emit('roomError','حذف الرسالة لصاحبها أو المشرف');
+  if(!m)return;const _own=(s.data.userId&&m.userId===s.data.userId)||(m.socketId&&m.socketId===s.id);if(!_own&&!canPerm432(r,s.data.userId,'chat'))return s.emit('roomError','حذف رسائل غيرك لصاحب الروم أو مشرف منحه صاحب الروم صلاحية الشات');
   r.chatLog=r.chatLog.filter(x=>x.id!==id);persistRoomChat(r);
    if(typeof roomLog==='function')roomLog(r,'chat-delete',s.data.name,'رسالة محذوفة');
   io.to(r.id).emit('chatDelete',{id});});
  s.on('chatHistory',(p,ack)=>{const cb=typeof p==='function'?p:ack;const r=findRoom(s);if(cb)cb({ok:!!r,messages:r?(r.chatLog||[]).slice(-10):[]});});
  s.on('banUser',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
   const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
-  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'kick'))return done({ok:false,error:'الحظر لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الطرد/الحظر'});
   const t=io.sockets.sockets.get(socketId);if(!t||socketId===s.id)return done({ok:false,error:'اختر عضوًا موجودًا غيرك'});
    if(!t.data.userId){db.guestBans=db.guestBans||{};
     const _ip=(t.handshake&&t.handshake.address)||'';
@@ -1365,7 +1405,7 @@ io.on('connection',s=>{
  s.on('react',e=>{const r=findRoom(s),x=clean(e,8);if(!r||!['❤️','⭐','😂','👏','🔥','😍','🥳','👍','🌹','💎','🎉','😎'].includes(x))return;const now=Date.now();s.data.reactTimes=(s.data.reactTimes||[]).filter(t=>now-t<10000);if(s.data.reactTimes.length>=5)return s.emit('roomError','هدّي التفاعلات شوي 😅');s.data.reactTimes.push(now);io.to(r.id).emit('react',{name:s.data.name,userId:s.data.userId,emoji:x,at:now});});
  s.on('voice',d=>{if(!s.data.userId)return;if(!rate())return;const r=findRoom(s);if(!r||!r.users[s.id])return;
   const u=r.users[s.id];const _lock=typeof micLock418==='function'?micLock418(r,s.data.userId):null;
-  if(u.seat===null||_lock||r.muted[s.id]||(r.micOpenAllowed===false&&!(typeof canMicManage418==='function'&&canMicManage418(r,s.data.userId)))||(r.chatMutedUntil&&r.chatMutedUntil>Date.now()&&!canManage(r,s.data.userId))){
+  if(u.seat===null||_lock||r.muted[s.id]||(r.micOpenAllowed===false&&!(typeof canMicManage418==='function'&&canMicManage418(r,s.data.userId)))||(r.chatMutedUntil&&r.chatMutedUntil>Date.now()&&!canPerm432(r,s.data.userId,'chat'))){
    s.emit('roomError','المايك مقفل أو ممنوع حاليًا، ما تقدر ترسل صوتية 🔒');return;}
   if(validAudio(d))io.to(r.id).emit('voice',{name:s.data.name,vip:s.data.vip||0,data:d});});
  s.on('dm',({toUserId,text,image,sticker,replyTo,audio}={},ack)=>{const _ack=r=>{if(typeof ack==='function')ack(r);};const _now=Date.now();s.data.dmTimes=(s.data.dmTimes||[]).filter(x=>_now-x<10000);if(s.data.dmTimes.length>=30)return _ack({ok:false,reason:'rate',error:'رسائل كثيرة بسرعة، انتظر شوي وحاول'});s.data.dmTimes.push(_now);if(!s.data.userId)return _ack({ok:false,reason:'guest',error:DM_DENY_TEXT.guest});
@@ -1390,7 +1430,7 @@ io.on('connection',s=>{
    if(!(target.mutedChats||[]).includes('u'+s.data.userId))notify(target.id,'رسالة خاصة من '+s.data.name,'dm');});
   s.on('invite',({userId}={})=>{if(!rate())return;const r=findRoom(s);if(!r||!userId)return;const _t=byId(+userId);if(!_t||!s.data.userId)return;if(typeof privacyModeAllowed418==='function'&&!privacyModeAllowed418(byId(s.data.userId),_t,(_t.privacy&&_t.privacy.roomInviteFrom)||'all'))return s.emit('roomError','هذا الشخص ما يستقبل دعوات روم منك');notify(+userId,s.data.name+' دعاك لروم '+r.name,'invite');
   for(const x of io.sockets.sockets.values())if(x.data.userId===+userId)x.emit('invite',{from:s.data.name,roomId:r.id,roomName:r.name});});
- s.on('setRoomBg',bg=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
+ s.on('setRoomBg',bg=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'settings'))return s.emit('roomError','خلفية الروم لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الإعدادات');
   const presets=[''].concat(BG_CATALOG.map(b=>b.id)).concat(((db.content&&db.content.backgrounds)||[]).map(b=>b.id));const v=String(bg||'');
   if(!presets.includes(v)&&!(validImg(v))&&!/^(linear|radial)-gradient\([#0-9a-zA-Z,%() .\-]+\)$/.test(v))return s.emit('bgError','خلفية غير صالحة');
   r.bg=v;persistRoomMeta(r);
@@ -1660,7 +1700,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.31.0';
+const APP_VERSION='4.32.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -1786,13 +1826,13 @@ app.post('/api/rooms/transfer-owner',auth,(q,r)=>{
 app.get('/api/rooms/manage-info',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
- if(!canManage(room,q.user.id))return r.status(403).json({error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
+ if(!canPerm432(room,q.user.id,'kick')&&!canOwner(room,q.user.id))return r.status(403).json({error:'القائمة السوداء لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الطرد/الحظر'});
  r.json({banned:(room.bannedUsers||[]).map(id=>byId(id)).filter(Boolean).map(u=>pub(u)),
   activityLog:(room.activityLog||[]).slice(0,100),ownerId:room.ownerId,ownerName:room.ownerName,mods:room.mods||{}});});
 app.post('/api/rooms/ban',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.body.roomId,40));const t=byId(+q.body.userId);
  if(!room||!t)return r.status(400).json({error:'الروم أو المستخدم غير موجود'});
- if(!canManage(room,q.user.id))return r.status(403).json({error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
+ if(!canPerm432(room,q.user.id,'kick'))return r.status(403).json({error:'الحظر لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الطرد/الحظر'});
  if(t.id===room.ownerId||t.isAdmin||t.id===q.user.id||(['manager','mod'].includes(roomRole(room,t.id))&&!canOwner(room,q.user.id)))return r.status(403).json({error:'لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين'});
  room.bannedUsers=room.bannedUsers||[];
  if(q.body.ban===false){room.bannedUsers=room.bannedUsers.filter(x=>x!==t.id);roomLog(room,'unban',q.user.name,t.name);}
@@ -2527,7 +2567,7 @@ app.post('/api/friends/cancel',auth,(q,r)=>{const t=byId(+q.body.id);
 app.post('/api/rooms/owner-close',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.body.roomId,40));
  if(!room||room.fixed)return r.status(400).json({error:'الروم غير موجود أو ثابت'});
- if(!canManage(room,q.user.id))return r.status(403).json({error:'إغلاق/فتح الروم لصاحب الروم أو المشرف أو الأدمن فقط'});
+ if(!canPerm432(room,q.user.id,'room'))return r.status(403).json({error:'إغلاق/فتح الروم لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الدخول'});
  room.ownerClosed=!!q.body.closed;
  const meta=db.rooms.find(x=>x.id===room.id);if(meta)meta.ownerClosed=room.ownerClosed;
  if(room.ownerClosed){io.to(room.id).emit('kicked','أغلق إدارة الروم الروم');
@@ -2658,7 +2698,7 @@ app.get('/api/rooms/chat-search',auth,(q,r)=>{
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
  if(!Object.values(room.users).some(u=>u.userId===q.user.id)&&room.ownerId!==q.user.id&&!q.user.isAdmin)
   return r.status(403).json({error:'ادخل الروم أول'});
- const _hist=(canManage(room,q.user.id)?(room.chatLog||[]):(room.chatLog||[]).slice(-10));r.json({results:_hist.filter(m=>!t||(m.text||'').toLowerCase().includes(t)).slice(-50),scope:canManage(room,q.user.id)?'moderation':'latest10'});});
+ const _hist=(canPerm432(room,q.user.id,'chat')?(room.chatLog||[]):(room.chatLog||[]).slice(-10));r.json({results:_hist.filter(m=>!t||(m.text||'').toLowerCase().includes(t)).slice(-50),scope:canPerm432(room,q.user.id,'chat')?'moderation':'latest10'});});
 
 // ===== Stage 2 (v4.4.0): families, moments/posts, domino + games center =====
 // Real server+db features. No gambling, no cash/random paid prizes; game
@@ -3449,7 +3489,7 @@ function emitMicQueue(r){
  const q=queuePub(r);
  for(const sid of Object.keys(r.users||{})){
   const sk=io.sockets.sockets.get(sid);if(!sk)continue;
-  const mgr=canManage(r,sk.data.userId);
+  const mgr=canPerm432(r,sk.data.userId,'mic');
   const mine=q.findIndex(x=>x.socketId===sid);
    sk.emit('micQueue',{roomId:r.id,queue:q,myPosition:mine>=0?mine+1:0,isManager:!!mgr});
  }
@@ -3549,7 +3589,7 @@ io.on('connection',s=>{
   const r=findRoom(s);
   const done=o=>{if(typeof ack==='function')ack(o);};
   if(!r||!r.users[s.id])return done({ok:false,error:'مو بالغرفة'});
-  if(!canManage(r,s.data.userId)){s.emit('roomError','تثبيت الرسائل لمالك الغرفة أو مشرفيها 📌');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!canPerm432(r,s.data.userId,'chat')){s.emit('roomError','تثبيت الرسائل لصاحب الروم أو مشرف منحه صاحب الروم صلاحية الشات 📌');return done({ok:false,error:'ما عندك صلاحية الشات'});}
   const m=(r.chatLog||[]).find(x=>x.id===clean(id,60));
   if(!m)return done({ok:false,error:'الرسالة غير موجودة'});
   r.pinned={id:m.id,name:m.name,userId:m.userId||null,text:clean(m.text,500),sticker:m.sticker||null,
@@ -3563,7 +3603,7 @@ io.on('connection',s=>{
   const r=findRoom(s);
   const done=o=>{if(typeof cb==='function')cb(o);};
   if(!r||!r.users[s.id])return done({ok:false,error:'مو بالغرفة'});
-  if(!canManage(r,s.data.userId)){s.emit('roomError','إلغاء التثبيت لمالك الغرفة أو مشرفيها 📌');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!canPerm432(r,s.data.userId,'chat')){s.emit('roomError','إلغاء التثبيت لصاحب الروم أو مشرف منحه صاحب الروم صلاحية الشات 📌');return done({ok:false,error:'ما عندك صلاحية الشات'});}
   r.pinned=null;savePinned(r);emitPinned(r);
   if(typeof roomLog==='function')roomLog(r,'unpin',s.data.name,'');
   done({ok:true,pinned:null});
@@ -3598,7 +3638,7 @@ io.on('connection',s=>{
  s.on('micMove',({socketId,dir,toIndex}={},ack)=>{
   const r=findRoom(s);
   const done=o=>{if(typeof ack==='function')ack(o);};
-  if(!r||!canManage(r,s.data.userId)){s.emit('roomError','ترتيب قائمة المايك للمشرفين فقط');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!r||!canPerm432(r,s.data.userId,'mic')){s.emit('roomError','ترتيب قائمة المايك لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك');return done({ok:false,error:'ما عندك صلاحية المايك'});}
   enrichQueue(r);
   const i=r.requests.findIndex(x=>x.socketId===socketId);
   if(i<0)return done({ok:false,error:'الطلب غير موجود'});
@@ -3614,7 +3654,7 @@ io.on('connection',s=>{
  s.on('micDecision',({socketId,accept}={})=>{
   const r=findRoom(s);if(!r)return;
   // existing handler already ran: if accepted but no free seat, restore to queue front
-  if(accept&&canManage(r,s.data.userId)&&r.users[socketId]&&r.users[socketId].seat===null
+  if(accept&&canPerm432(r,s.data.userId,'mic')&&r.users[socketId]&&r.users[socketId].seat===null
      &&!r.requests.some(x=>x.socketId===socketId)){
    const tu=r.users[socketId];
    r.requests.unshift({socketId,name:tu.name,userId:tu.userId,vip:tu.vip||0,at:Date.now()});
@@ -3627,7 +3667,7 @@ io.on('connection',s=>{
  s.on('seatInvite',({socketId,userId,seat}={},ack)=>{
   const r=findRoom(s);
   const done=o=>{if(typeof ack==='function')ack(o);};
-  if(!r||!canManage(r,s.data.userId)){s.emit('roomError','دعوة عضو لمقعد للمشرفين فقط');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!r||!canPerm432(r,s.data.userId,'seats')){s.emit('roomError','دعوة عضو لمقعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');return done({ok:false,error:'ما عندك صلاحية المقاعد'});}
   let tid=socketId;
   if(!tid&&userId){const e=Object.entries(r.users).find(([,u])=>u.userId===+userId);tid=e&&e[0];}
   const tu=tid&&r.users[tid];
@@ -3670,7 +3710,7 @@ io.on('connection',s=>{
  s.on('seatRaise',({socketId,seat}={},ack)=>{
   const r=findRoom(s);
   const done=o=>{if(typeof ack==='function')ack(o);};
-  if(!r||!canManage(r,s.data.userId)){s.emit('roomError','رفع الأعضاء للمقاعد للمشرفين فقط');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!r||!canPerm432(r,s.data.userId,'seats')){s.emit('roomError','رفع الأعضاء للمقاعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');return done({ok:false,error:'ما عندك صلاحية المقاعد'});}
   const u=r.users[socketId];if(!u)return done({ok:false,error:'العضو مو بالغرفة'});
    if(!u.userId)return done({ok:false,error:'الضيف ما يصعد على مقعد، يسجل دخوله أول'});
   if(u.seat!==null)return done({ok:false,error:'العضو على مقعد أصلًا'});
@@ -3689,7 +3729,7 @@ io.on('connection',s=>{
   const cb=typeof ack==='function'?ack:null;
   const r=findRoom(s);
   const done=o=>{if(cb)cb(o);};
-  if(!r||!canManage(r,s.data.userId)){s.emit('roomError','إنزال الأعضاء من المقاعد للمشرفين فقط');return done({ok:false,error:'للمشرفين فقط'});}
+  if(!r||!canPerm432(r,s.data.userId,'seats')){s.emit('roomError','إنزال الأعضاء من المقاعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');return done({ok:false,error:'ما عندك صلاحية المقاعد'});}
   const u=r.users[socketId];if(!u||u.seat===null)return done({ok:false,error:'العضو مو على مقعد'});
   const trole=roomRole(r,u.userId);
   if(trole==='owner')return done({ok:false,error:'لا يمكن إنزال مالك الغرفة'});
@@ -4087,14 +4127,14 @@ io.on('connection',s=>{
    x.emit('ludoInvite',{from:s.data.name,roomId:room.id,roomName:room.name});});
  s.on('setSlowMode',({seconds}={},ack)=>{
   const r=findRoom(s);const done=o=>{if(typeof ack==='function')ack(o);};
-  if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'للمشرفين فقط'});
+  if(!r||!canPerm432(r,s.data.userId,'chat'))return done({ok:false,error:'ما عندك صلاحية الشات من صاحب الروم'});
   r.slowSec=Math.max(0,Math.min(120,Math.floor(+seconds||0)));
   persistRoomMeta(r);sync(r);
   io.to(r.id).emit('chat',{name:'🐢 الغرفة',text:r.slowSec?('فعّل المشرف الوضع البطيء: رسالة كل '+r.slowSec+' ثواني'):'أوقف المشرف الوضع البطيء'});
   done({ok:true,slowSec:r.slowSec});});
  s.on('setChatMute',({minutes}={},ack)=>{
   const r=findRoom(s);const done=o=>{if(typeof ack==='function')ack(o);};
-  if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'للمشرفين فقط'});
+  if(!r||!canPerm432(r,s.data.userId,'chat'))return done({ok:false,error:'ما عندك صلاحية الشات من صاحب الروم'});
   const mins=Math.max(0,Math.min(1440,Math.floor(+minutes||0)));
   r.chatMutedUntil=mins?Date.now()+mins*60000:0;sync(r);
   io.to(r.id).emit('chat',{name:'🔇 الغرفة',text:mins?('كتم المشرف الشات '+mins+' دقيقة'):'فك المشرف كتم الشات'});
@@ -5158,7 +5198,10 @@ function canMicManage418(r,uid){
  if(!r||!uid)return false;
  const role=micRole418(r,uid);
  if(['appOwner','owner','admin'].includes(role))return true;
- if(['manager','mod'].includes(role))return !!(r.micManage&&r.micManage[uid]);
+ if(['manager','mod'].includes(role)){
+  const _st=(r.modPerms&&typeof r.modPerms==='object')?r.modPerms[uid]:null;
+  if(_st&&typeof _st==='object'&&'mic' in _st)return !!_st.mic;
+  return !!(r.micManage&&r.micManage[uid]);}
  return false;}
 function micLock418(r,uid){return (uid&&r.micLocksByUser)?r.micLocksByUser[uid]||null:null;}
 function canUnlock418(r,actorId,lock){
@@ -5290,8 +5333,8 @@ function clearAdminMic425(r,targetUserId,actorSocket,reason){
 app.get('/api/rooms/mic-log',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
- if(!canManage(room,q.user.id))
-  return r.status(403).json({error:'سجل المايك لصاحب الروم أو المشرف أو الأدمن فقط'});
+ if(!canPerm432(room,q.user.id,'mic'))
+  return r.status(403).json({error:'سجل المايك لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك'});
  r.json({roomId:room.id,micOpenAllowed:room.micOpenAllowed!==false,micSeq:room.micSeq||0,micPolicyByName:room.micPolicyByName||'',micPolicyByRole:room.micPolicyByRole||null,
   micManage:room.micManage||{},log:(db.micLogs&&db.micLogs[room.id])||[]});});
 io.on('connection',s=>{
@@ -5336,7 +5379,7 @@ io.on('connection',s=>{
   sync(r);done417(ack,{ok:true,locked:!!locked,seq:r.micSeq||0});});
  s.on('micLockAll',({locked,reason}={},ack)=>{
   if(!micRateOk418(s,'admin'))return done417(ack,{ok:false,error:'أوامر مايك كثيرة بسرعة، انتظر شوي'});
-  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done417(ack,{ok:false,error:'قفل/فتح كل المايكات لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const r=findRoom(s);if(!r||!canMicManage417(r,s.data.userId))return done417(ack,{ok:false,error:'قفل/فتح كل المايكات لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك'});
   if(locked&&!canChangeMicPolicy418(r,s.data.userId))
    return done417(ack,{ok:false,error:'سياسة المايك وضعها '+(r.micPolicyByName||'إدارة أعلى')+' — قراره ما ينعكس بصلاحيتك'});
   let n=0;
@@ -5380,7 +5423,7 @@ io.on('connection',s=>{
   done417(ack,{ok:true,count:n,locked:!!locked,micOpenAllowed:r.micOpenAllowed!==false});});
  s.on('micOpenPolicy',({allowed}={},ack)=>{
   if(!micRateOk418(s,'admin'))return done417(ack,{ok:false,error:'أوامر مايك كثيرة بسرعة، انتظر شوي'});
-  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done417(ack,{ok:false,error:'منع/سماح فتح المايكات لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const r=findRoom(s);if(!r||!canMicManage417(r,s.data.userId))return done417(ack,{ok:false,error:'منع/سماح فتح المايكات لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك'});
   if(!canChangeMicPolicy418(r,s.data.userId))
    return done417(ack,{ok:false,error:'سياسة المايك وضعها '+(r.micPolicyByName||'إدارة أعلى')+' — قراره ما ينعكس بصلاحيتك'});
   const before=r.micOpenAllowed!==false;
@@ -5482,6 +5525,93 @@ app.use((err,q,r,n)=>{console.error('route error',err&&err.message);
  if(r.headersSent)return n(err);
  r.status(500).json({error:'صار خطأ بالخادم، حاول مرة ثانية'});});
 
+/* ===== 4.32.0: camera permission system + owner-assigned mod perms =====
+   Camera rules (server-enforced):
+   - Nobody can switch another user's camera ON. Ever. Opening requires
+     the user's own cameraSelf (their consent + browser permission).
+   - The room owner controls whether cameras are allowed in the room at
+     all (cameraPolicy) and per-user camera bans (cameraUser). A
+     supervisor may do either ONLY with the explicit 'camera' permission
+     granted by the owner, and never against the owner/app admin.
+   - Disabling the policy force-closes every non-owner camera at once.
+   - setModPerms is owner/app-admin only: a supervisor can never grant
+     themselves or anyone else permissions (no privilege escalation). */
+io.on('connection',s=>{
+ const done432=(ack,v)=>{if(typeof ack==='function')ack(v);};
+ const isOwner432=r=>canOwner(r,s.data.userId);
+ s.on('cameraSelf',({on}={},ack)=>{
+  const r=findRoom(s);if(!r||!r.users[s.id])return done432(ack,{ok:false,error:'مو بالروم'});
+  const u=r.users[s.id];
+  if(!on){u.cameraOn=false;if(typeof roomLog==='function')roomLog(r,'camera-off',s.data.name,'');
+   sync(r);io.to(r.id).emit('cameraState',{socketId:s.id,userId:s.data.userId,on:false});
+   return done432(ack,{ok:true,on:false});}
+  if(!s.data.userId)return done432(ack,{ok:false,error:'الكاميرا للمسجلين فقط'});
+  if(u.seat===null||u.seat===undefined)return done432(ack,{ok:false,error:'اطلع على مقعد أول عشان تفتح الكاميرا 📷'});
+  if(r.cameraBanned&&r.cameraBanned[s.data.userId]&&!isOwner432(r))
+   return done432(ack,{ok:false,error:'صاحب الروم منع كاميرتك في هذا الروم 🚫'});
+  if(r.cameraAllowed===false&&!isOwner432(r))
+   return done432(ack,{ok:false,error:'الكاميرا ممنوعة في هذا الروم من صاحب الروم 📷'});
+  u.cameraOn=true;if(typeof roomLog==='function')roomLog(r,'camera-on',s.data.name,'');
+  sync(r);io.to(r.id).emit('cameraState',{socketId:s.id,userId:s.data.userId,on:true});
+  done432(ack,{ok:true,on:true});});
+ s.on('cameraPolicy',({allowed}={},ack)=>{
+  const r=findRoom(s);if(!r)return done432(ack,{ok:false,error:'مو بالروم'});
+  if(!canPerm432(r,s.data.userId,'camera'))
+   return done432(ack,{ok:false,error:'التحكم بالكاميرا لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الكاميرا'});
+  r.cameraAllowed=!!allowed;
+  let closed=0;
+  if(!allowed)for(const sid of Object.keys(r.users)){
+   const u=r.users[sid];if(!u.cameraOn)continue;
+   if(['owner','admin'].includes(roomRole(r,u.userId)))continue;
+   u.cameraOn=false;closed++;io.to(sid).emit('cameraForceOff',{byName:s.data.name,reason:'policy'});}
+  if(typeof roomLog==='function')roomLog(r,allowed?'camera-allow':'camera-deny',s.data.name,closed?('أُغلقت '+closed+' كاميرا'):'');
+  persistRoomMeta(r);sync(r);
+  io.to(r.id).emit('cameraPolicy',{allowed:!!allowed,byName:s.data.name});
+  done432(ack,{ok:true,allowed:!!allowed,closed});});
+ s.on('cameraUser',({socketId,userId,action}={},ack)=>{
+  const r=findRoom(s);if(!r)return done432(ack,{ok:false,error:'مو بالروم'});
+  if(action==='on')return done432(ack,{ok:false,error:'ما أحد يقدر يفتح كاميرا غيره — الفتح بموافقة صاحب الكاميرا نفسه 📷'});
+  if(!canPerm432(r,s.data.userId,'camera'))
+   return done432(ack,{ok:false,error:'التحكم بكاميرات الأعضاء لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الكاميرا'});
+  const t=socketId?r.users[socketId]:Object.values(r.users).find(u=>u.userId===+userId);
+  const tid=t?t.userId:+userId;
+  if(!tid||!byId(tid))return done432(ack,{ok:false,error:'العضو مو بالروم'});
+  if(tid===r.ownerId||byId(tid).isAdmin)
+   return done432(ack,{ok:false,error:'ما تقدر تتحكم بكاميرا صاحب الروم أو إدارة التطبيق'});
+  if(tid===s.data.userId)return done432(ack,{ok:false,error:'كاميرتك تتحكم فيها أنت من زر الكاميرا 📷'});
+  r.cameraBanned=r.cameraBanned||{};
+  if(action==='ban'){r.cameraBanned[tid]=true;}
+  else if(action==='unban'){delete r.cameraBanned[tid];}
+  else if(action!=='off')return done432(ack,{ok:false,error:'إجراء غير معروف'});
+  if(action==='off'||action==='ban'){
+   for(const sid of Object.keys(r.users))if(r.users[sid].userId===tid&&r.users[sid].cameraOn){
+    r.users[sid].cameraOn=false;io.to(sid).emit('cameraForceOff',{byName:s.data.name,reason:action});}}
+  if(typeof roomLog==='function')roomLog(r,'camera-'+action,s.data.name,byId(tid).name);
+  persistRoomMeta(r);sync(r);
+  done432(ack,{ok:true,action,banned:!!r.cameraBanned[tid]});});
+ s.on('setModPerms',({userId,perms}={},ack)=>{
+  const r=findRoom(s);if(!r)return done432(ack,{ok:false,error:'مو بالروم'});
+  if(!isOwner432(r))
+   return done432(ack,{ok:false,error:'تعيين صلاحيات المشرفين لصاحب الروم فقط — المشرف ما يقدر يمنح صلاحيات لنفسه أو غيره'});
+  const tid=+userId;
+  if(!tid||tid===r.ownerId||!byId(tid)||!['manager','mod'].includes(roomRole(r,tid)))
+   return done432(ack,{ok:false,error:'عيّنه مشرفًا أول، بعدين حدّد صلاحياته'});
+  r.modPerms=r.modPerms||{};
+  const clean432=sanitizeModPerms432(perms);
+  r.modPerms[tid]=clean432;
+  /* keep the 4.18 mic grant in sync with the explicit mic permission */
+  r.micManage=r.micManage||{};
+  if(clean432.mic)r.micManage[tid]=true;else delete r.micManage[tid];
+  if(typeof roomLog==='function')roomLog(r,'mod-perms',s.data.name,byId(tid).name+': '+ROOM_PERMS432.filter(k=>clean432[k]).join(','));
+  persistRoomMeta(r);sync(r);
+  notify(tid,'حدّث صاحب الروم صلاحياتك في روم '+r.name,'invite');
+  done432(ack,{ok:true,perms:roomPerms432(r,tid)});});
+ s.on('roomPerms',(_p,ack)=>{
+  const r=findRoom(s);if(!r)return done432(ack,{ok:false,error:'مو بالروم'});
+  done432(ack,{ok:true,role:roomRole(r,s.data.userId),perms:roomPerms432(r,s.data.userId),
+   cameraAllowed:r.cameraAllowed!==false,
+   cameraBanned:!!(s.data.userId&&r.cameraBanned&&r.cameraBanned[s.data.userId])});});
+});
 // Load from Supabase (if configured) before accepting any requests.
 supaLoad().then(
  ()=>server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000))),

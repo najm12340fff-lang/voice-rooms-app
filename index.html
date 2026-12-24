@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.31.0';
+const APP_VERSION='4.32.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6025,6 +6025,260 @@ setInterval(()=>{
   b.onclick=window.adminPruneOwnerless;
   box.appendChild(b);
  };
+})();
+</script>
+<script>
+/* ===== 4.32.0: strict room permissions + camera (owner-controlled) =====
+   Owner holds every power. A supervisor sees/uses only the permissions
+   the owner granted (server enforces; this only mirrors for the UI).
+   Camera: only the user themselves can open theirs (consent); the owner
+   (or a supervisor with the explicit camera permission) can allow/deny
+   cameras in the room and close/ban a member's camera — never open it. */
+(function(){
+ var PERMS432=['mic','seats','kick','chat','room','settings','camera','mods'];
+ var PERM_LABEL432={mic:'🎙️ التحكم بالمايك',seats:'🪑 المقاعد (نقل/إنزال/قفل)',kick:'🚪 الطرد والحظر',chat:'💬 الشات (تثبيت/حذف/بطيء)',room:'🔐 الدخول (قفل/إغلاق الروم)',settings:'⚙️ إعدادات الروم والخلفية',camera:'📷 التحكم بالكاميرا',mods:'🛡️ إضافة/إزالة مشرفين'};
+ function myPerms432(){
+  var out={};PERMS432.forEach(function(k){out[k]=false;});
+  if(typeof me==='undefined'||!me||typeof lastSync==='undefined'||!lastSync)return out;
+  var role=myRoomRole();
+  if(role==='owner'||role==='admin'||lastSync.ownerId===me.id||me.isAdmin){
+   PERMS432.forEach(function(k){out[k]=true;});return out;}
+  if(role==='manager'||role==='mod'){
+   var base=role==='manager'?{mic:1,seats:1,kick:1,chat:1,room:1}:{mic:1,seats:1,kick:1,chat:1,room:1};
+   var stored=lastSync.modPerms&&lastSync.modPerms[me.id];
+   PERMS432.forEach(function(k){out[k]=stored&&k in stored?!!stored[k]:!!base[k];});
+   out.mic=stored&&'mic' in stored?!!stored.mic:!!(lastSync.micManage&&lastSync.micManage[me.id]);
+  }
+  return out;}
+ window.myPerms432=myPerms432;
+ function isOwner432(){return typeof me!=='undefined'&&me&&typeof lastSync!=='undefined'&&lastSync&&
+  (myRoomRole()==='owner'||myRoomRole()==='admin'||lastSync.ownerId===me.id||me.isAdmin);}
+
+ /* ---------- camera ---------- */
+ var camStream=null,camOn=false;
+ var st=document.createElement('style');
+ st.textContent='#camTiles432{position:fixed;inset-inline-start:8px;bottom:118px;z-index:22;display:flex;flex-direction:column;gap:6px}'
+  +'.camTile432{width:104px;border-radius:12px;overflow:hidden;background:#000;box-shadow:0 4px 16px rgba(0,0,0,.45);position:relative}'
+  +'.camTile432 video{width:104px;height:78px;object-fit:cover;display:block}'
+  +'.camTile432 span{position:absolute;bottom:0;inset-inline:0;background:rgba(0,0,0,.55);color:#fff;font-size:10px;padding:1px 6px;text-align:center}'
+  +'#camBtn432.on{background:#22c55e!important;color:#fff!important}';
+ document.head.appendChild(st);
+ var tiles=document.createElement('div');tiles.id='camTiles432';document.body.appendChild(tiles);
+ function tile432(id,label){
+  var d=document.getElementById('cam-'+id);
+  if(!d){d=document.createElement('div');d.className='camTile432';d.id='cam-'+id;
+   d.innerHTML='<video autoplay playsinline muted></video><span></span>';tiles.appendChild(d);}
+  d.querySelector('span').textContent=label||'';return d.querySelector('video');}
+ function dropTile432(id){var d=document.getElementById('cam-'+id);
+  if(d){var v=d.querySelector('video');if(v)v.srcObject=null;d.remove();}}
+ function bindRemoteVideo432(id,track){
+  var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===id;});
+  var v=tile432(id,(u&&u.name)||'📷');
+  var cur=v.srcObject;
+  if(!cur||cur.getTracks().indexOf(track)<0)v.srcObject=new MediaStream([track]);
+  var pr=v.play&&v.play();if(pr&&pr.catch)pr.catch(function(){});
+  if(track&&!track._cam432){track._cam432=true;
+   track.addEventListener('ended',function(){dropTile432(id);});}}
+ function attachCamTrack432(){
+  var track=(camOn&&camStream)?camStream.getVideoTracks()[0]:null;
+  Object.entries(peers).forEach(function(en){var id=en[0],p=en[1];try{
+   var tr=p.getTransceivers().find(function(x){return x.receiver&&x.receiver.track&&x.receiver.track.kind==='video';});
+   if(track){
+    if(tr){if(tr.direction!=='sendrecv')tr.direction='sendrecv';
+     if(tr.sender.track!==track){var rp=tr.sender.replaceTrack(track);if(rp&&rp.catch)rp.catch(function(){});}
+     p._camSender=tr.sender;}
+    else if(!(p._camSender&&p._camSender.track===track))
+     p._camSender=p.addTrack(track,camStream);
+   }else if(tr&&tr.sender.track){
+    var rp2=tr.sender.replaceTrack(null);if(rp2&&rp2.catch)rp2.catch(function(){});
+    if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';
+    p._camSender=tr.sender;}
+  }catch(e){}});}
+ function stopCam432(notifyServer){
+  camOn=false;
+  if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
+  attachCamTrack432();
+  Object.keys(peers).forEach(function(id){try{requestReneg(id);}catch(e){}});
+  dropTile432('self');
+  var b=document.getElementById('camBtn432');
+  if(b){b.classList.remove('on');b.textContent='📷';}
+  if(notifyServer&&typeof socket!=='undefined'&&socket)
+   socket.emit('cameraSelf',{on:false},function(){});}
+ window.toggleCam432=async function(){
+  if(camOn){stopCam432(true);toast('سكّرت الكاميرا 📷');return;}
+  if(typeof mySeat==='undefined'||mySeat===null)return toast('اطلع على مقعد أول عشان تفتح الكاميرا 📷');
+  if(lastSync&&lastSync.cameraAllowed===false&&!isOwner432())
+   return toast('الكاميرا ممنوعة في هذا الروم من صاحب الروم 📷');
+  if(lastSync&&me&&lastSync.cameraBanned&&lastSync.cameraBanned[me.id]&&!isOwner432())
+   return toast('صاحب الروم منع كاميرتك في هذا الروم 🚫');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+   return toast('المتصفح ما يدعم الكاميرا هنا، افتح التطبيق من كروم 📷');
+  var st2;
+  try{st2=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:320},height:{ideal:240},facingMode:'user'},audio:false});}
+  catch(e){return toast(e&&e.name==='NotAllowedError'
+   ?'الكاميرا محظورة من المتصفح 📷 اضغط القفل جنب الرابط واسمح بالكاميرا'
+   :'ما اشتغلت الكاميرا، اسمح بالكاميرا من المتصفح وحاول 📷');}
+  var r=await new Promise(function(res){var done=false;
+   var t=setTimeout(function(){if(!done){done=true;res(null);}},6000);
+   socket.emit('cameraSelf',{on:true},function(v){if(!done){done=true;clearTimeout(t);res(v);}});});
+  if(!r||!r.ok){st2.getTracks().forEach(function(t){t.stop();});
+   return toast((r&&r.error)||'ما وصل رد من الخادم، حاول مرة ثانية 📷');}
+  camStream=st2;camOn=true;
+  camStream.getVideoTracks().forEach(function(t){t.onended=function(){stopCam432(true);};});
+  var v=tile432('self','أنت 📷');v.srcObject=camStream;v.muted=true;
+  var pr=v.play&&v.play();if(pr&&pr.catch)pr.catch(function(){});
+  var b=document.getElementById('camBtn432');
+  if(b){b.classList.add('on');b.textContent='📹';}
+  attachCamTrack432();
+  Object.keys(peers).forEach(function(id){try{requestReneg(id);}catch(e){}});
+  toast('فتحت كاميرتك 📹');};
+ /* camera button beside the mic button */
+ var micBtn=document.getElementById('micBtn');
+ if(micBtn&&!document.getElementById('camBtn432')){
+  var cb=document.createElement('button');cb.className='ic';cb.id='camBtn432';
+  cb.title='الكاميرا';cb.textContent='📷';cb.onclick=window.toggleCam432;
+  micBtn.parentNode.insertBefore(cb,micBtn.nextSibling);}
+ /* route video tracks to tiles, keep audio path untouched */
+ if(typeof ensurePeer==='function'&&!ensurePeer._cam432){
+  var _ensurePeer=ensurePeer;
+  ensurePeer=function(id){var p=_ensurePeer(id);
+   if(p&&!p._cam432){p._cam432=true;
+    p.ontrack=function(e){
+     if(e.track&&e.track.kind==='video')bindRemoteVideo432(id,e.track);
+     else bindRemoteAudio(id,e.track,(e.streams&&e.streams[0]));};
+    if(camOn)attachCamTrack432();}
+   return p;};
+  ensurePeer._cam432=true;}
+ if(typeof attachMicTrack==='function'&&!attachMicTrack._cam432){
+  var _attachMic=attachMicTrack;
+  attachMicTrack=function(){_attachMic();if(camOn)attachCamTrack432();};
+  attachMicTrack._cam432=true;}
+ function bindCamSocket432(){
+  if(typeof socket==='undefined'||!socket||socket._cam432)return;socket._cam432=true;
+  socket.on('cameraForceOff',function(v){stopCam432(false);
+   toast('سكّر '+(v.byName||'صاحب الروم')+' كاميرتك 📷');});
+  socket.on('cameraPolicy',function(v){
+   toast(v.allowed?'سمح صاحب الروم بالكاميرا 📷 افتح كاميرتك بنفسك لما تجهز'
+    :'منع صاحب الروم الكاميرا في هذا الروم 📷');});
+  socket.on('cameraState',function(v){
+   if(!v.on)dropTile432(v.socketId);});}
+ window.cameraPolicy432=function(){
+  var allowed=!(lastSync&&lastSync.cameraAllowed===false);
+  socket.emit('cameraPolicy',{allowed:!allowed},function(r){
+   toast(r&&r.ok?(r.allowed?'سمحت بالكاميرا في الروم 📷':'منعت الكاميرا في الروم وسكّرت كاميرات الأعضاء 📷')
+    :((r&&r.error)||'ما صار'));});};
+ window.cameraUser432=function(socketId,action){
+  socket.emit('cameraUser',{socketId:socketId,action:action},function(r){
+   toast(r&&r.ok?({off:'انسكّرت كاميرته 📷',ban:'انمنعت كاميرته في الروم 🚫',unban:'انسمح بكاميرته 📷'}[action]||'تم')
+    :((r&&r.error)||'ما صار'));closePanel();});};
+
+ /* ---------- owner: assign supervisor permissions ---------- */
+ window.modPerms432=function(userId,name){
+  var stored=(lastSync&&lastSync.modPerms&&lastSync.modPerms[userId])||null;
+  var role=(lastSync&&lastSync.mods&&lastSync.mods[userId])||'mod';
+  var base=role==='manager'?{mic:1,seats:1,kick:1,chat:1,room:1}:{mic:1,seats:1,kick:1,chat:1,room:1};
+  var cur={};
+  PERMS432.forEach(function(k){cur[k]=stored&&k in stored?!!stored[k]:!!base[k];});
+  cur.mic=stored&&'mic' in stored?!!stored.mic:!!(lastSync&&lastSync.micManage&&lastSync.micManage[userId]);
+  panel('<h3>🔐 صلاحيات '+(name||'المشرف')+'</h3>'
+   +'<p class="mut">المشرف يقدر بس على اللي تفعّله هنا. الكاميرا وإعدادات الروم وإدارة المشرفين ما تنفتح له إلا بتفعيلك الصريح.</p>'
+   +PERMS432.map(function(k){
+     return '<label class="ordRow" style="cursor:pointer"><span>'+PERM_LABEL432[k]+'</span>'
+      +'<input type="checkbox" id="mp432-'+k+'" '+(cur[k]?'checked':'')+' style="width:22px;height:22px"></label>';}).join('')
+   +'<button class="btn" onclick="saveModPerms432('+userId+')">حفظ الصلاحيات 🔐</button>');};
+ window.saveModPerms432=function(userId){
+  var perms={};
+  PERMS432.forEach(function(k){var el=document.getElementById('mp432-'+k);perms[k]=!!(el&&el.checked);});
+  socket.emit('setModPerms',{userId:userId,perms:perms},function(r){
+   toast(r&&r.ok?'انحفظت صلاحيات المشرف 🔐':((r&&r.error)||'ما صار'));closePanel();});};
+
+ /* tap-user panel: strip buttons the actor has no permission for,
+    add camera control + owner perms editor + mods-perm appointing */
+ var _tapUser432=window.tapUser;
+ if(typeof _tapUser432==='function'){window.tapUser=function(socketId,userId,name){
+  _tapUser432(socketId,userId,name);
+  try{
+   var p=document.getElementById('panel');if(!p||!lastSync)return;
+   var perms=myPerms432();
+   var u=(lastSync.users||[]).find(function(x){return x.id===socketId;});
+   p.querySelectorAll('button').forEach(function(b){
+    var t=b.textContent||'';
+    if((t.indexOf('كتم / فك كتم')>=0||t.indexOf('قفل المايك')>=0||t.indexOf('كتم إداري')>=0
+      ||t.indexOf('فك الكتم/القفل')>=0||t.indexOf('طلب فتح المايك')>=0||t.indexOf('صلاحية المايك')>=0)&&!perms.mic)b.remove();
+    else if((t.indexOf('إنزال من المقعد')>=0||t.indexOf('نقل لمقعد')>=0)&&!perms.seats)b.remove();
+    else if(t.indexOf('طرد من الروم')>=0&&!perms.kick)b.remove();
+    else if((t.indexOf('تعيين مدير')>=0||t.indexOf('تعيين مشرف')>=0||t.indexOf('إزالة الإشراف')>=0)
+      &&!isOwner432()&&!perms.mods)b.remove();});
+   if(socketId===socket.id)return;
+   var d=document.createElement('div');
+   var h='';
+   if(perms.camera&&u&&u.userId!==lastSync.ownerId&&u.role!=='admin'){
+    h+='<h4>📷 الكاميرا</h4>';
+    if(u.cameraOn)h+='<button class="btn2" onclick="cameraUser432(\''+socketId+'\',\'off\')">إغلاق كاميرته 📷</button>';
+    if(lastSync.cameraBanned&&u.userId&&lastSync.cameraBanned[u.userId])
+     h+='<button class="btn2" onclick="cameraUser432(\''+socketId+'\',\'unban\')">السماح بكاميرته 📷</button>';
+    else if(u.userId)
+     h+='<button class="btnR" onclick="cameraUser432(\''+socketId+'\',\'ban\')">منع كاميرته في الروم 🚫</button>';
+   }
+   if(isOwner432()&&u&&u.userId&&(lastSync.mods&&lastSync.mods[u.userId]))
+    h+='<button class="btn" onclick="modPerms432('+u.userId+',\''+String(name||'').replace(/'/g,'')+'\')">🔐 صلاحيات المشرف</button>';
+   if(!isOwner432()&&perms.mods&&u&&u.userId&&u.role!=='manager'&&u.role!=='owner'&&u.role!=='admin')
+    h+='<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+u.userId+',role:\'mod\'});closePanel()">تعيين مشرف</button>'
+      +'<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+u.userId+',role:null});closePanel()">إزالة الإشراف</button>';
+   if(h){d.innerHTML=h;p.appendChild(d);}
+  }catch(e){}};}
+
+ /* guards + tool visibility by permission */
+ var _edit432=window.editRoom;
+ if(typeof _edit432==='function')window.editRoom=function(){
+  if(!myPerms432().settings)return toast('إعدادات الروم لصاحب الروم فقط، أو مشرف منحه صاحب الروم صلاحية الإعدادات');
+  return _edit432.apply(this,arguments);};
+ var _info432=window.showRoomInfo;
+ if(typeof _info432==='function')window.showRoomInfo=function(){
+  if(!isOwner432()&&!myPerms432().mods)return toast('الغرفة والمشرفون لصاحب الروم فقط');
+  return _info432.apply(this,arguments);};
+ setInterval(function(){
+  bindCamSocket432();
+  /* drop tiles of users whose camera is off / who left; stop own cam
+     when leaving the seat or the room */
+  try{
+   if(camOn&&(typeof mySeat==='undefined'||mySeat===null||typeof curRoom==='undefined'||!curRoom))
+    stopCam432(true);
+   var onIds={};
+   ((lastSync&&lastSync.users)||[]).forEach(function(u){if(u.cameraOn)onIds[u.id]=1;});
+   tiles.querySelectorAll('.camTile432').forEach(function(d){
+    var id=d.id.slice(4);
+    if(id!=='self'&&!onIds[id])dropTile432(id);});
+  }catch(e){}
+  var tools=document.getElementById('roomTools');if(!tools)return;
+  var perms=myPerms432(),own=isOwner432();
+  var inRoom=typeof curRoom!=='undefined'&&!!curRoom&&typeof lastSync!=='undefined'&&!!lastSync;
+  /* camera policy button for owner / camera-permitted supervisor */
+  var cp=document.getElementById('camPolicyBtn432');
+  if(inRoom&&perms.camera){
+   var label=(lastSync.cameraAllowed===false)?'📷 السماح بالكاميرا':'📷 منع الكاميرا';
+   if(!cp){cp=document.createElement('button');cp.id='camPolicyBtn432';
+    cp.onclick=window.cameraPolicy432;tools.appendChild(cp);}
+   if(cp.textContent!==label)cp.textContent=label;
+   cp.hidden=false;cp.style.display='';
+  }else if(cp){cp.hidden=true;cp.style.display='none';}
+  tools.querySelectorAll('button').forEach(function(b){
+   var t=b.textContent||'',show=null;
+   if(t.indexOf('الغرفة والمشرفون')>=0)show=own||perms.mods;
+   else if(t.indexOf('إدارة الغرفة')>=0)show=perms.settings;
+   else if(t.indexOf('إدارة متقدمة')>=0)show=own||perms.kick;
+   else if(t.indexOf('إغلاق/فتح الروم')>=0)show=perms.room;
+   else if(t.indexOf('حذف الروم')>=0)show=own;
+   else if(t.indexOf('قفل كل المايكات')>=0||t.indexOf('فتح كل المايكات')>=0
+     ||t.indexOf('منع فتح المايكات')>=0||t.indexOf('إعادة السماح بالفتح')>=0
+     ||t.indexOf('سجل المايك')>=0)show=perms.mic;
+   else if(t.indexOf('🚪 طرد')>=0||t.indexOf('القائمة السوداء')>=0)show=perms.kick;
+   if(show!==null){b.hidden=!show;b.style.display=show?'':'none';}});
+  var bg=document.getElementById('roomBgBtn');
+  if(bg)bg.hidden=!perms.settings;
+  var eb=document.getElementById('editRoomBtn');
+  if(eb)eb.hidden=!perms.settings;
+ },600);
 })();
 </script>
 </body></html>
