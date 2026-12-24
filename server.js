@@ -340,30 +340,43 @@ async function oldBindingReplaceable(o,newPid){ // true if existing binding is t
   if(old.status==='paid'||old.status==='captured')return false;
   if(PAY_TERMINAL.includes(old.status)){o.replacedPayments=o.replacedPayments||[];o.replacedPayments.push({paymentId:o.paymentId,status:old.status,at:Date.now()});o.paymentId=null;return true;}
   return false;}catch(e){return false;}}
+/* 4.30.0: owner-set coin rate — $10 = 100,000 coins ($1 = 10,000).
+   Bigger coin packs carry a small bonus; VIP/diamond packs are scaled to
+   the same rate (1 diamond = 10 coins on conversion). Amounts stay stored
+   as SAR-halala equivalents (1 USD = 3.75 SAR) for Moyasar. */
 const PACKAGES=[
- {id:'coins100',title:'100 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1125,currency:'SAR',coins:100,vip:0,icon:'🪙'},
- {id:'coins550',title:'550 كوينز',desc:'500 كوينز + 50 كوينز هدية',amount:4875,currency:'SAR',coins:500,bonusCoins:50,vip:0,icon:'💰'},
- {id:'vip1',title:'VIP 1 + 50 كوينز',desc:'شارة VIP1 لمدة 30 يوم',amount:1125,currency:'SAR',coins:50,vip:1,durationDays:30,icon:'👑'},
- {id:'vip3',title:'VIP 3 + 150 كوينز',desc:'شارة VIP3 لمدة 30 يوم',amount:1875,currency:'SAR',coins:150,vip:3,durationDays:30,icon:'👑'},
- {id:'vip5',title:'VIP 5 + 300 كوينز',desc:'شارة VIP5 ودخولية مميزة لمدة 30 يوم',amount:3000,currency:'SAR',coins:300,vip:5,durationDays:30,icon:'👑'},
- {id:'vip8',title:'VIP 8 + 1000 كوينز',desc:'شارة VIP8 ودخولية مميزة لمدة 30 يوم',amount:10125,currency:'SAR',coins:1000,vip:8,durationDays:30,icon:'👑'},
- {id:'vip10',title:'VIP 10 + 2000 كوينز',desc:'أعلى مستوى VIP لمدة 30 يوم',amount:19875,currency:'SAR',coins:2000,vip:10,durationDays:30,icon:'🏆'},
- {id:'dia10',title:'10 ماسات 💎',desc:'ماسات افتراضية تتحول لكوينز (1 = 10 كوينز)',amount:1125,currency:'SAR',coins:0,diamonds:10,vip:0,icon:'💎'},
- {id:'dia60',title:'60 ماسة 💎',desc:'60 ماسة + 100 كوينز هدية',amount:4875,currency:'SAR',coins:0,bonusCoins:100,diamonds:60,vip:0,icon:'💎'},
- {id:'dia150',title:'150 ماسة 💎',desc:'150 ماسة + 300 كوينز هدية',amount:10125,currency:'SAR',coins:0,bonusCoins:300,diamonds:150,vip:0,icon:'💠'},
- {id:'coins3000',title:'3000 كوينز',desc:'باقة الكوينز الكبيرة للهدايا والدعم',amount:19875,currency:'SAR',coins:3000,vip:0,icon:'🏆'}
+ {id:'coins100',title:'10,000 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:375,currency:'SAR',coins:10000,vip:0,icon:'🪙'},
+ {id:'coins550',title:'50,000 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1875,currency:'SAR',coins:50000,vip:0,icon:'💰'},
+ {id:'coins100k',title:'100,000 كوينز',desc:'10 دولار = 100 ألف كوينز',amount:3750,currency:'SAR',coins:100000,vip:0,icon:'💰'},
+ {id:'coins250k',title:'262,500 كوينز',desc:'250,000 كوينز + 12,500 كوينز هدية',amount:9375,currency:'SAR',coins:250000,bonusCoins:12500,vip:0,icon:'💎'},
+ {id:'coins3000',title:'550,000 كوينز',desc:'500,000 كوينز + 50,000 كوينز هدية',amount:18750,currency:'SAR',coins:500000,bonusCoins:50000,vip:0,icon:'🏆'},
+ {id:'vip1',title:'VIP 1 + 10,000 كوينز',desc:'شارة VIP1 لمدة 30 يوم',amount:1125,currency:'SAR',coins:10000,vip:1,durationDays:30,icon:'👑'},
+ {id:'vip3',title:'VIP 3 + 20,000 كوينز',desc:'شارة VIP3 لمدة 30 يوم',amount:1875,currency:'SAR',coins:20000,vip:3,durationDays:30,icon:'👑'},
+ {id:'vip5',title:'VIP 5 + 40,000 كوينز',desc:'شارة VIP5 ودخولية مميزة لمدة 30 يوم',amount:3000,currency:'SAR',coins:40000,vip:5,durationDays:30,icon:'👑'},
+ {id:'vip8',title:'VIP 8 + 150,000 كوينز',desc:'شارة VIP8 ودخولية مميزة لمدة 30 يوم',amount:10125,currency:'SAR',coins:150000,vip:8,durationDays:30,icon:'👑'},
+ {id:'vip10',title:'VIP 10 + 350,000 كوينز',desc:'أعلى مستوى VIP لمدة 30 يوم',amount:19875,currency:'SAR',coins:350000,vip:10,durationDays:30,icon:'🏆'},
+ {id:'dia10',title:'3,000 ماسة 💎',desc:'ماسات افتراضية تتحول لكوينز (1 = 10 كوينز)',amount:1125,currency:'SAR',coins:0,diamonds:3000,vip:0,icon:'💎'},
+ {id:'dia60',title:'12,000 ماسة 💎',desc:'12,000 ماسة + 10,000 كوينز هدية',amount:4875,currency:'SAR',coins:0,bonusCoins:10000,diamonds:12000,vip:0,icon:'💎'},
+ {id:'dia150',title:'25,000 ماسة 💎',desc:'25,000 ماسة + 20,000 كوينز هدية',amount:10125,currency:'SAR',coins:0,bonusCoins:20000,diamonds:25000,vip:0,icon:'💠'}
 ];
-/* 4.29.0: package prices are shown in USD ($). The stored amount stays in
-   SAR halalas so Moyasar charging/verification is untouched; display and
-   owner editing convert at 1 USD = 3.75 SAR. Defaults are clean whole
-   dollars ($3/$5/$8/$13/$27/$53) stored as their SAR equivalents. */
+/* Package prices are shown in USD ($). The stored amount stays in SAR
+   halalas so Moyasar charging/verification is untouched; display and
+   owner editing convert at 1 USD = 3.75 SAR. */
 const SAR_PER_USD=3.75;
 const usdCentsFromSarHalalas=a=>Math.round((+a||0)/SAR_PER_USD);
 const sarHalalasFromUsdCents=c=>Math.round((+c||0)*SAR_PER_USD);
 function pkgNorm(p){const q=Object.assign({coins:0,diamonds:0,bonusCoins:0,bonusDiamonds:0,vip:0,durationDays:30,currency:'SAR',icon:'🪙',desc:'',hidden:false},p);
  q.totalCoins=(q.coins||0)+(q.bonusCoins||0);q.totalDiamonds=(q.diamonds||0)+(q.bonusDiamonds||0);
  q.priceCurrency='USD';q.sarPerUsd=SAR_PER_USD;q.priceUsdCents=usdCentsFromSarHalalas(q.amount);return q;}
-function packagesList(includeHidden){const prices=(typeof db!=='undefined'&&db.packagePrices)||{};
+function migratePkgRate430(){try{if(typeof db==='undefined'||db.pkgRate430)return;
+  db.packageOverrides=(db.packageOverrides&&typeof db.packageOverrides==='object')?db.packageOverrides:{};
+  db.packagePrices=(db.packagePrices&&typeof db.packagePrices==='object')?db.packagePrices:{};
+  for(const p of PACKAGES){const ov=db.packageOverrides[p.id];
+   if(ov){const keep={};if(ov.deleted)keep.deleted=true;if(ov.hidden)keep.hidden=true;
+    if(Object.keys(keep).length)db.packageOverrides[p.id]=keep;else delete db.packageOverrides[p.id];}
+   delete db.packagePrices[p.id];}
+  db.pkgRate430=true;if(typeof save==='function')save();}catch(e){}}
+function packagesList(includeHidden){migratePkgRate430();const prices=(typeof db!=='undefined'&&db.packagePrices)||{};
  const ov=(typeof db!=='undefined'&&db.packageOverrides&&typeof db.packageOverrides==='object')?db.packageOverrides:{};
  const custom=(typeof db!=='undefined'&&Array.isArray(db.customPackages))?db.customPackages:[];
  const base=PACKAGES.filter(p=>includeHidden||!(ov[p.id]&&ov[p.id].deleted)).map(p=>pkgNorm(Object.assign({},p,ov[p.id]||{},prices[p.id]?{amount:prices[p.id]}:{})));
@@ -1620,7 +1633,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.29.0';
+const APP_VERSION='4.30.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};

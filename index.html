@@ -158,7 +158,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="bgFile" accept="image/*" hidden>
 <script>/* 4.19 perf: skip interval ticks while hidden */(function(){var _si=window.setInterval;window.setInterval=function(fn,ms){var a=[].slice.call(arguments,2);return _si(function(){if(document.hidden)return;fn.apply(null,a);},ms);};})();</script>
-<script>/* 4.29.0: package prices shown in USD ($), 1 USD = 3.75 SAR.
+<script>/* Package prices shown in USD ($), 1 USD = 3.75 SAR. 4.30.0: $10 = 100,000 coins.
    Stored/charged amount stays SAR halalas (Moyasar untouched); this only
    formats the display and converts the owner's dollar input back. */
 window.SAR_PER_USD429=3.75;
@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.29.0';
+const APP_VERSION='4.30.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
