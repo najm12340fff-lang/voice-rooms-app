@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.42.0';
+const APP_VERSION='4.43.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.42.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.43.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7751,9 +7751,175 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw442'))return;
-   reloaded=true;sessionStorage.setItem('sw442','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw443'))return;
+   reloaded=true;sessionStorage.setItem('sw443','1');location.reload();});
  }
+})();
+</script>
+<script>
+/* ===== 4.43.0: «حسابي» — 6 مربعات فقط (عمودان × 3 صفوف) =====
+   كل بطاقات حسابي الحالية تُنقل كما هي داخل المربعات الستة حسب تصنيفها؛
+   لا وظيفة تُحذف ولا بيانات تُمس. الضغط على مربع يفتح قسمه الحقيقي. */
+(function(){
+ var st=document.createElement('style');
+ st.textContent=
+ '#v-me{background:radial-gradient(120% 60% at 50% 0%,#5b21b6 0%,#3b0f7a 45%,#1d0645 100%);min-height:100%;padding:10px 12px 96px}'
+ +'.accHead443{position:relative;text-align:center;color:#fff;padding:6px 44px 12px}'
+ +'.accHead443 .crown443{font-size:30px;filter:drop-shadow(0 2px 6px rgba(245,197,24,.8))}'
+ +'.accHead443 h2{margin:0;font-size:34px;font-weight:900;letter-spacing:.5px}'
+ +'.accHead443 .line443{height:3px;margin:6px auto 0;width:72%;border-radius:3px;background:linear-gradient(90deg,transparent,#f5c518,transparent)}'
+ +'.accHead443 .ico443{position:absolute;top:8px;width:42px;height:42px;border-radius:50%;border:1px solid rgba(245,197,24,.5);background:rgba(255,255,255,.1);color:#fff;font-size:20px;cursor:pointer}'
+ +'.accHead443 .bell443{inset-inline-start:2px}.accHead443 .gear443{inset-inline-end:2px}'
+ +'.accHead443 .n443{position:absolute;top:-4px;inset-inline-end:-4px;background:#e11d48;color:#fff;font-size:11px;font-weight:900;min-width:18px;height:18px;border-radius:9px;line-height:18px;padding:0 4px}'
+ +'.accGrid443{display:grid;grid-template-columns:1fr 1fr;gap:14px;max-width:640px;margin:0 auto}'
+ +'.accCard443{background:linear-gradient(170deg,#f6f0ff,#e7dbff);border:2px solid rgba(245,197,24,.35);border-radius:26px;padding:16px 12px 14px;text-align:center;cursor:pointer;box-shadow:0 14px 28px rgba(10,2,40,.45);display:flex;flex-direction:column;align-items:center;gap:4px}'
+ +'.accCard443:active{transform:scale(.98)}'
+ +'.accArt443{height:104px;display:flex;align-items:center;justify-content:center;font-size:76px;line-height:1;filter:drop-shadow(0 10px 14px rgba(76,29,149,.45))}'
+ +'.accArt443 .av443{width:104px;height:104px;border-radius:50%;border:5px solid #f5c518;object-fit:cover;background:#7c3aed;color:#fff;font-size:44px;font-weight:900;display:flex;align-items:center;justify-content:center;position:relative;box-shadow:0 0 0 3px rgba(245,197,24,.35),0 12px 22px rgba(76,29,149,.5)}'
+ +'.accCard443 h3{margin:2px 0 0;font-size:19px;font-weight:900;color:#2a0a5e}'
+ +'.accCard443 p{margin:0;font-size:13px;color:#5b4a8a;min-height:18px}'
+ +'.accBtn443{margin-top:8px;width:100%;border:0;border-radius:999px;padding:11px 10px;background:linear-gradient(180deg,#7c3aed,#4c1d95);color:#fff;font-size:15px;font-weight:900;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px}'
+ +'.accSec443{max-width:640px;margin:0 auto}'
+ +'.accBack443{display:flex;align-items:center;gap:10px;color:#fff;margin:2px 0 12px}'
+ +'.accBack443 button{border:1px solid rgba(245,197,24,.6);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:9px 16px;font-weight:900;cursor:pointer}'
+ +'.accBack443 b{font-size:21px}'
+ +'.accSec443>.card{margin-bottom:14px}'
+ +'.accLink443{display:block;width:100%;margin:0 0 12px;border:0;border-radius:16px;padding:15px;background:linear-gradient(180deg,#7c3aed,#4c1d95);color:#fff;font-size:16px;font-weight:900;cursor:pointer}'
+ +'@media(max-width:360px){.accArt443{font-size:60px;height:86px}.accArt443 .av443{width:86px;height:86px}.accCard443 h3{font-size:16px}}'
+ /* bottom nav like reference: home / rooms / mic center gold / chats / account */
+ +'.nav443{display:flex!important;align-items:flex-end;justify-content:space-around;background:linear-gradient(180deg,#2a0a5e,#17053d)!important;border-top:1px solid rgba(245,197,24,.45);padding:6px 4px calc(6px + env(safe-area-inset-bottom))}'
+ +'.nav443 button{background:none;border:0;color:#cdbcf5;font-size:12px;font-weight:800;cursor:pointer;padding:4px 8px;position:relative}'
+ +'.nav443 button .ni443{display:block;font-size:23px;line-height:1.15}'
+ +'.nav443 button.on{color:#ffd95e}'
+ +'.nav443 .mic443{width:64px;height:64px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#a855f7,#4c1d95);border:3px solid #f5c518;color:#fff;font-size:30px;margin-top:-26px;box-shadow:0 10px 24px rgba(0,0,0,.5),0 0 0 4px rgba(245,197,24,.25);cursor:pointer}';
+ document.head.appendChild(st);
+
+ var BOXES=[
+  ['wallet','👛','المحفظة والأرصدة','أرصدتك وعملياتك المالية','عرض المحفظة'],
+  ['profile','PROFILE','الملف الشخصي','تعديل بياناتك وصورتك','تعديل الملف'],
+  ['notifs','🔔🛡️','الإشعارات والخصوصية','إدارة الإشعارات وخصوصيتك','إعدادات الإشعارات'],
+  ['tasks','🏆','المهام والإنجازات','أكمل المهام واربح المكافآت','عرض المهام'],
+  ['store','🛍️🎨','المتجر والمظاهر','تغيير المظهر وشراء المزايا','متجر التطبيق'],
+  ['security','🛡️🔒','الأمان والحماية','حماية حسابك وبياناتك','أمان الحساب']
+ ];
+ /* classify an existing account card into one of the six boxes by its heading/id */
+ function classify443(el){
+  var id=el.id||'';
+  var head='';
+  var h=el.querySelector?el.querySelector('b,h3,h4'):null;
+  if(h)head=(h.textContent||'').trim();
+  var t=head||(el.textContent||'').trim().slice(0,80);
+  if(id==='walletMe415'||/محفظة|محفظتي|الأرباح|السحب|الشحن/.test(t))return 'wallet';
+  if(id==='secMe417'||id==='verifyCard47'||/الأمان|حماية المحفظة|جلساتي|توثيق الحساب|التحقق/.test(t))return 'security';
+  if(id==='notifPrefsCardV45'||/الخصوصية والإشعارات|إعدادات الإشعارات|آخر ظهور/.test(t))return 'notifs';
+  if(/مهامي|مكافأة النشاط|إنجازاتي|مستواي/.test(t))return 'tasks';
+  if(id==='vipCardV43'||/متجر المظاهر|مزايا VIP|^👑 VIP/.test(t))return 'store';
+  return 'profile'; /* profile, rooms, friends, support, account, admin, favourites... */
+ }
+ var openKey443=null;
+ window.openAcc443=function(key){
+  var changed443=(openKey443!==key);
+  openKey443=key;
+  var grid=document.getElementById('accGrid443');
+  if(grid)grid.style.display=key?'none':'grid';
+  BOXES.forEach(function(b){
+   var s=document.getElementById('accSec443-'+b[0]);
+   if(s)s.style.display=(key===b[0])?'block':'none';
+  });
+  if(changed443){var v=document.getElementById('v-me');if(v)v.scrollTop=0;window.scrollTo(0,0);}
+ };
+ function extraLinks443(key,sec){
+  if(sec.querySelector('.accLink443'))return;
+  var links=[];
+  if(key==='wallet')links=[['💰 الأرباح والسحب وطلبات السحب',"goFin442()"],['💳 الشحن وباقات العملات وسجل العمليات',"goWallet442()"]];
+  if(key==='store')links=[['🎁 متجر الهدايا والمظاهر الكامل',"showView('store')"]];
+  if(key==='notifs')links=[['🔔 فتح الإشعارات',"showView('notifs')"]];
+  links.forEach(function(L){
+   var b=document.createElement('button');b.className='accLink443';b.textContent=L[0];
+   b.setAttribute('onclick',L[1]);sec.prepend(b);
+  });
+ }
+ function build443(){
+  var box=document.getElementById('meBox');
+  if(!box||typeof me==='undefined'||!me)return;
+  if(!document.getElementById('acc443')){
+   var root=document.createElement('div');root.id='acc443';
+   var notifN=0;var nb=document.getElementById('bellBadge')||document.getElementById('notifBadge');
+   if(nb&&!nb.hidden)notifN=parseInt(nb.textContent)||0;
+   root.innerHTML='<div class="accHead443">'
+    +'<button class="ico443 bell443" aria-label="الإشعارات" onclick="showView(\'notifs\')">🔔'+(notifN?'<span class="n443">'+notifN+'</span>':'')+'</button>'
+    +'<div class="crown443">👑</div><h2>حسابي</h2><div class="line443"></div>'
+    +'<button class="ico443 gear443" aria-label="الإعدادات" onclick="openAcc443(\'security\')">⚙️</button></div>'
+    +'<div class="accGrid443" id="accGrid443"></div>';
+   var grid=root.querySelector('#accGrid443');
+   BOXES.forEach(function(b){
+    var art=b[1]==='PROFILE'
+     ?'<span class="av443">'+(me.avatar?'<img src="'+me.avatar+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc443(me.name?me.name[0]:'؟'))+'</span>'
+     :b[1];
+    var c=document.createElement('div');c.className='accCard443';c.dataset.acc=b[0];
+    c.setAttribute('role','button');c.setAttribute('aria-label',b[2]);
+    c.innerHTML='<div class="accArt443">'+art+'</div>'
+     +'<h3>'+b[2]+'</h3><p>'+b[3]+'</p>'
+     +(b[0]==='profile'?'<p>'+esc443(me.name||'')+' • ID '+me.id+(me.vip?' • 👑 VIP'+me.vip:'')+' • ⭐ مستوى '+(me.level||1)+'</p>':'')
+     +(b[0]==='wallet'?'<p>🪙 '+(me.coins||0)+' كوينز • 💎 '+(me.diamonds||0)+' ماسة</p>':'')
+     +'<button class="accBtn443">'+b[4]+' <span>›</span></button>';
+    c.onclick=function(){openAcc443(b[0]);};
+    grid.appendChild(c);
+    var sec=document.createElement('div');
+    sec.className='accSec443';sec.id='accSec443-'+b[0];sec.style.display='none';
+    sec.innerHTML='<div class="accBack443"><button onclick="openAcc443(null)">› رجوع</button><b>'+b[2]+'</b></div>';
+    root.appendChild(sec);
+    extraLinks443(b[0],sec);
+   });
+   box.prepend(root);
+  }
+  /* move every existing card (incl. late interval-appended ones) into its box */
+  var cards=Array.prototype.slice.call(box.querySelectorAll('.card,.walletMe415'));
+  cards.forEach(function(el){
+   if(el.closest&&el.closest('#acc443'))return;
+   var sec=document.getElementById('accSec443-'+classify443(el));
+   if(sec)sec.appendChild(el);
+  });
+  /* stray top-level buttons (platform hub) go to profile box, never lost */
+  Array.prototype.slice.call(box.children).forEach(function(el){
+   if(el.id==='acc443')return;
+   if(el.querySelector&&el.querySelector('.card'))return; /* wrapper emptied below */
+   var sec=document.getElementById('accSec443-profile');
+   if(sec&&el.textContent.trim())sec.appendChild(el);
+  });
+  openAcc443(openKey443);
+ }
+ function esc443(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ var _renderMe443=(typeof renderMe==='function')?renderMe:null;
+ if(_renderMe443){renderMe=async function(){await _renderMe443();try{build443();}catch(e){}};}
+ /* late cards appended by intervals (notification prefs etc.) join their box */
+ setInterval(function(){
+  var box=document.getElementById('meBox');
+  if(box&&typeof me!=='undefined'&&me&&document.getElementById('v-me')&&document.getElementById('v-me').classList.contains('on')){
+   try{build443();}catch(e){}
+  }
+ },1500);
+ /* bottom nav: الرئيسية / الغرف / مايك وسطي ذهبي / المحادثات / حسابي */
+ function nav443(){
+  var nav=document.querySelector('.nav');
+  if(!nav||nav.classList.contains('nav443'))return;
+  nav.classList.add('nav443');
+  nav.innerHTML=
+   '<button data-v="home"><span class="ni443">🏠</span>الرئيسية</button>'
+   +'<button data-v="discover"><span class="ni443">👥</span>الغرف</button>'
+   +'<button class="mic443" id="micNav443" aria-label="إنشاء روم">🎙️</button>'
+   +'<button data-v="messages"><span class="ni443">💬</span>المحادثات <span id="dmBadge" class="badge" hidden>0</span></button>'
+   +'<button data-v="me"><span class="ni443">👤</span>حسابي</button>';
+  nav.querySelectorAll('button[data-v]').forEach(function(b){
+   b.onclick=function(){showView(b.dataset.v);};
+  });
+  var mic=document.getElementById('micNav443');
+  if(mic)mic.onclick=function(){
+   var p=document.getElementById('plusBtn');
+   if(p)p.click();else if(window.openCreateRoom)openCreateRoom();
+  };
+ }
+ setInterval(nav443,700);nav443();
 })();
 </script>
 </body></html>
