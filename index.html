@@ -825,7 +825,7 @@ $('plusBtn').onclick=async()=>{if(!me)return toast('سجل دخولك لإنشا
  '<input id="nrName" class="field" placeholder="اسم الغرفة">'+
  '<input id="nrDesc" class="field" placeholder="وصف الغرفة (اختياري)">'+
  '<select id="nrCat" class="field">'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
- '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option><option>15</option><option>20</option></select>'+
+ '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option>9</option><option selected>12</option><option>15</option><option>20</option></select>'+
  '<label class="mut">صلاحية التحدث</label><select id="nrSpeak" class="field"><option value="open">مفتوح للكل</option><option value="request">بطلب وموافقة المشرف</option></select>'+
  '<label class="mut">خلفية الغرفة</label><select id="nrBg" class="field"><option value="">افتراضية</option>'+bgs.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join('')+'</select>'+
  '<input id="nrPass" class="field" placeholder="كلمة سر (اختياري = غرفة خاصة)">'+
@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.34.0';
+const APP_VERSION='4.35.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -2115,7 +2115,7 @@ window.openCreateRoom=async function(){
  '<input id="nrName" class="field" placeholder="اسم الغرفة">'+
  '<input id="nrDesc" class="field" placeholder="وصف الغرفة (اختياري)">'+
  '<select id="nrCat" class="field">'+cats.map(c=>'<option>'+esc(c)+'</option>').join('')+'</select>'+
- '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option selected>9</option><option>12</option><option>15</option><option>20</option></select>'+
+ '<label class="mut">عدد المقاعد</label><select id="nrSeats" class="field"><option>8</option><option>9</option><option selected>12</option><option>15</option><option>20</option></select>'+
  '<label class="mut">صلاحية التحدث</label><select id="nrSpeak" class="field"><option value="open">مفتوح للكل</option><option value="request">بطلب وموافقة المشرف</option></select>'+
  '<label class="mut">صلاحية الدخول</label><select id="nrEntry" class="field"><option value="public">مفتوحة للكل</option><option value="friends">أصدقائي فقط 👥</option></select>'+
  '<label class="mut">خلفية الغرفة</label><select id="nrBg" class="field"><option value="">افتراضية</option>'+bgs.map(b=>'<option value="'+b.id+'">'+esc(b.name)+'</option>').join('')+'</select>'+
@@ -6501,6 +6501,273 @@ setInterval(()=>{
  if(cb&&window.MutationObserver)
   new MutationObserver(function(){cb.scrollTop=cb.scrollHeight;})
    .observe(cb,{childList:true});
+})();
+</script>
+
+<script>
+/* ===== 4.35.0: chat in the marked area + all round buttons in one row =====
+   Najm marked the area under the seats and above the writing bar:
+   "here is the chat place, adjust it and keep it like this", then marked
+   the round bottom buttons: "all of them in one slot and widen the
+   place a bit". The written chat now owns that whole area as a clear
+   panel, listeners shrink to one slim strip so they never crowd it,
+   bubbles no longer clip names/VIP badges, and every round button
+   (mic, camera, emoji, gift, image, voice, teddies...) sits in ONE
+   row inside one box, freeing height for the chat. No feature removed:
+   listeners still tap through to private chat, all buttons keep their
+   original handlers, menu/permissions untouched. */
+(function(){
+ var st=document.createElement('style');st.id='v435style';
+ st.textContent=
+ /* listeners: one slim strip, no label block, no crowding the chat */
+ '#roomView .audLabel433{display:none!important}'
+ +'#roomView>#aud{display:flex;flex-wrap:nowrap;gap:6px;align-items:center;overflow-x:auto;overflow-y:hidden;max-height:40px;padding:4px 10px 2px;scrollbar-width:none}'
+ +'#roomView>#aud::-webkit-scrollbar{display:none}'
+ +'#aud button{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;background:rgba(255,255,255,.10);border-radius:18px;padding:3px 10px 3px 5px;font-size:11px;line-height:1.2;white-space:nowrap;max-width:46vw;overflow:hidden;text-overflow:ellipsis}'
+ +'#aud button br{display:none}'
+ +'#aud .av{width:24px!important;height:24px!important;flex:0 0 24px;font-size:12px!important;margin:0}'
+ +'#aud .vip{font-size:8.5px;padding:0 5px;margin:0}'
+ /* empty helper rows collapse so the chat gets their space */
+ +'#reqBox:empty,#micQueueBox:empty{display:none}'
+ +'#typingBar:empty{display:none}'
+ +'#typingBar{font-size:11px;padding:1px 14px}'
+ /* the written chat owns the marked area: under seats, above writing */
+ +'#roomView.on>#chatBox{flex:1 1 auto;min-height:0;max-height:none;width:auto;margin:6px 10px 4px;padding:10px;background:rgba(0,0,0,.20);border:1px solid rgba(255,255,255,.10);border-radius:16px;overflow-y:auto;display:flex;flex-direction:column;gap:6px;scrollbar-width:thin}'
+ +'#chatBox::before{content:"";margin-top:auto}'
+ +'#chatBox .bubble{align-self:flex-start;width:fit-content;max-width:96%;font-size:14px;line-height:1.5;padding:7px 11px;border-radius:14px;overflow-wrap:anywhere;word-break:normal}'
+ +'#chatBox .bubble .vip{display:inline-block;vertical-align:middle;font-size:10px;padding:1px 7px;margin:0 2px}'
+ +'#chatBox .bubble .bt{display:inline-block;white-space:nowrap}'
+ /* quick reactions: slim, so the chat keeps the height */
+ +'#quickReactBar{padding:2px 10px;gap:2px}'
+ +'#quickReactBar button{font-size:16px;padding:2px 6px}'
+ /* bottom bar: writing row + ONE row/box for every round button */
+ +'.rbar{flex-direction:column;flex-wrap:nowrap;gap:6px;padding:6px 10px calc(6px + env(safe-area-inset-bottom))}'
+ +'#writeRow435{display:flex;gap:6px;align-items:center;width:100%}'
+ +'#writeRow435 #chatInput{order:1;flex:1 1 auto;min-width:0;min-height:42px}'
+ +'#writeRow435 #sendBtn{order:2;flex:0 0 auto;min-height:42px}'
+ +'#iconRow435{display:flex;flex-wrap:nowrap;gap:4px;align-items:center;justify-content:space-between;width:100%;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.08);border-radius:24px;padding:4px 8px;box-sizing:border-box}'
+ +'#iconRow435 .ic{order:0;width:38px;height:38px;flex:0 1 38px;min-width:0;border-radius:50%;font-size:17px;padding:0;display:flex;align-items:center;justify-content:center}'
+ +'#roomView.on{padding-bottom:118px}'
+ +'#camTiles432{bottom:170px}'
+ +'@media(max-width:360px){#iconRow435 .ic{width:34px;height:34px;flex-basis:34px;font-size:15px}}';
+ document.head.appendChild(st);
+
+ /* gather every round button into one row inside one box; the writing
+    input + send get their own row above it. Original elements move,
+    so every handler/feature stays exactly as it was. */
+ var rbar=document.querySelector('.rbar');
+ if(rbar&&!document.getElementById('iconRow435')){
+  var write=document.createElement('div');write.id='writeRow435';
+  var icons=document.createElement('div');icons.id='iconRow435';
+  var input=document.getElementById('chatInput'),send=document.getElementById('sendBtn');
+  if(input)write.appendChild(input);
+  if(send)write.appendChild(send);
+  rbar.querySelectorAll('.ic').forEach(function(b){icons.appendChild(b);});
+  rbar.appendChild(write);rbar.appendChild(icons);
+  /* any round button added later (e.g. my-stickers) joins the same row */
+  if(window.MutationObserver)new MutationObserver(function(){
+   rbar.querySelectorAll(':scope > .ic').forEach(function(b){icons.appendChild(b);});
+  }).observe(rbar,{childList:true});
+ }
+ /* newest message stays visible when the area resizes (listeners
+    strip appearing, keyboard, rotation) */
+ var cb=document.getElementById('chatBox');
+ function toBottom435(){if(cb)cb.scrollTop=cb.scrollHeight;}
+ window.addEventListener('resize',toBottom435);
+ var aud=document.getElementById('aud');
+ if(aud&&window.MutationObserver)
+  new MutationObserver(function(){
+   if(cb&&cb.scrollHeight-cb.scrollTop-cb.clientHeight<140)toBottom435();
+  }).observe(aud,{childList:true});
+})();
+</script>
+
+<script>
+/* ===== 4.35.0 (video reference): text lines + VIP entrance strip =====
+   Najm sent a reference video: arrange the text like it, and the VIP
+   entrance strip like it. Layout/idea only, no protected art/brands:
+   plain small gold lines right-aligned (no big bubbles), a green
+   system line, a small "enters the room" presence line, tabs above
+   the text (الكل/دردشة/هدية), one bottom bar with a big gift button,
+   and a fancy full-width VIP entrance strip (crown + avatar + name +
+   VIP badge) the moment a VIP enters. No feature removed: reply/
+   react/delete on lines, purchased entrance cosmetics (their
+   gradient still paints the strip), presence, gifts all stay. */
+(function(){
+ var st=document.createElement('style');st.id='v435text';
+ st.textContent=
+ /* text area: transparent, lines not bubbles */
+ '#roomView.on>#chatBox{background:transparent;border:0;border-radius:0;margin:2px 6px 2px;padding:6px 12px;gap:3px}'
+ +'#chatBox .bubble{background:none!important;border:0!important;box-shadow:none!important;border-radius:0;padding:2px 4px;font-size:14px;line-height:1.6;font-weight:500;color:#e8b64c;text-shadow:0 1px 3px rgba(0,0,0,.75);max-width:97%}'
+ +'#chatBox .bubble .bt{display:none}'
+ +'#chatBox .bubble b{color:#f0c75e!important;font-weight:700}'
+ +'#chatBox .bubble .vip{font-size:9.5px}'
+ +'#chatBox .bubble.sys435{color:#2fbf9b;font-weight:600;font-size:13.5px;background:rgba(0,0,0,.28)!important;border-radius:10px;padding:5px 10px}'
+ +'#chatBox .presenceBubble{color:#fde68a;font-size:12px;display:flex;align-items:center;gap:6px}'
+ +'#chatBox .presenceBubble img{width:22px;height:22px;border-radius:50%;object-fit:cover}'
+ +'#chatBox .bubble.gold{color:#ffd700;font-weight:800}'
+ +'#chatBox .presenceBubble.pin435{position:sticky;bottom:0;z-index:2;background:rgba(23,11,51,.90);border-radius:12px;padding:3px 9px}'
+ +'#chatBox .bubble .replyQ{background:rgba(255,255,255,.10)}'
+ /* tabs above the text */
+ +'#chatTabs435{display:flex;gap:14px;align-items:center;padding:4px 16px 0;font-size:12.5px}'
+ +'#chatTabs435 button{background:none;color:#d8ccff;font-weight:700;padding:2px 2px;border-bottom:2px solid transparent}'
+ +'#chatTabs435 button.on{color:#fff;border-bottom-color:#f5c518}'
+ /* big gift button at the end of the one bottom row */
+ +'#iconRow435 #giftBtn{order:99;width:48px;height:48px;flex:0 0 48px;font-size:24px;background:linear-gradient(135deg,#f97316,#db2777);box-shadow:0 4px 14px rgba(219,39,119,.55)}'
+ /* fancy full-width VIP entrance strip */
+ +'#entrance{top:118px;left:0;right:0;transform:none;width:100%}'
+ +'.vipStrip435{position:relative;margin:0 10px;padding:10px 14px;display:flex;align-items:center;gap:10px;'
+ +'background:linear-gradient(90deg,rgba(88,28,135,.92),rgba(162,28,175,.92),rgba(88,28,135,.92));'
+ +'border:2px solid #f5c518;border-radius:18px;box-shadow:0 10px 34px rgba(0,0,0,.55),inset 0 0 18px rgba(245,197,24,.35);'
+ +'animation:vipIn435 .55s cubic-bezier(.2,1.4,.4,1) both}'
+ +'@keyframes vipIn435{from{opacity:0;transform:translateX(60px) scale(.92)}to{opacity:1;transform:none}}'
+ +'.vipStrip435 .vsCrown{position:absolute;top:-17px;inset-inline-start:50%;transform:translateX(50%);font-size:26px;filter:drop-shadow(0 3px 5px rgba(0,0,0,.6))}'
+ +'.vipStrip435 .vsAv{width:52px;height:52px;flex:0 0 52px;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;'
+ +'font-size:24px;font-weight:900;color:#fff;border:3px solid #ffd700;box-shadow:0 0 0 2px rgba(245,197,24,.55),0 0 16px rgba(245,197,24,.7)}'
+ +'.vipStrip435 .vsAv img{width:100%;height:100%;object-fit:cover;display:block}'
+ +'.vipStrip435 .vsTxt{flex:1;min-width:0;text-align:right}'
+ +'.vipStrip435 .vsName{font-size:17px;font-weight:900;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 2px 6px rgba(0,0,0,.6)}'
+ +'.vipStrip435 .vsSub{font-size:12.5px;color:#fde68a;font-weight:700;margin-top:1px}'
+ +'.vipStrip435 .vsBadge{flex:0 0 auto;background:linear-gradient(135deg,#f5c518,#b8860b);color:#221a00;font-weight:900;font-size:14px;padding:6px 13px;border-radius:18px;box-shadow:0 4px 12px rgba(245,197,24,.5)}';
+ document.head.appendChild(st);
+
+ var cb=document.getElementById('chatBox');if(!cb)return;
+ /* tabs: الكل / دردشة / هدية (default all, nothing hidden until tapped) */
+ var tabs=document.createElement('div');tabs.id='chatTabs435';
+ tabs.innerHTML='<button data-t="all" class="on">الكامل</button>'
+  +'<button data-t="chat">دردشة</button><button data-t="gift">هدية</button>';
+ cb.parentNode.insertBefore(tabs,cb);
+ var mode='all';
+ function applyTabs435(){
+  cb.querySelectorAll('.bubble').forEach(function(b){
+   var txt=b.textContent||'';
+   var isGift=txt.indexOf('🎁')>=0||txt.indexOf('أهدى')>=0;
+   var isSys=b.classList.contains('sys435')||b.classList.contains('presenceBubble');
+   b.style.display=(mode==='all'||(mode==='gift'&&isGift)
+    ||(mode==='chat'&&!isGift&&!isSys))?'':'none';});
+ }
+ tabs.querySelectorAll('button').forEach(function(b){
+  b.onclick=function(){mode=b.dataset.t;
+   tabs.querySelectorAll('button').forEach(function(x){x.classList.toggle('on',x===b);});
+   applyTabs435();cb.scrollTop=cb.scrollHeight;};});
+ if(window.MutationObserver)
+  new MutationObserver(function(){if(mode!=='all')applyTabs435();})
+   .observe(cb,{childList:true});
+
+ /* green system welcome line at the top of the text, once per room */
+ setInterval(function(){
+  var rv=document.getElementById('roomView');
+  if(!rv||!rv.classList.contains('on'))return;
+  if(cb.querySelector('.sys435'))return;
+  if(!cb.querySelector('.bubble'))return;
+  var d=document.createElement('div');
+  d.className='bubble sys435';
+  d.textContent='مرحبًا بك في ملتقى الأحبة، الرجاء الالتزام بقواعد التطبيق 🌿';
+  cb.insertBefore(d,cb.firstChild);
+ },700);
+
+ /* --- full spec: animated room background sheen over static bg --- */
+ var st2=document.createElement('style');st2.id='v435spec';
+ st2.textContent=
+ '#roomView.on::before{content:"";position:absolute;inset:0;pointer-events:none;z-index:0;'
+ +'background:radial-gradient(420px 260px at 85% 8%,rgba(245,197,24,.14),transparent 60%),'
+ +'radial-gradient(520px 340px at 8% 88%,rgba(219,39,119,.16),transparent 60%),'
+ +'radial-gradient(380px 300px at 50% 55%,rgba(56,189,248,.10),transparent 60%);'
+ +'background-size:160% 160%;animation:bgSheen435 14s ease-in-out infinite alternate}'
+ +'@keyframes bgSheen435{from{background-position:0% 0%}to{background-position:100% 100%}}'
+ +'#roomView.on>*:not(.rbar){position:relative;z-index:1}'
+ +'.rbar{position:fixed!important;z-index:21}'
+ +'#ownerHead433 .owSub{font-size:10.5px}'
+ +'#ownerHead433 #roomInfoBtn435{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;padding:0}'
+ +'#iconRow435{overflow-x:auto;scrollbar-width:none}'
+ +'#iconRow435::-webkit-scrollbar{display:none}'
+ +'#iconRow435 .ic{flex:0 0 36px;width:36px;height:36px}'
+ +'#iconRow435 #giftBtn{position:sticky;inset-inline-end:0}';
+ document.head.appendChild(st2);
+
+ /* header: info button + room number / owner level / VIP badge line */
+ var head435=document.getElementById('ownerHead433');
+ if(head435&&!document.getElementById('roomInfoBtn435')){
+  var ib=document.createElement('button');ib.id='roomInfoBtn435';
+  ib.textContent='ℹ️';ib.title='معلومات الغرفة';
+  ib.onclick=function(){
+   var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+   panel('<h3>ℹ️ '+esc(d.roomName||'الغرفة')+'</h3>'
+    +'<p class="mut">'+esc(d.desc||'لا وصف')+'</p>'
+    +'<p>👑 صاحب الغرفة: <b>'+esc(d.ownerName||'')+'</b>'
+    +(d.ownerVip?' • 👑 VIP'+d.ownerVip:'')+' • ⭐ مستوى '+(d.ownerLevel||1)+'</p>'
+    +'<p>🔢 رقم الغرفة: '+(d.roomNumber||'')+' • 🎙️ المقاعد: '+(d.seatsCount||12)
+    +' • 👥 الموجودون: '+(d.count||0)+'</p>'
+    +'<p>🏷️ التصنيف: '+esc(d.category||'عام')+(d.locked?' • مقفلة 🔐':'')
+    +(d.private?' • خاصة 🔒':' • عامة')+'</p>');};
+  head435.appendChild(ib);
+ }
+ setInterval(function(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;
+  var sub=document.getElementById('owSub433');
+  if(!d||!sub||typeof curRoom==='undefined'||!curRoom)return;
+  var line=(d.ownerId?'ID '+d.ownerId+' • ':'')
+   +'⭐ LV.'+(d.ownerLevel||1)+(d.ownerVip?' • 👑 VIP'+d.ownerVip:'');
+  if(sub.textContent!==line)sub.textContent=line;
+  var cnt=document.getElementById('stCount433');
+  if(cnt){var ct='👥 '+(d.count||0)+' • 🔢 '+(d.roomNumber||'');
+   if(cnt.textContent!==ct)cnt.textContent=ct;}
+ },250);
+
+ /* bottom bar: chat / notifications / options join the one row */
+ var iconRow=document.getElementById('iconRow435');
+ if(iconRow&&!document.getElementById('chatBtn435')){
+  var mk=function(id,txt,title,fn){
+   var b=document.createElement('button');b.className='ic';b.id=id;
+   b.textContent=txt;b.title=title;b.onclick=fn;iconRow.appendChild(b);return b;};
+  mk('chatBtn435','💬','الدردشة',function(){
+   var i=document.getElementById('chatInput');if(i)i.focus();});
+  mk('bellBtn435','🔔','الإشعارات',async function(){
+   if(typeof me==='undefined'||!me)return toast('سجّل دخولك للإشعارات 🔔');
+   try{var j=await api('/api/notifs');
+    panel('<h3>🔔 الإشعارات</h3>'+((j.notifs||[]).length
+     ?j.notifs.slice(0,20).map(function(n){
+       return '<div class="card">'+esc(n.text)
+        +'<div class="mut">'+new Date(n.at).toLocaleString('ar')+'</div></div>';}).join('')
+     :'<p class="mut">لا إشعارات</p>'));
+    api('/api/notifs/read',{}).catch(function(){});
+   }catch(e){toast(e.message);}});
+  mk('optsBtn435','☰','خيارات الغرفة',function(){
+   if(typeof roomMenu434==='function')roomMenu434();});
+ }
+
+ /* latest entrant's name stays as a small line at the very bottom
+    of the text area, like the reference video */
+ function pinPresence435(){
+  var lines=cb.querySelectorAll('.presenceBubble');
+  lines.forEach(function(x,i){x.classList.toggle('pin435',i===lines.length-1);});
+ }
+ if(window.MutationObserver)
+  new MutationObserver(pinPresence435).observe(cb,{childList:true});
+ pinPresence435();
+
+ /* VIP entrance: fancy full-width strip (crown + avatar + name + badge).
+    Previous behaviour runs first (cosmetics/presence line), then the
+    strip replaces the plain banner. Non-VIP entry is unchanged. */
+ if(typeof showEntrance==='function'){
+  var prevShowEntrance435=showEntrance;
+  showEntrance=function(m){
+   prevShowEntrance435(m);
+   if(!m||!(m.vip>=1)||m.entranceOff)return;
+   var box=document.getElementById('entrance');if(!box)return;
+   var av=m.avatar?'<img src="'+m.avatar+'" alt="">'
+    :esc(m.avatarEmoji||(m.name||'👑')[0]||'👑');
+   var d=document.createElement('div');d.className='vipStrip435';
+   if(m.entrance&&m.entrance.css)d.style.background=m.entrance.css;
+   d.innerHTML='<span class="vsCrown">👑</span>'
+    +'<span class="vsAv" style="background:'+esc(m.color||'#7c3aed')+'">'+av+'</span>'
+    +'<span class="vsTxt"><span class="vsName">'+esc(m.name||'')+'</span>'
+    +'<div class="vsSub">يدخل الغرفة ✨'+(m.entrance?' • '+esc(m.entrance.name):'')+'</div></span>'
+    +'<span class="vsBadge">👑 VIP'+(+m.vip)+'</span>';
+   box.innerHTML='';box.appendChild(d);
+   setTimeout(function(){if(d.parentNode)d.remove();},4200);
+  };
+ }
 })();
 </script>
 </body></html>
