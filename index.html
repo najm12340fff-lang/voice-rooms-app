@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.30.0';
+const APP_VERSION='4.31.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6004,6 +6004,27 @@ setInterval(()=>{
  '.aud{gap:7px;padding:7px 10px 0}.aud .av{width:36px;height:36px;font-size:16px}.aud button{font-size:10.5px}'+
  '@media(max-width:380px){.hostSeat{margin-top:2dvh}.seat .av{width:48px;height:48px}.hostSeat .av{width:54px!important;height:54px!important}}';
  document.head.appendChild(st);
+})();
+</script>
+<script>
+/* ===== 4.31.0: owner button to delete ownerless rooms (also auto at startup) ===== */
+(function(){
+ window.adminPruneOwnerless=async function(){
+  if(!confirm('تحذف كل الرومات اللي ما لها صاحب؟ الرومات الثابتة واللي لها صاحب ما تنحذف.'))return;
+  try{var j=await api('/api/admin/prune-ownerless-rooms',{});
+   toast(j.removed?('انحذف '+j.removed+' روم بلا صاحب 🗑️'):'ما فيه رومات بلا صاحب ✓');
+   loadAdmin();
+  }catch(e){toast(e.message);}
+ };
+ var prev=window.loadAdmin;
+ if(prev)window.loadAdmin=async function(){await prev();
+  var box=document.getElementById('adminBox');
+  if(!box||typeof me==='undefined'||!me||!me.isAdmin||document.getElementById('pruneOwnerlessBtn'))return;
+  var b=document.createElement('button');b.id='pruneOwnerlessBtn';b.className='btn';
+  b.textContent='🗑️ حذف الرومات اللي ما لها صاحب';
+  b.onclick=window.adminPruneOwnerless;
+  box.appendChild(b);
+ };
 })();
 </script>
 </body></html>

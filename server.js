@@ -587,7 +587,7 @@ function legacyGrantLog(q,t,type,detail,action){try{const reason=clean(q.body&&q
  if(typeof grantLogAdd==='function')grantLogAdd(q,t,action||(/سحب|انشال|تخفيض|refund|revoke|VIP0(?!\d)/.test(detail+' '+type)?'revoke':'grant'),type,detail,reason);
  else if(typeof logAdmin==='function')logAdmin(q.user,'legacy-'+type,t.username+' '+detail+' | '+reason);}catch(e){}}
 app.get('/api/admin',auth,admin,(q,r)=>r.json({stats:{users:db.users.length,rooms:rooms.length,reports:db.reports.filter(x=>!x.done).length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length},users:db.users.map(u=>pub(u)),reports:db.reports.slice(0,50),rooms:roomList(),orders:isOwnerUser(q.user)?db.orders.slice(0,100).map(o=>Object.assign(orderPub(o),{userId:o.userId,userName:(byId(o.userId)||{}).name||'محذوف',username:(byId(o.userId)||{}).username||''})):[]}));
-app.post('/api/admin/delete-user',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===db.firstAdminId||t.isAdmin)return r.status(403).json({error:'حساب المدير محمي ولا يُحذف'});db.users=db.users.filter(u=>u.id!==t.id);for(const k in db.sessions)if(db.sessions[k]===t.id)delete db.sessions[k];logAdmin(q.user,'delete-user',t.username);save();r.json({ok:true});});
+app.post('/api/admin/delete-user',auth,ownerOnly,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});if(t.id===db.firstAdminId||t.isAdmin)return r.status(403).json({error:'حساب المدير محمي ولا يُحذف'});db.users=db.users.filter(u=>u.id!==t.id);for(const k in db.sessions)if(db.sessions[k]===t.id)delete db.sessions[k];try{const _rmIds=new Set(db.rooms.filter(x=>x.ownerId===t.id&&!x.fixed).map(x=>x.id));for(const rm of rooms.filter(x=>_rmIds.has(x.id)&&!x.fixed)){io.to(rm.id).emit('kicked','حُذف حساب صاحب الروم');for(const sid of Object.keys(rm.users||{})){const sk=io.sockets.sockets.get(sid);if(sk)leaveRoom(sk);}}rooms=rooms.filter(x=>!_rmIds.has(x.id)||x.fixed);db.rooms=db.rooms.filter(x=>!_rmIds.has(x.id));if(db.roomChat)for(const id of _rmIds)delete db.roomChat[id];for(const u of db.users){if(Array.isArray(u.favRooms))u.favRooms=u.favRooms.filter(id=>!_rmIds.has(id));if(Array.isArray(u.visitedRooms))u.visitedRooms=u.visitedRooms.filter(id=>!_rmIds.has(id));}}catch(e){}logAdmin(q.user,'delete-user',t.username);save();broadcastRooms();r.json({ok:true});});
 app.post('/api/admin/set-vip',auth,ownerOnly,(q,r)=>{
  if(idem(q,r))return;const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'مستخدم غير موجود'});
  const v=t.isAdmin?10:Math.max(0,Math.min(10,Math.floor(+q.body.vip||0)));t.vip=v;t.vipExpiresAt=null;if(typeof syncVipItems==='function')syncVipItems(t);else if(v>0&&typeof grantAccessItems==='function')grantAccessItems(t);legacyGrantLog(q,t,'vip','VIP'+v+' (set-vip)');save();
@@ -596,6 +596,7 @@ app.post('/api/admin/set-vip',auth,ownerOnly,(q,r)=>{
  notify(t.id,v>0?('صار عندك 👑 VIP'+v):'انشالت عنك شارة VIP','vip');
  r.json({ok:true,user:pub(t)});});
 app.post('/api/admin/report-done',auth,moderatorOrAdmin,(q,r)=>{const x=db.reports.find(v=>v.id===+q.body.id);if(x){x.done=true;logAdmin(q.user,'report-done',String(x.id));}save();r.json({ok:true});});
+app.post('/api/admin/prune-ownerless-rooms',auth,ownerOnly,(q,r)=>{const removed=pruneOrphanRooms431();if(removed.length){logAdmin(q.user,'prune-ownerless-rooms',removed.map(x=>x.name).join(', '));save();broadcastRooms();}r.json({ok:true,removed:removed.length,rooms:removed});});
 app.post('/api/admin/delete-room',auth,admin,(q,r)=>{const i=rooms.findIndex(x=>x.id===q.body.id&&!x.fixed);if(i>=0){const rm=rooms[i];io.to(rm.id).emit('kicked','أغلق المشرف الروم');for(const sid of Object.keys(rm.users)){const sk=io.sockets.sockets.get(sid);if(sk)leaveRoom(sk);}rooms.splice(i,1);db.rooms=db.rooms.filter(x=>x.id!==q.body.id);logAdmin(q.user,'delete-room',rm.name);save();broadcastRooms();}r.json({ok:true});});
 
 // ===== Full-spec extension (added 22 Dec 2026) =====
@@ -905,7 +906,33 @@ app.use((err,q,r,next)=>{db.errorLog=db.errorLog||[];db.errorLog.unshift({msg:cl
 
 const FIXED=['ملتقى الأحبة','عمار شهد نتالي','ملتقى الأحبة عمار شهد نتالي'];
 let rooms=[];
+// 4.31.0: delete ownerless rooms (owner missing/deleted). Fixed official
+// rooms (ownerId:null, fixed:true) and rooms with a living owner are kept.
+// Guard: with zero users loaded we prune nothing, so a partial/failed load
+// can never wipe every room.
+function pruneOrphanRooms431(){
+ if(!Array.isArray(db.rooms)||!db.rooms.length||!Array.isArray(db.users)||!db.users.length)return [];
+ const userIds=new Set(db.users.map(u=>u&&u.id));
+ const orphans=db.rooms.filter(x=>x&&!x.fixed&&(!x.ownerId||!userIds.has(x.ownerId)));
+ if(!orphans.length)return [];
+ const ids=new Set(orphans.map(x=>x.id));
+ db.rooms=db.rooms.filter(x=>!ids.has(x.id));
+ if(db.roomChat&&typeof db.roomChat==='object')for(const id of ids)delete db.roomChat[id];
+ for(const u of db.users){
+  if(Array.isArray(u.favRooms))u.favRooms=u.favRooms.filter(id=>!ids.has(id));
+  if(Array.isArray(u.visitedRooms))u.visitedRooms=u.visitedRooms.filter(id=>!ids.has(id));}
+ for(const f of db.families||[])if(f&&ids.has(f.roomId))delete f.roomId;
+ try{
+  for(const rm of rooms.filter(x=>ids.has(x.id)&&!x.fixed)){
+   io.to(rm.id).emit('kicked','حُذف هذا الروم لأنه بلا صاحب');
+   for(const sid of Object.keys(rm.users||{})){const sk=io.sockets.sockets.get(sid);if(sk)leaveRoom(sk);}}
+  rooms=rooms.filter(x=>!ids.has(x.id)||x.fixed);
+ }catch(e){}
+ console.log('Pruned '+orphans.length+' ownerless room(s): '+orphans.map(x=>x.name||x.id).join(', '));
+ return orphans.map(x=>({id:x.id,name:x.name||x.id}));
+}
 function rebuildRooms(){
+ try{if(pruneOrphanRooms431().length)save();}catch(e){console.error('orphan room prune',e&&e.message);}
  const prev={};for(const r of rooms)prev[r.id]=r;
  db.fixedRooms=(db.fixedRooms&&typeof db.fixedRooms==='object')?db.fixedRooms:{};
   rooms=FIXED.map((name,i)=>{const id='room'+(i+1);const fx=db.fixedRooms[id]||{};
@@ -1633,7 +1660,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.30.0';
+const APP_VERSION='4.31.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
