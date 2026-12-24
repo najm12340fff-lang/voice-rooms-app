@@ -1151,9 +1151,10 @@ io.on('connection',s=>{
   if(locked&&!r.lockedSeats.includes(seat))r.lockedSeats.push(seat);
   if(!locked)r.lockedSeats=r.lockedSeats.filter(x=>x!==seat);
   persistRoomMeta(r);sync(r);});
- s.on('lockRoom',v=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;r.locked=!!v;
+ s.on('lockRoom',v=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return s.emit('roomError','إغلاق/فتح الروم لصاحب الروم أو المشرف أو الأدمن فقط');r.locked=!!v;
+  if(typeof roomLog==='function')roomLog(r,r.locked?'room-lock':'room-unlock',s.data.name,'');
   persistRoomMeta(r);sync(r);broadcastRooms();});
- s.on('editRoom',(p={})=>{const r=findRoom(s);if(!r||!canOwner(r,s.data.userId))return;
+ s.on('editRoom',(p={})=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return s.emit('roomError','إدارة الغرفة لصاحب الروم أو المشرف أو الأدمن فقط');
   if(p.name)r.name=clean(p.name,40)||r.name;if(p.desc!==undefined)r.desc=clean(p.desc,160);
   if(CATEGORIES.includes(p.category)||((db.content&&db.content.categories)||[]).includes(p.category))r.category=p.category;
   if(p.speakMode)r.speakMode=p.speakMode==='request'?'request':'open';
@@ -1166,6 +1167,7 @@ io.on('connection',s=>{
    if(p.slowSec!==undefined&&canManage(r,s.data.userId))r.slowSec=Math.max(0,Math.min(120,Math.floor(+p.slowSec||0)));
   if([8,9,12,15,20].includes(+p.seatsCount)){const sc=+p.seatsCount;const occupied=r.seats.map((x,i)=>x?i:-1).filter(i=>i>=0);
    if(!occupied.some(i=>i>=sc)){r.seatsCount=sc;const old=r.seats;r.seats=Array(sc).fill(null);old.forEach((x,i)=>{if(i<sc)r.seats[i]=x;});}}
+   if(typeof roomLog==='function')roomLog(r,'room-edit',s.data.name,r.name);
    persistRoomMeta(r);sync(r);broadcastRooms();});
  s.on('micRequest',()=>{const r=findRoom(s);if(!r||!r.users[s.id]||r.users[s.id].seat!==null)return;const n=Date.now();s.data.micReqTimes=(s.data.micReqTimes||[]).filter(t=>n-t<60000);if(s.data.micReqTimes.length>=10)return s.emit('roomError','طلبات مايك كثيرة، انتظر شوي');s.data.micReqTimes.push(n);
   if(!r.requests.some(x=>x.socketId===s.id))r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0});sync(r);});
@@ -1194,17 +1196,35 @@ io.on('connection',s=>{
    io.to(socketId).emit('micState',{locked:false,adminMuted:false,selfMuted:true,byName:s.data.name,note:'انفك الكتم، افتح مايكك بنفسك'});
    if(typeof micLog418==='function')micLog418(r,s,'admin-unmute',u,'فك كتم بلا فتح تلقائي');}
   sync(r);done({ok:true,muted:!!r.muted[socketId],adminMuted:!!u.adminMuted});});
- s.on('kick',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;if(r.users[socketId]&&['owner','manager'].includes(roomRole(r,r.users[socketId].userId))&&!canOwner(r,s.data.userId))return;const t=io.sockets.sockets.get(socketId);if(t){if(typeof roomLog==='function')roomLog(r,'kick',s.data.name,t.data.name);t.emit('kicked','طلعك المضيف من الروم');leaveRoom(t);}});
+ s.on('kick',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
+  const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
+  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'الطرد لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const u=r.users[socketId];if(!u||socketId===s.id)return done({ok:false,error:'اختر عضوًا موجودًا غيرك'});
+  const _rank={admin:6,owner:5,manager:4,mod:3,member:2,guest:1};
+  const _ar=_rank[roomRole(r,s.data.userId)]||2,_tr=_rank[roomRole(r,u.userId)]||1;
+  if(_tr>=_ar)return done({ok:false,error:'ما تقدر تطرد صاحب صلاحية أعلى أو مساوية'});
+  const t=io.sockets.sockets.get(socketId);if(!t)return done({ok:false,error:'العضو غير متصل'});
+  if(typeof roomLog==='function')roomLog(r,'kick',s.data.name,t.data.name);
+  t.emit('kicked','طردك '+s.data.name+' من الروم 🚪');leaveRoom(t);sync(r);
+  done({ok:true,name:t.data.name});});
  s.on('signal',({to,data}={})=>{const r=findRoom(s);if(!r||!to||!data||!r.users[to]||!r.users[s.id])return;
-  const _type=data&&data.type;
-  const _isOffer=_type==='offer'||(data&&data.sdp&&data.sdp.type==='offer');
-  /* audio-bearing signalling from a muted/locked/unseated sender is blocked;
-     answer/ice from a listener to a seated speaker is allowed so they can hear */
-  const _isAnswer=_type==='answer'||(data&&data.sdp&&data.sdp.type==='answer');
-  if(((_isOffer||_isAnswer||(data.renegotiate&&r.users[s.id].seat!==null))&&r.users[s.id].seat!==null)&&!(typeof micCanSpeak418==='function'&&micCanSpeak418(r,s))){
-   if(typeof micLog418==='function')micLog418(r,s,'signal-blocked',r.users[s.id],'signal من مكتوم/مقفل/غير جالس');
-   return;}
-  if(!_isOffer&&r.users[s.id].seat===null&&r.users[to].seat===null)return;
+  /* Signalling is not audio. A seated member who merely self-muted MUST still
+     exchange offer/answer/ICE, otherwise renegotiation deadlocks and they
+     stop hearing others (one-way voice) while their own track stays disabled.
+     Only hard blocks (unseated, admin-locked, admin-muted, policy-denied) are
+     barred from sending audio: their SDP must be recvonly/inactive so they
+     can still hear. ICE and renegotiate requests always pass in-room. */
+  const _u=r.users[s.id];
+  const _hardBlocked=_u.seat===null||_u.seat===undefined||!s.data.userId
+   ||(typeof micLock418==='function'&&!!micLock418(r,s.data.userId))
+   ||!!(r.muted&&r.muted[s.id])
+   ||(r.micOpenAllowed===false&&!(typeof canMicManage418==='function'&&canMicManage418(r,s.data.userId))&&!(r.micPolicyExceptions&&r.micPolicyExceptions[s.data.userId]));
+  if(_hardBlocked&&data.sdp&&data.sdp.type){
+   const _sdp=String(data.sdp.sdp||'');
+   const _recvOnly=/a=(recvonly|inactive)/.test(_sdp)&&!/a=(sendrecv|sendonly)/.test(_sdp);
+   if(!_recvOnly){
+    if(typeof micLog418==='function')micLog418(r,s,'signal-blocked',_u,'signal صوتي من مقفل/غير جالس');
+    return;}}
   try{if(JSON.stringify(data).length>30000)return;}catch(e){return;}
   io.to(to).emit('signal',{from:s.id,data});});
  const rate=()=>{const now=Date.now();s.data.msgTimes=(s.data.msgTimes||[]).filter(t=>now-t<5000);if(now-s.data.lastChat<350||s.data.msgTimes.length>=6){s.emit('roomError','هدّي شوي 😅 رسائل كثيرة بسرعة');return false;}s.data.lastChat=now;s.data.msgTimes.push(now);return true;};
@@ -1245,18 +1265,20 @@ io.on('connection',s=>{
    if(typeof roomLog==='function')roomLog(r,'chat-delete',s.data.name,'رسالة محذوفة');
   io.to(r.id).emit('chatDelete',{id});});
  s.on('chatHistory',(p,ack)=>{const cb=typeof p==='function'?p:ack;const r=findRoom(s);if(cb)cb({ok:!!r,messages:r?(r.chatLog||[]).slice(-10):[]});});
- s.on('banUser',socketId=>{const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return;
-  const t=io.sockets.sockets.get(socketId);if(!t)return;
+ s.on('banUser',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
+  const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
+  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
+  const t=io.sockets.sockets.get(socketId);if(!t||socketId===s.id)return done({ok:false,error:'اختر عضوًا موجودًا غيرك'});
    if(!t.data.userId){db.guestBans=db.guestBans||{};
     const _ip=(t.handshake&&t.handshake.address)||'';
     db.guestBans[r.id+'|'+_ip]={until:Date.now()+24*3600000,name:t.data.name,by:s.data.userId,at:Date.now()};
     if(typeof roomLog==='function')roomLog(r,'ban-guest',s.data.name,t.data.name);
-    t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);save();sync(r);return;}
-  if(t.data.userId===r.ownerId||t.data.isAdmin||(['manager','mod'].includes(roomRole(r,t.data.userId))&&!canOwner(r,s.data.userId)))return s.emit('roomError','لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين');
+    t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);save();sync(r);return done({ok:true,name:t.data.name});}
+  if(t.data.userId===r.ownerId||t.data.isAdmin||(['manager','mod'].includes(roomRole(r,t.data.userId))&&!canOwner(r,s.data.userId))){s.emit('roomError','لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين');return done({ok:false,error:'لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين'});}
   r.bannedUsers=r.bannedUsers||[];if(!r.bannedUsers.includes(t.data.userId))r.bannedUsers.push(t.data.userId);
   if(typeof roomLog==='function')roomLog(r,'ban',s.data.name,t.data.name);
    persistRoomMeta(r);
-  t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);sync(r);});
+  t.emit('kicked','انحظرت من الروم 🚫');leaveRoom(t);sync(r);done({ok:true,name:t.data.name});});
  s.on('typing',()=>{const r=findRoom(s);if(r)io.to(r.id).emit('typing',{name:s.data.name,userId:s.data.userId});});
   s.on('image',d=>{if(!s.data.userId)return;if(!rate())return;const r=findRoom(s);if(r&&validImg(d))io.to(r.id).emit('image',{name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,data:d});});
  s.on('gift',(g,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
@@ -1569,7 +1591,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.20.0';
+const APP_VERSION='4.22.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -1695,14 +1717,14 @@ app.post('/api/rooms/transfer-owner',auth,(q,r)=>{
 app.get('/api/rooms/manage-info',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
- if(!canManage(room,q.user.id))return r.status(403).json({error:'للمشرفين فقط'});
+ if(!canManage(room,q.user.id))return r.status(403).json({error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
  r.json({banned:(room.bannedUsers||[]).map(id=>byId(id)).filter(Boolean).map(u=>pub(u)),
   activityLog:(room.activityLog||[]).slice(0,100),ownerId:room.ownerId,ownerName:room.ownerName,mods:room.mods||{}});});
 app.post('/api/rooms/ban',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.body.roomId,40));const t=byId(+q.body.userId);
  if(!room||!t)return r.status(400).json({error:'الروم أو المستخدم غير موجود'});
- if(!canManage(room,q.user.id))return r.status(403).json({error:'للمشرفين فقط'});
- if(t.id===room.ownerId||t.isAdmin)return r.status(403).json({error:'لا يمكن حظر صاحب الروم أو الإدارة'});
+ if(!canManage(room,q.user.id))return r.status(403).json({error:'القائمة السوداء لصاحب الروم أو المشرف أو الأدمن فقط'});
+ if(t.id===room.ownerId||t.isAdmin||t.id===q.user.id||(['manager','mod'].includes(roomRole(room,t.id))&&!canOwner(room,q.user.id)))return r.status(403).json({error:'لا يمكن حظر صاحب الروم أو الإدارة أو المشرفين'});
  room.bannedUsers=room.bannedUsers||[];
  if(q.body.ban===false){room.bannedUsers=room.bannedUsers.filter(x=>x!==t.id);roomLog(room,'unban',q.user.name,t.name);}
  else{if(!room.bannedUsers.includes(t.id))room.bannedUsers.push(t.id);roomLog(room,'ban',q.user.name,t.name);
@@ -2436,11 +2458,11 @@ app.post('/api/friends/cancel',auth,(q,r)=>{const t=byId(+q.body.id);
 app.post('/api/rooms/owner-close',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.body.roomId,40));
  if(!room||room.fixed)return r.status(400).json({error:'الروم غير موجود أو ثابت'});
- if(room.ownerId!==q.user.id&&!q.user.isAdmin)return r.status(403).json({error:'لصاحب الروم فقط'});
+ if(!canManage(room,q.user.id))return r.status(403).json({error:'إغلاق/فتح الروم لصاحب الروم أو المشرف أو الأدمن فقط'});
  room.ownerClosed=!!q.body.closed;
  const meta=db.rooms.find(x=>x.id===room.id);if(meta)meta.ownerClosed=room.ownerClosed;
- if(room.ownerClosed){io.to(room.id).emit('kicked','أغلق صاحب الروم الروم');
-  for(const sid of Object.keys(room.users)){if(room.users[sid]&&room.users[sid].userId===room.ownerId)continue;
+ if(room.ownerClosed){io.to(room.id).emit('kicked','أغلق إدارة الروم الروم');
+  for(const sid of Object.keys(room.users)){if(room.users[sid]&&(room.users[sid].userId===room.ownerId||room.users[sid].userId===q.user.id))continue;
    const sk=io.sockets.sockets.get(sid);if(sk)leaveRoom(sk);}}
  roomLog(room,room.ownerClosed?'owner-close':'owner-open',q.user.name,'');save();broadcastRooms();
  r.json({ok:true,ownerClosed:room.ownerClosed});});
@@ -5154,8 +5176,8 @@ function clearMicLock418(r,targetUserId,actorSocket,reason){
 app.get('/api/rooms/mic-log',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
- if(!canMicManage417(room,q.user.id)&&room.ownerId!==q.user.id&&!q.user.isAdmin)
-  return r.status(403).json({error:'سجل المايك لصاحب الروم والمشرفين فقط'});
+ if(!canManage(room,q.user.id))
+  return r.status(403).json({error:'سجل المايك لصاحب الروم أو المشرف أو الأدمن فقط'});
  r.json({roomId:room.id,micOpenAllowed:room.micOpenAllowed!==false,micSeq:room.micSeq||0,micPolicyByName:room.micPolicyByName||'',micPolicyByRole:room.micPolicyByRole||null,
   micManage:room.micManage||{},log:(db.micLogs&&db.micLogs[room.id])||[]});});
 io.on('connection',s=>{
@@ -5198,7 +5220,7 @@ io.on('connection',s=>{
   sync(r);done417(ack,{ok:true,locked:!!locked,seq:r.micSeq||0});});
  s.on('micLockAll',({locked,reason}={},ack)=>{
   if(!micRateOk418(s,'admin'))return done417(ack,{ok:false,error:'أوامر مايك كثيرة بسرعة، انتظر شوي'});
-  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done417(ack,{ok:false,error:'قفل/فتح كل المايكات لصاحب الروم أو المشرف أو الأدمن فقط'});
   if(!canChangeMicPolicy418(r,s.data.userId))
    return done417(ack,{ok:false,error:'سياسة المايك وضعها '+(r.micPolicyByName||'إدارة أعلى')+' — قراره ما ينعكس بصلاحيتك'});
   let n=0;
@@ -5227,7 +5249,7 @@ io.on('connection',s=>{
   done417(ack,{ok:true,count:n,locked:!!locked,micOpenAllowed:r.micOpenAllowed!==false});});
  s.on('micOpenPolicy',({allowed}={},ack)=>{
   if(!micRateOk418(s,'admin'))return done417(ack,{ok:false,error:'أوامر مايك كثيرة بسرعة، انتظر شوي'});
-  const r=mgrRoom417();if(!r)return done417(ack,{ok:false,error:'ما عندك صلاحية تحكم بالمايك'});
+  const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done417(ack,{ok:false,error:'منع/سماح فتح المايكات لصاحب الروم أو المشرف أو الأدمن فقط'});
   if(!canChangeMicPolicy418(r,s.data.userId))
    return done417(ack,{ok:false,error:'سياسة المايك وضعها '+(r.micPolicyByName||'إدارة أعلى')+' — قراره ما ينعكس بصلاحيتك'});
   const before=r.micOpenAllowed!==false;
