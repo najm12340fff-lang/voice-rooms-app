@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.36.0';
+const APP_VERSION='4.37.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6404,7 +6404,7 @@ setInterval(()=>{
   avIn.style.background=d.ownerColor||'#7c3aed';
   document.getElementById('owName433').textContent=name;
   document.getElementById('owSub433').textContent=
-   (d.ownerId?'ID '+d.ownerId+' • ':'')+(d.roomName||'')
+   (d.ownerId?'#'+d.ownerId+' • ':'')+(d.roomName||'')
    +(d.ownerId?'':' • الغرفة الرسمية');
   var act=document.getElementById('owAct433'),actHtml;
   if(d.ownerId&&typeof me!=='undefined'&&me&&d.ownerId!==me.id){
@@ -6706,11 +6706,11 @@ setInterval(()=>{
   var d=(typeof lastSync!=='undefined')?lastSync:null;
   var sub=document.getElementById('owSub433');
   if(!d||!sub||typeof curRoom==='undefined'||!curRoom)return;
-  var line=(d.ownerId?'ID '+d.ownerId+' • ':'')
+  var line=(d.ownerId?'#'+d.ownerId+' • ':'')
    +'⭐ LV.'+(d.ownerLevel||1)+(d.ownerVip?' • 👑 VIP'+d.ownerVip:'');
   if(sub.textContent!==line)sub.textContent=line;
   var cnt=document.getElementById('stCount433');
-  if(cnt){var ct='👥 '+(d.count||0)+' • 🔢 '+(d.roomNumber||'');
+  if(cnt){var ct='👥 '+(d.count||0)+' • #'+(d.roomNumber||'');
    if(cnt.textContent!==ct)cnt.textContent=ct;}
  },250);
 
@@ -7026,6 +7026,278 @@ setInterval(()=>{
  var prevClose=window.closePanel;
  if(typeof prevClose==='function')window.closePanel=function(){
   var p=document.getElementById('panel');if(p)p.classList.remove('giftSheet436');
+  return prevClose.apply(this,arguments);};
+})();
+</script>
+<script>
+/* ===== 4.37.0: deep re-review fixes (Najm: "راجع مره اخرا") =====
+   Found half-done vs the 107-point spec + video: seat level hidden by
+   an old CSS rule, header duplicated points/supporters and wrapped
+   owner toggles into a second row truncating the owner name, bottom
+   spec buttons (bell/options/sound) hidden behind horizontal scroll,
+   quick-reactions row + writing row + icon row crowding the chat,
+   chat justify-end clipping old lines, leave line pinned like an
+   entrant, gift tab "simple" in English, info panel missing room
+   level/points/badges, sound icon ignoring saved volume, seat menu
+   not a bottom sheet. All fixed here; nothing removed (reactions
+   stay in the emoji panel, toggles move into the room menu). */
+(function(){
+ var st=document.createElement('style');st.id='v437style';
+ st.textContent=
+ /* header: one compact row, owner name readable */
+ '#ownerHead433{gap:6px;padding:10px 10px 2px}'
+ +'#ownerHead433 .owAv{width:50px;height:50px;flex-basis:50px}'
+ +'#ownerHead433 .owName{font-size:15.5px}'
+ +'#ownerHead433 .owCrown{padding:5px 9px;font-size:11px}'
+ +'#ownerHead433 .owFollow{padding:6px 12px;font-size:12px}'
+ +'#ownerHead433 #exitRoom,#ownerHead433 #shareBtn,#ownerHead433 #roomMenuBtn434,#ownerHead433 #roomInfoBtn435{width:32px;height:32px;flex-basis:32px;font-size:14px}'
+ /* stats row: count + room number only (points/supporters live in strip) */
+ +'#stTops433,#stTrophy433{display:none!important}'
+ +'#roomStats433{padding:0 12px 2px}'
+ /* room strip: single row, no owner toggles (moved to menu) */
+ +'#roomStrip436{flex-wrap:nowrap;padding:2px 12px 4px}'
+ +'#roomStrip436 .rsTgl{display:none!important}'
+ /* seats like the video: translucent circles, level visible */
+ +'.seat .av{width:56px;height:56px;background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.35);backdrop-filter:blur(2px)}'
+ +'.seat.taken .av{border-color:rgba(245,197,24,.75)}'
+ +'.seat .nm{font-size:11px;max-width:84px}'
+ +'.seat .nm .lvl{display:inline-block!important;font-size:8.5px;padding:0 5px;margin-inline-start:3px}'
+ +'.seat .nm .ttl{display:none!important}'
+ /* chat: no justify-end clipping; lines hug bottom via ::before */
+ +'#roomView.on>#chatBox{justify-content:flex-start}'
+ +'#chatBox .bubble.sys435{font-size:12px;padding:4px 9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+ /* bottom: reactions row gone (emoji panel keeps them), slim writing */
+ +'#quickReactBar{display:none!important}'
+ +'#writeRow435 #chatInput{min-height:38px}#writeRow435 #sendBtn{min-height:38px}'
+ +'#roomView.on{padding-bottom:104px}'
+ /* one bottom row: spec buttons first and always visible */
+ +'#iconRow435{direction:ltr;overflow-x:auto;padding:4px 6px;gap:3px;justify-content:flex-start}'
+ +'#iconRow435 .ic{flex:0 0 33px;width:33px;height:33px;font-size:15px}'
+ +'#iconRow435 #giftBtn{order:-7;position:static;width:44px;height:44px;flex-basis:44px;font-size:22px}'
+ +'#iconRow435 #optsBtn435{order:-6}#iconRow435 #bellBtn435{order:-5}'
+ +'#iconRow435 #emojiBtn{order:-4}#iconRow435 #soundBtn436{order:-3}'
+ +'#iconRow435 #micBtn{order:-2}#iconRow435 #chatBtn435{order:-1}'
+ /* seat menu: white bottom sheet like the video */
+ +'#panel.seatSheet437{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;background:#fff;color:#1c1033;max-height:76vh;padding:14px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetUp436 .32s cubic-bezier(.2,1.2,.4,1) both}'
+ +'#panel.seatSheet437 h3{color:#1c1033;text-align:center}';
+ document.head.appendChild(st);
+
+ /* owner toggles move into the room menu (settings permission only) */
+ var prevMenu=window.roomMenu434;
+ if(typeof prevMenu==='function')window.roomMenu434=function(){
+  prevMenu();
+  var p=(typeof myPerms432==='function')?myPerms432():{};
+  if(!p.settings)return;
+  var grid=document.querySelector('.menu434Grid');if(!grid)return;
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  [['🎁 '+(d.giftsEnabled===false?'تشغيل الهدايا':'إيقاف الهدايا'),'giftsEnabled',d.giftsEnabled===false],
+   ['✨ '+(d.bgAnim?'إيقاف حركة الخلفية':'خلفية متحركة'),'bgAnim',!d.bgAnim]
+  ].forEach(function(t){
+   var b=document.createElement('button');b.className='btn2';b.textContent=t[0];
+   b.onclick=function(){closePanel();roomToggle436(t[1],t[2]);};
+   grid.appendChild(b);});
+ };
+
+ /* seat menu opens as bottom sheet; closePanel clears both sheets */
+ var prevTap=window.tapSeat;
+ if(typeof prevTap==='function')window.tapSeat=function(i){
+  prevTap(i);
+  var p=document.getElementById('panel');
+  if(p&&!p.hidden&&p.querySelector('.seatMenu436'))p.classList.add('seatSheet437');};
+ var prevClose=window.closePanel;
+ if(typeof prevClose==='function')window.closePanel=function(){
+  var p=document.getElementById('panel');if(p)p.classList.remove('seatSheet437');
+  return prevClose.apply(this,arguments);};
+
+ /* info panel: add room level / points / badges / supporters */
+ var ib=document.getElementById('roomInfoBtn435');
+ if(ib)ib.onclick=function(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  panel('<h3>ℹ️ '+esc(d.roomName||'الغرفة')+'</h3>'
+   +'<p class="mut">'+esc(d.desc||'لا وصف')+'</p>'
+   +'<p>👑 صاحب الغرفة: <b>'+esc(d.ownerName||'')+'</b>'
+   +(d.ownerVip?' • 👑 VIP'+d.ownerVip:'')+' • ⭐ مستوى '+(d.ownerLevel||1)+'</p>'
+   +'<p>⭐ مستوى الغرفة LV.'+(d.roomLevel||1)+' • 🏆 '+(d.roomPoints||0)+' نقطة'
+   +((d.roomBadges||[]).length?' • '+d.roomBadges.map(esc).join(' '):'')+'</p>'
+   +'<p># رقم الغرفة: '+(d.roomNumber||'')+' • 🎙️ المقاعد: '+(d.seatsCount||12)
+   +' • 👥 الموجودون: '+(d.count||0)+'</p>'
+   +((d.supporters||[]).length?'<p>🥇 أبرز الداعمين: '
+     +d.supporters.slice(0,3).map(function(x){return esc(x.name||'');}).join('، ')+'</p>':'')
+   +'<p>🏷️ التصنيف: '+esc(d.category||'عام')+(d.locked?' • مقفلة 🔐':'')
+   +(d.private?' • خاصة 🔒':' • عامة')+'</p>');};
+
+ /* gift category tabs in Arabic */
+ var prevCat=window.giftCat436;
+ setInterval(function(){
+  document.querySelectorAll('#giftTabs436 button').forEach(function(b){
+   var m={simple:'بسيطة',medium:'متوسطة',premium:'مميزة'};
+   if(m[b.textContent])b.textContent=m[b.textContent];});
+  /* sound icon reflects saved volume */
+  var sb=document.getElementById('soundBtn436');
+  if(sb){var want=(+(localStorage.vol||100)>0)?'🔊':'🔇';
+   if(sb.textContent!==want)sb.textContent=want;}
+  /* only the latest ENTRANT line stays pinned, not a leave line */
+  var lines=document.querySelectorAll('#chatBox .presenceBubble');
+  var lastJoin=null;
+  lines.forEach(function(x){
+   x.classList.remove('pin435');
+   if((x.textContent||'').indexOf('دخل')>=0)lastJoin=x;});
+  if(lastJoin)lastJoin.classList.add('pin435');
+ },600);
+})();
+</script>
+<script>
+/* 4.37.0b: smileys like the video (Najm: "السمايلات ليش ما سويت نفس
+   الفيديو"). The emoji button now opens a dark bottom sheet of
+   smileys; tapping one sends it in the room text like the video.
+   Floating reactions stay as a top row, nothing removed. */
+(function(){
+ var st=document.createElement('style');st.id='v437emoji';
+ st.textContent=
+ '#panel.emojiSheet437{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;'
+ +'background:linear-gradient(180deg,#2a1454,#170b33);color:#fff;max-height:62vh;'
+ +'padding:14px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetUp436 .32s cubic-bezier(.2,1.2,.4,1) both}'
+ +'#panel.emojiSheet437 h3{margin:2px 0 8px}'
+ +'.smGrid437{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}'
+ +'.smGrid437 button{background:rgba(255,255,255,.06);border-radius:12px;font-size:25px;padding:7px 0}'
+ +'.smGrid437 button:active{background:rgba(245,197,24,.30);transform:scale(1.15)}'
+ +'.smReact437{display:flex;gap:4px;overflow-x:auto;padding-bottom:10px;scrollbar-width:none}'
+ +'.smReact437 button{flex:0 0 auto;background:rgba(255,255,255,.10);border-radius:50%;width:42px;height:42px;font-size:21px}'
+ +'@media(max-width:360px){.smGrid437{grid-template-columns:repeat(7,1fr)}}';
+ document.head.appendChild(st);
+ var SM=['😀','😁','😂','🤣','😊','😍','😘','😎','🤩','🥳','😏','😌','😴','🤔','🤨','😐','😑','🙄','😬','🤐','😷','🤒','🥵','🥶','😱','😭','😤','😡','🥺','😳','🤯','🥴','😇','🤠','🥸','😈','👻','💀','👽','🤖','🎃','😺','😸','😻','🙈','🙉','🙊','💋','💌','💘','💝','💖','💗','💓','💞','💕','❤️','🧡','💛','💚','💙','💜','🖤','🤍','💔','❣️','💯','💢','💥','💫','💦','💨','🕳️','💤','👋','🤚','🖐️','✋','🖖','👌','🤌','🤏','✌️','🤞','🤟','🤘','🤙','👈','👉','👆','👇','👍','👎','✊','👊','👏','🙌','👐','🤲','🙏','💪','🌹','🌸','🌺','🌻','🌼','🌷','🍀','⭐','🌟','✨','🔥','🎉','🎊','🎁','🏆','👑','💎','🪙','🎙️','🎤','🎧','☕','🍰','🍫','🍓','🍎'];
+ var REACT=['❤️','😂','😍','🔥','👏','🥳','👍','⭐'];
+ window.sendSmiley437=function(e){
+  if(typeof socket==='undefined'||!socket)return;
+  socket.emit('chat',e);closePanel();};
+ window.sendReact437=function(e){
+  if(typeof socket==='undefined'||!socket)return;
+  socket.emit('react',e);closePanel();};
+ var eb=document.getElementById('emojiBtn');
+ if(eb)eb.onclick=function(){
+  panel('<h3>😀 السمايلات</h3>'
+   +'<div class="mut" style="margin-bottom:6px">تفاعلات سريعة</div>'
+   +'<div class="smReact437">'+REACT.map(function(e){
+     return '<button onclick="sendReact437(\''+e+'\')">'+e+'</button>';}).join('')+'</div>'
+   +'<div class="mut" style="margin-bottom:6px">اضغط سمايل وينرسل في التكست</div>'
+   +'<div class="smGrid437">'+SM.map(function(e){
+     return '<button onclick="sendSmiley437(\''+e+'\')">'+e+'</button>';}).join('')+'</div>');
+  var p=document.getElementById('panel');
+  if(p)p.classList.add('emojiSheet437');};
+ var prevClose=window.closePanel;
+ if(typeof prevClose==='function')window.closePanel=function(){
+  var p=document.getElementById('panel');if(p)p.classList.remove('emojiSheet437');
+  return prevClose.apply(this,arguments);};
+})();
+</script>
+<script>
+/* 4.37.0c: second reference video arrangement + tools panel.
+   Header like the video (back/share, name+ID, owner photo, crowned
+   supporters, points progress bar, trophy), numbered seats over the
+   full background, and the tools panel as an icon grid with
+   الأساسية/الترفيه tabs — every button wired to a real function. */
+(function(){
+ var st=document.createElement('style');st.id='v437tools';
+ st.textContent=
+ '#ownerHead433 #roomMenuBtn434{display:none!important}'
+ +'#ownerHead433 .owCrown{font-size:10.5px;padding:4px 8px}'
+ +'.seat .nm .lvl{display:block!important;width:fit-content;margin:1px auto 0}'
+ +'.seat:not(.taken) .av{font-size:20px;color:rgba(255,255,255,.75)}'
+ +'#roomStrip436 .rsSup .sa{overflow:visible;position:relative}'
+ +'#roomStrip436 .rsSup .sa img{border-radius:50%}'
+ +'#roomStrip436 .rsSup .sa::after{content:"👑";position:absolute;top:-11px;inset-inline-start:50%;transform:translateX(50%);font-size:11px}'
+ +'#roomProg437{height:5px;margin:0 14px 4px;background:rgba(255,255,255,.14);border-radius:4px;overflow:hidden}'
+ +'#roomProg437 i{display:block;height:100%;background:linear-gradient(90deg,#f5c518,#db2777);border-radius:4px;transition:width .5s}'
+ +'#panel.toolsSheet437{left:0;right:0;bottom:0;border-radius:22px 22px 0 0;background:linear-gradient(180deg,#2a1454,#170b33);color:#fff;max-height:72vh;padding:14px 14px calc(14px + env(safe-area-inset-bottom));animation:sheetUp436 .32s cubic-bezier(.2,1.2,.4,1) both}'
+ +'.toolsTabs437{display:flex;gap:18px;justify-content:center;margin-bottom:12px}'
+ +'.toolsTabs437 button{background:none;color:#d8ccff;font-weight:800;font-size:15px;padding:4px 2px;border-bottom:3px solid transparent}'
+ +'.toolsTabs437 button.on{color:#fff;border-bottom-color:#f5c518}'
+ +'#panel.toolsSheet437 .menu434Grid{display:grid;grid-template-columns:repeat(4,1fr);gap:10px 6px}'
+ +'#panel.toolsSheet437 .menu434Grid button{background:none;color:#fff;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11.5px;font-weight:700;padding:6px 2px;line-height:1.35}'
+ +'#panel.toolsSheet437 .menu434Grid button .ti437{width:52px;height:52px;border-radius:16px;background:rgba(255,255,255,.10);display:flex;align-items:center;justify-content:center;font-size:25px}';
+ document.head.appendChild(st);
+
+ /* points progress bar under the strip, stats text, seat numbers */
+ var strip=document.getElementById('roomStrip436');
+ var prog=document.createElement('div');prog.id='roomProg437';prog.innerHTML='<i style="width:0%"></i>';
+ if(strip&&strip.parentNode)strip.parentNode.insertBefore(prog,strip.nextSibling);
+ setInterval(function(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;
+  if(d&&prog.firstChild){
+   var pts=d.roomPoints||0,prev=d.roomLevelPrev||0,next=d.roomLevelNext;
+   prog.firstChild.style.width=(next?Math.min(100,Math.round((pts-prev)/Math.max(1,next-prev)*100)):100)+'%';
+   var cnt=document.getElementById('stCount433');
+   if(cnt){var ct='👥 '+(d.count||0)+' • #'+(d.roomNumber||'');
+    if(cnt.textContent!==ct)cnt.textContent=ct;}}
+  document.querySelectorAll('#seats .seat:not(.taken) .nm,#hostSeat .seat:not(.taken) .nm')
+   .forEach(function(nm){
+    var m=(nm.textContent||'').match(/(\d+)/);
+    if(m&&nm.textContent.trim()!==m[1]+(nm.textContent.indexOf('🔒')>=0?' 🔒':'')){
+     nm.textContent=m[1]+(nm.textContent.indexOf('🔒')>=0?' 🔒':'');}});
+ },700);
+
+ /* gift effects toggle honoured by the fly animation */
+ if(typeof window.fly==='function'&&!window._fly437){
+  window._fly437=window.fly;
+  window.fly=function(){if(localStorage.giftFx437==='0')return;
+   return window._fly437.apply(this,arguments);};}
+ window.toolExtra437=function(kind){
+  closePanel();
+  if(kind==='games'&&typeof showGames==='function')showGames();
+  else if(kind==='smileys'){var b=document.getElementById('emojiBtn');if(b)b.click();}
+  else if(kind==='gifts'&&typeof openGiftPanel==='function')openGiftPanel();
+  else if(kind==='invite'){var s=document.getElementById('shareBtn');if(s)s.click();}
+  else if(kind==='chatToggle'){
+   var cb=document.getElementById('chatBox'),tb=document.getElementById('chatTabs435');
+   var hide=cb&&cb.style.display!=='none';
+   if(cb)cb.style.display=hide?'none':'';if(tb)tb.style.display=hide?'none':'';
+   toast(hide?'💬 انقفلت منطقة الدردشة':'💬 انفتحت منطقة الدردشة');}
+  else if(kind==='giftFx'){
+   var off=localStorage.giftFx437!=='0';
+   localStorage.giftFx437=off?'0':'1';
+   toast(off?'✨ آثار الهدية توقفت':'✨ آثار الهدية اشتغلت');}
+ };
+ window.toolsTab437=function(which){
+  document.querySelectorAll('.toolsTabs437 button').forEach(function(b){
+   b.classList.toggle('on',b.dataset.t===which);});
+  var a=document.getElementById('toolsBasic437'),b=document.getElementById('toolsFun437');
+  if(a)a.style.display=which==='basic'?'':'none';
+  if(b)b.style.display=which==='fun'?'':'none';};
+
+ var ICONS=[['مايك','🎙️'],['يد','✋'],['خلفية','🖼️'],['دعوة','👥'],['لعبة','🎮'],
+  ['أسئلة','❓'],['داعم','💎'],['مشرف','🛡️'],['غرفة','ℹ️'],['طرد','🚪'],
+  ['سوداء','⛔'],['كاميرا','📷'],['هدايا','🎁'],['خلفية متحركة','✨'],['إعداد','⚙️'],
+  ['قفل','🔒'],['كتم','🔇'],['حظر','🚫'],['إدارة','👑'],['صوت','🔊']];
+ function iconFor(t){
+  for(var i=0;i<ICONS.length;i++)if(t.indexOf(ICONS[i][0])>=0)return ICONS[i][1];
+  return '⭐';}
+ var prevMenu=window.roomMenu434;
+ if(typeof prevMenu==='function')window.roomMenu434=function(){
+  prevMenu();
+  var p=document.getElementById('panel');if(!p||p.hidden)return;
+  var grid=p.querySelector('.menu434Grid');if(!grid)return;
+  p.classList.add('toolsSheet437');
+  var h=p.querySelector('h3');if(h)h.textContent='🧰 أدوات الروم';
+  grid.id='toolsBasic437';
+  grid.querySelectorAll('button').forEach(function(b){
+   var t=(b.textContent||'').trim();
+   b.innerHTML='<span class="ti437">'+iconFor(t)+'</span><span>'+esc(t)+'</span>';});
+  var fun=document.createElement('div');
+  fun.className='menu434Grid';fun.id='toolsFun437';fun.style.display='none';
+  fun.innerHTML=[['🎵','موسيقى وترفيه','games'],['😀','السمايلات','smileys'],
+   ['🎁','الهدايا','gifts'],['✨','آثار هدية','giftFx'],
+   ['💬','أغلق منطقة الدردشة','chatToggle'],['👥','دعوة الأصدقاء','invite']]
+   .map(function(x){return '<button onclick="toolExtra437(\''+x[2]+'\')">'
+    +'<span class="ti437">'+x[0]+'</span><span>'+x[1]+'</span></button>';}).join('');
+  grid.parentNode.appendChild(fun);
+  var tabs=document.createElement('div');tabs.className='toolsTabs437';
+  tabs.innerHTML='<button data-t="basic" class="on" onclick="toolsTab437(\'basic\')">الأساسية</button>'
+   +'<button data-t="fun" onclick="toolsTab437(\'fun\')">الترفيه</button>';
+  grid.parentNode.insertBefore(tabs,grid);
+ };
+ var prevClose=window.closePanel;
+ if(typeof prevClose==='function')window.closePanel=function(){
+  var p=document.getElementById('panel');if(p)p.classList.remove('toolsSheet437');
   return prevClose.apply(this,arguments);};
 })();
 </script>
