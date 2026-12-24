@@ -890,7 +890,7 @@ function rebuildRooms(){
   rooms=FIXED.map((name,i)=>{const id='room'+(i+1);const fx=db.fixedRooms[id]||{};
    if(prev[id]){Object.assign(prev[id],{language:prev[id].language||fx.language||'ar',interests:prev[id].interests||fx.interests||[],slowSec:prev[id].slowSec||fx.slowSec||0});return prev[id];}
    const sc=[8,9,12,15,20].includes(fx.seatsCount)?fx.seatsCount:9;
-   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
+   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,ownerClosed:!!fx.ownerClosed,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
  for(const x of db.rooms){if(prev[x.id]){rooms.push(prev[x.id]);continue;}
   const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;
   rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,micPolicyBulk:!!x.micPolicyBulk,micPolicyById:x.micPolicyById||null,micPolicyByRole:x.micPolicyByRole||null,micPolicyByRank:x.micPolicyByRank||0,micPolicyByName:x.micPolicyByName||'',visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
@@ -1061,10 +1061,14 @@ io.on('connection',s=>{
   db.rooms.push(meta);save();rooms.push({...meta,fixed:false,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});
   const meU=byId(s.data.userId);if(meU)addXp(meU,10);
   broadcastRooms();ack&&ack({ok:true,room:{id,name}});});
- s.on('join',(p,ack)=>{if(db.killSwitches&&db.killSwitches.rooms&&s.data.userId!==db.firstAdminId)return ack&&ack({ok:false,error:'الرومات موقوفة مؤقتًا من المالك'});const r=rooms.find(x=>x.id===(p&&p.roomId));if(!r)return ack&&ack({ok:false,error:'الروم غير موجود'});
+ s.on('join',(p,ack)=>{const r=rooms.find(x=>x.id===(p&&p.roomId));if(!r)return ack&&ack({ok:false,error:'الروم غير موجود'});
+  const _alreadyIn423=s.data.roomId===r.id&&!!r.users[s.id];
+  /* emergency rooms stop blocks NEW entries only; members already inside
+     (client re-emits join on enter/reconnect) must not be thrown out */
+  if(!_alreadyIn423&&db.killSwitches&&db.killSwitches.rooms&&s.data.userId!==db.firstAdminId)return ack&&ack({ok:false,error:'الرومات موقوفة مؤقتًا من المالك من مركز الأمان'}); 
   const _nowJ=Date.now();s.data.joinTimes=(s.data.joinTimes||[]).filter(t=>_nowJ-t<60000);
-  if(s.data.joinTimes.length>=20)return ack&&ack({ok:false,error:'دخول وخروج كثير بسرعة، انتظر شوي'});
-  s.data.joinTimes.push(_nowJ);
+  if(!_alreadyIn423&&s.data.joinTimes.length>=20)return ack&&ack({ok:false,error:'دخول وخروج كثير بسرعة، انتظر شوي'});
+  if(!_alreadyIn423)s.data.joinTimes.push(_nowJ);
   if(!s.data.userId){db.guestBans=db.guestBans||{};
    const _ip=(s.handshake&&s.handshake.address)||'';
    const _gb=db.guestBans[r.id+'|'+_ip];
@@ -1591,7 +1595,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.22.0';
+const APP_VERSION='4.23.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
