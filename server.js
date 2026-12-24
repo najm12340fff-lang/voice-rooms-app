@@ -913,7 +913,9 @@ function persistRoomMeta(r){if(!r)return;
  save();}
 function leaveRoom(s){const r=findRoom(s);if(!r)return;const u=r.users[s.id];if(u&&u.joinedAt)r.totalDuration=(r.totalDuration||0)+(Date.now()-u.joinedAt);
  if(u&&typeof micLog418==='function')micLog418(r,s,u.seat!==null&&u.seat!==undefined?'seat-down-leave':'leave',u,'خروج من الروم');
- if(u&&u.seat!==null)r.seats[u.seat]=null;delete r.users[s.id];delete r.muted[s.id];
+ if(u&&u.seat!==null&&u.seat!==undefined){r.seats[u.seat]=null;
+  if(u.userId){r._seatGrace=r._seatGrace||{};r._seatGrace[u.userId]={seat:u.seat,until:Date.now()+120000};}}
+ delete r.users[s.id];delete r.muted[s.id];
  s.data._micOpenReq=null;
  r.requests=r.requests.filter(x=>x.socketId!==s.id);ludoLeave(r,s);s.leave(r.id);s.data.roomId=null;sync(r);broadcastRooms();}
 function gameEnabled(id){return !(db.gameSettings&&db.gameSettings[id]===false);}
@@ -1100,6 +1102,9 @@ io.on('connection',s=>{
      const os=io.sockets.sockets.get(sid);if(os){os.emit('replaced','تم فتح حسابك من جهاز/نافذة ثانية، طلعت من الغرفة هنا');leaveRoom(os);}else{delete r.users[sid];}}}}
   if(!s.data.userId)s.data.name=guestName418(p.name||s.data.name);
   const meNow=s.data.userId?byId(s.data.userId):null;if(meNow){s.data.vip=vipLevel(meNow);s.data.isAdmin=!!meNow.isAdmin;s.data.name=meNow.name;s.data.color=meNow.color;}
+  if(_restoredSeat===null&&s.data.userId&&r._seatGrace&&r._seatGrace[s.data.userId]){
+   const _g=r._seatGrace[s.data.userId];delete r._seatGrace[s.data.userId];
+   if(_g.until>Date.now()&&r.seats[_g.seat]===null&&!(r.lockedSeats||[]).includes(_g.seat))_restoredSeat=_g.seat;}
   s.data.roomId=r.id;const prevSeat=(r.users[s.id]&&r.users[s.id].seat!==undefined&&r.users[s.id].seat!==null)?r.users[s.id].seat:((_restoredSeat!==null&&r.seats[_restoredSeat]===null)?_restoredSeat:null);
   r.users[s.id]={name:s.data.name,userId:s.data.userId,color:s.data.color,vip:s.data.vip||0,seat:prevSeat,joinedAt:Date.now(),speaking:false,hand:false,selfMuted:true,
    verified:meNow?!!meNow.verified:false,frame:meNow?(meNow.frame||'none'):'none',frameCss:meNow&&typeof frameCssOf==='function'?frameCssOf(meNow):'',hostBadge:meNow?!!meNow.hostBadge:false,title:meNow?(meNow.title||''):'',level:meNow?levelOf(meNow):1,avatar:meNow?(meNow.avatar||''):'' ,avatarEmoji:meNow?(meNow.avatarEmoji||''):'' ,verified:meNow?!!meNow.verified:false};
@@ -1607,7 +1612,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.25.0';
+const APP_VERSION='4.26.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
