@@ -158,6 +158,16 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
 <input type="file" id="coverFile" accept="image/*" hidden>
 <input type="file" id="bgFile" accept="image/*" hidden>
 <script>/* 4.19 perf: skip interval ticks while hidden */(function(){var _si=window.setInterval;window.setInterval=function(fn,ms){var a=[].slice.call(arguments,2);return _si(function(){if(document.hidden)return;fn.apply(null,a);},ms);};})();</script>
+<script>/* 4.29.0: package prices shown in USD ($), 1 USD = 3.75 SAR.
+   Stored/charged amount stays SAR halalas (Moyasar untouched); this only
+   formats the display and converts the owner's dollar input back. */
+window.SAR_PER_USD429=3.75;
+window.usdCents429=function(x){if(x&&typeof x==='object'){if(x.priceUsdCents!=null)return Math.round(x.priceUsdCents);
+  return Math.round((x.amountHalalas!=null?x.amountHalalas:(x.amount||0))/window.SAR_PER_USD429);}
+ return Math.round((+x||0)/window.SAR_PER_USD429);};
+window.usdPrice429=function(x){var c=window.usdCents429(x);
+ return '$'+(c%100?(c/100).toFixed(2):String(c/100));};
+window.sarHalalasFromUsd429=function(d){return Math.round((+d||0)*100*window.SAR_PER_USD429);};</script>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,"\\'");
 const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
@@ -585,7 +595,7 @@ window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
  '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
  '<b>المستخدمون (VIP من 0 إلى 10)</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.isAdmin?'<span class="vip vip10">👑 VIP10 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
- '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+usdPrice429(o)+' <span class="mut">('+(o.amount/100).toFixed(2)+' ر.س)</span><br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
  '<b>الرومات</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')</span>'+(r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('');
  }catch(e){toast(e.message);}};
 window.adminSetVip=async(id,v)=>{try{await api('/api/admin/set-vip',{id,vip:+v});toast('تم تعيين VIP '+v+' 👑');loadAdmin();}catch(e){toast(e.message);}};
@@ -596,7 +606,7 @@ window.adminDelRoom=async id=>{if(confirm('تحذف هذا الروم؟')){await
 /* store / Moyasar payments */
 let storeData=null;
 function orderStatusAr(st){return st==='paid'?'<span class="stPaid">ناجحة ✅</span>':st==='failed'?'<span class="stFailed">فاشلة ❌</span>':st==='refunded'?'<span class="stFailed">مستردة ↩️</span>':st==='expired'?'<span class="stPending">منتهية ⌛</span>':'<span class="stPending">قيد الانتظار ⏳</span>';}
-function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
+function ordersHtml(list){return list&&list.length?list.map(o=>'<div class="ordRow"><span>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+usdPrice429(o)+' <span class="mut">('+(o.amount/100).toFixed(2)+' ر.س)</span><br>'+orderStatusAr(o.status)+'<br><button class="small2" onclick="showReceipt(\''+o.id+'\')">🧾 إيصال</button></span></div>').join(''):'<p class="mut">لا عمليات شراء بعد</p>';}
 async function loadStore(){
  if(!me){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">سجل دخولك أول عشان تشتري كوينز وVIP</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  try{storeData=await api('/api/store');}catch(e){$('storeBox').innerHTML='<div class="card"><b>المتجر 🛒</b><p class="mut">تعذر تحميل المتجر: '+esc(e.message)+'</p><button class="btn" data-retry-store="1">إعادة المحاولة</button></div>';return;}
@@ -604,7 +614,7 @@ async function loadStore(){
  $('storeBox').innerHTML='<div class="card" style="text-align:center"><b style="font-size:19px">المتجر 🛒</b><div style="font-size:17px;margin-top:6px">رصيدك: 🪙 <b>'+(d.coins||0)+'</b> كوينز • 💎 <b>'+(d.diamonds||0)+'</b> ماسة '+(d.vip?vipBadge(d.vip):'')+'</div>'
   +(d.enabled?'':'<p class="stFailed">الدفع غير مفعّل بعد</p>')
   +'<div class="payMethods">مدى • Apple Pay • Visa • Mastercard</div></div>'
-  +'<div class="grid">'+d.packages.map(p=>'<div class="card pack"><div class="ic2">'+p.icon+'</div><b>'+esc(p.title)+'</b><p class="mut">'+esc(p.desc)+'</p><div class="price">'+(p.amount/100).toFixed(2)+' ر.س</div><button class="btn" '+(d.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">اشترِ الآن</button></div>').join('')+'</div>'
+  +'<div class="grid">'+d.packages.map(p=>'<div class="card pack"><div class="ic2">'+p.icon+'</div><b>'+esc(p.title)+'</b><p class="mut">'+esc(p.desc)+'</p><div class="price">'+usdPrice429(p)+'</div><button class="btn" '+(d.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">اشترِ الآن</button></div>').join('')+'</div>'
   +'<div id="payBox"></div>'
   +'<div class="card"><b>سجل مشترياتي</b>'+ordersHtml(d.orders)+'</div><div id="giftsBox"></div>';
  $('giftsBox').innerHTML=await giftsSectionHtml();
@@ -617,7 +627,7 @@ window.buyPackage=async id=>{
  try{
   const j=await api('/api/store/order',{packageId:id});
   const f=j.form;
-  $('payBox').innerHTML='<div class="card"><b>إتمام الدفع 💳</b><p class="mut">'+esc(j.order.title)+' — '+(j.order.amount/100).toFixed(2)+' ر.س</p><div class="mysr-form"></div></div>';
+  $('payBox').innerHTML='<div class="card"><b>إتمام الدفع 💳</b><p class="mut">'+esc(j.order.title)+' — '+usdPrice429(j.order)+' <span class="mut">(يعادل '+(j.order.amount/100).toFixed(2)+' ر.س عند الدفع)</span></p><div class="mysr-form"></div></div>';
   $('payBox').scrollIntoView({behavior:'smooth'});
   Moyasar.init({
    element:'.mysr-form',
@@ -1018,7 +1028,7 @@ loadStore=async function(){await _loadStore();if(!me)return;
  wal.tx.slice(0,15).map(t=>'<div class="ordRow"><span>'+esc(t.kind)+'<br><span class="mut">'+esc(t.label)+'</span></span><span>'+(t.amount>0?'+':'')+t.amount+'</span></div>').join('');
  $('storeBox').appendChild(div);}catch(e){}};
 window.showReceipt=async id=>{try{const j=await api('/api/store/receipt/'+id);const o=j.receipt;
- panel('<h3>🧾 إيصال شراء</h3><p>'+esc(o.app)+'<br>'+esc(o.title)+'<br>'+(o.amount/100).toFixed(2)+' ر.س<br>الحالة: '+orderStatusAr(o.status)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'<br>'+esc(o.note)+'</span></p><button class="btn" onclick="closePanel()">تمام</button>');
+ panel('<h3>🧾 إيصال شراء</h3><p>'+esc(o.app)+'<br>'+esc(o.title)+'<br>'+usdPrice429(o)+' ('+(o.amount/100).toFixed(2)+' ر.س)<br>الحالة: '+orderStatusAr(o.status)+'<br><span class="mut">'+new Date(o.created).toLocaleString('ar')+'<br>'+esc(o.note)+'</span></p><button class="btn" onclick="closePanel()">تمام</button>');
  }catch(e){toast(e.message);}};
 /* admin full */
 window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:'');
@@ -1043,7 +1053,7 @@ window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:
  '<input id="ctName" class="field grow" placeholder="اسم العنصر"><input id="ctCss" class="field grow" placeholder="لون/تدرج CSS"></div>'+
  '<button class="btn2" onclick="adminContentSave()">إضافة محتوى</button>'+
  '<input id="ctCats" class="field" placeholder="تصنيفات الغرف مفصولة بفواصل"><button class="btn2" onclick="adminCatsSave()">حفظ التصنيفات</button>'+
- '<b>الطلبات والمدفوعات 💳</b>'+(j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+'</span></span><span>'+(o.amount/100).toFixed(2)+' ر.س<br>'+orderStatusAr(o.status)+(o.status==='paid'&&me.isOwner?' <button class="small2" onclick="refundOrder47(\''+o.id+'\')">استرداد ↩️</button>':'')+'</span></div>').join(''):'<p class="mut">لا مدفوعات</p>')+
+ '<b>الطلبات والمدفوعات 💳</b>'+(j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+'</span></span><span>'+usdPrice429(o)+' <span class="mut">('+(o.amount/100).toFixed(2)+' ر.س)</span><br>'+orderStatusAr(o.status)+(o.status==='paid'&&me.isOwner?' <button class="small2" onclick="refundOrder47(\''+o.id+'\')">استرداد ↩️</button>':'')+'</span></div>').join(''):'<p class="mut">لا مدفوعات</p>')+
  '<button class="btn" onclick="adminBackup()">⬇️ تنزيل نسخة احتياطية</button>'+
  '<b>سجل العمليات الإدارية</b>'+(j.adminLog.length?j.adminLog.slice(0,20).map(x=>'<div class="ordRow"><span>'+esc(x.adminName)+' • '+esc(x.action)+' '+esc(x.detail)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا عمليات</p>')+
  '<b>تقارير الأخطاء</b>'+(j.errorLog.length?j.errorLog.slice(0,10).map(x=>'<div class="ordRow"><span>'+esc(x.msg)+'</span><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>').join(''):'<p class="mut">لا أخطاء</p>');
@@ -1565,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.28.0';
+const APP_VERSION='4.29.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -2261,7 +2271,7 @@ window.showProfile=async function(id){await _showProfileV5(id);
 window.verifyRequestV5=async function(){const note=prompt('طلب توثيق الحساب ☑️ اكتب نبذة عنك:');if(note===null)return;
  try{await api('/api/verify/request',{note});toast('انرسل طلب التوثيق ☑️');}catch(e){toast(e.message);}};
 window.adminPackagePriceV5=async function(){
- try{await api('/api/admin/package-price',{id:$id('pkgId').value,amount:+$id('pkgAmount').value});
+ try{await api('/api/admin/package-price',{id:$id('pkgId').value,amountUsdCents:Math.round((+$id('pkgAmount').value||0)*100)});
   toast('انحفظ سعر الباقة ✓');}catch(e){toast(e.message);}};
 window.adminVerifyListV5=async function(){
  try{const j=await api('/api/admin/verify-requests');
@@ -2285,7 +2295,7 @@ setInterval(()=>{
  if(me&&me.isOwner&&asName&&!$id('adminV5Box')){
   const d=document.createElement('div');d.id='adminV5Box';
   d.innerHTML='<h3>💰 أسعار باقات الشحن</h3><input id="pkgId" class="field" placeholder="معرف الباقة (coins100...)">'+
-   '<input id="pkgAmount" class="field" type="number" placeholder="السعر بالهللات (1000 = 10 ريال)">'+
+   '<input id="pkgAmount" class="field" type="number" step="0.01" min="1" placeholder="السعر بالدولار $ (مثال: 3)">'+
    '<button class="btn2" onclick="adminPackagePriceV5()">حفظ سعر الباقة</button>'+
    '<h3>☑️ طلبات التوثيق</h3><button class="btn2" onclick="adminVerifyListV5()">عرض الطلبات</button><div id="verifyReqBox"></div>'+
    '<h3>📈 إحصاءات إضافية</h3><div id="statsExtraBox" class="mut">...</div>';
@@ -2795,13 +2805,13 @@ window.loadShopV4=async function(boxId){
     h+=(j.vipLevels||[]).map(l=>'<div class="card"><b><span style="position:relative;display:inline-block"><span style="position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#b8860b;font-family:Georgia,serif">S</span>👑</span> VIP'+l.level+'</b><ul style="margin:6px 0;padding-inline-start:18px">'+
      l.benefits.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul></div>').join('');
     if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>p.vip>0).map(p=>'<div class="shopCard"><div class="si"><span style="position:relative;display:inline-block"><span style="position:absolute;left:50%;top:-0.55em;transform:translateX(-50%);font-size:.52em;font-weight:900;color:#b8860b;font-family:Georgia,serif">S</span>👑</span></div><b>'+esc(p.title)+'</b>'+
-     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
+     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+usdPrice429(p)+' • مدفوع</div>'+
      '<div class="mut">المدة: '+(p.durationDays||30)+' يوم'+(p.totalCoins?' • 🪙 '+p.totalCoins+' كوينز':'')+(p.bonusCoins?' (منها +'+p.bonusCoins+' هدية)':'')+'</div><div class="mut">حالتك: '+(j.vip>=p.vip?'عندك VIP'+j.vip:'ما عندك هذا المستوى')+'</div>'+
      '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
     h+='<p class="mut">تجديد VIP بالماسات: 7 أيام (10 💎) • 30 يوم (30 💎) • 90 يوم (75 💎) من بطاقة VIP بحسابك.</p>';
    }else if(s.id==='currency'){
     if(store)h+='<div class="shopGrid">'+store.packages.filter(p=>!p.vip).map(p=>'<div class="shopCard"><div class="si">'+esc(p.icon||'🪙')+'</div><b>'+esc(p.title)+'</b>'+
-     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+(p.amount/100).toFixed(2)+' ر.س • مدفوع</div>'+
+     '<div class="mut" style="font-size:12px">'+esc(p.desc)+'</div><div>'+usdPrice429(p)+' • مدفوع</div>'+
      '<div class="mut">المدة: رصيد دائم'+(p.totalCoins?' • 🪙 '+p.totalCoins+' كوينز':'')+(p.totalDiamonds?' • 💎 '+p.totalDiamonds+' ماسة':'')+((p.bonusCoins||p.bonusDiamonds)?' (منها مكافأة +'+(p.bonusCoins||0)+' كوينز +'+(p.bonusDiamonds||0)+' ماسة)':'')+'</div><div class="mut">رصيدك: '+j.coins+' كوينز • '+j.diamonds+' ماسة</div>'+
      '<button class="small2" '+(store.enabled?'':'disabled style="opacity:.45"')+' onclick="buyPackage(\''+p.id+'\')">'+(store.enabled?'شراء':'الدفع غير مفعّل')+'</button></div>').join('')+'</div>';
    }else{
@@ -4824,7 +4834,7 @@ setInterval(()=>{
    '<div class="pi">'+pkgIcon(p)+'</div><div class="pt">'+esc(p.title)+'</div>'+
    '<div class="pd">'+esc(p.desc||'')+'</div>'+bonusHtml(p)+
    '<div style="font-size:13px">'+total.join(' • ')+'</div>'+
-   '<div class="pp">'+(p.amount/100).toFixed(2)+' ر.س</div>'+
+   '<div class="pp">'+usdPrice429(p)+'</div>'+
     (preview?'<button disabled>معاينة فقط 👁️</button>':'<button aria-pressed="false" data-buy-pkg="'+esc(p.id)+'" '+(enabled?'':'disabled')+'>'+(enabled?'اختيار وشراء':'الدفع غير مفعّل')+'</button>')+'</div>';}
  window._selPkg410='';window.selectPkg410=function(el){document.querySelectorAll('.pkgCard').forEach(c=>{c.classList.remove('sel');const b=c.querySelector('[data-buy-pkg]');if(b)b.setAttribute('aria-pressed','false');});el.classList.add('sel');const _b=el.querySelector('[data-buy-pkg]');if(_b)_b.setAttribute('aria-pressed','true');window._selPkg410=el.dataset.pkg||'';if(window._walletPro&&!window._walletPro.paymentEnabled)toast('الدفع غير مفعّل بعد — الباقة محددة للعرض');};
  window.selectPkgKey410=function(e,el){if(e.key==='Enter'||e.key===' '){e.preventDefault();selectPkg410(el);}};
@@ -4842,7 +4852,7 @@ setInterval(()=>{
   let out=list.map(t=>{
    const parts=[];if(t.coinsDelta)parts.push((t.coinsDelta>0?'+':'')+fmt(t.coinsDelta)+' 🪙');
    if(t.diamondsDelta)parts.push((t.diamondsDelta>0?'+':'')+fmt(t.diamondsDelta)+' 💎');
-   if(t.amount)parts.push((t.amount/100).toFixed(2)+' ر.س');
+   if(t.amount)parts.push(usdPrice429(t.amount)+' ('+(t.amount/100).toFixed(2)+' ر.س)');
    const mixed=(t.coinsDelta>0&&t.diamondsDelta<0)||(t.coinsDelta<0&&t.diamondsDelta>0);
    const plus=!mixed&&(t.coinsDelta>0||t.diamondsDelta>0);
    const st=t.status==='done'?'مكتملة ✅':orderStatusAr(t.status);
@@ -4895,13 +4905,13 @@ setInterval(()=>{
    '<div class="walletBal" aria-live="polite" aria-label="رصيد المحفظة"><div class="balCard"><div class="n">🪙 '+fmt(w.coins)+'</div><div class="l">رصيد العملات</div></div>'+
    '<div class="balCard dia"><div class="n">💎 '+fmt(w.diamonds)+'</div><div class="l">رصيد الألماس</div></div></div>'+
    '<div class="walletMeta">'+
-   '<div>آخر عملية شحن: <b>'+(lc?esc(lc.title)+' • '+(lc.amount/100).toFixed(2)+' ر.س'+(lc.coins?' • 🪙 '+fmt(lc.coins):'')+(lc.diamonds?' • 💎 '+fmt(lc.diamonds):'')+(lc.vip?' • 👑 VIP'+lc.vip:'')+((lc.bonusCoins||lc.bonusDiamonds)?' (منها مكافأة'+(lc.bonusCoins?' +'+fmt(lc.bonusCoins)+' كوينز':'')+(lc.bonusDiamonds?' +'+fmt(lc.bonusDiamonds)+' ماسة':'')+')':'')+'<br>'+new Date(lc.paidAt||lc.created).toLocaleString('ar')+(lc.status==='refunded'?' • مستردة ↩️':lc.partialRefund?' • استرداد جزئي ↩️':''):'لا شحن بعد')+'</b></div>'+
+   '<div>آخر عملية شحن: <b>'+(lc?esc(lc.title)+' • '+usdPrice429(lc)+' ('+(lc.amount/100).toFixed(2)+' ر.س)'+(lc.coins?' • 🪙 '+fmt(lc.coins):'')+(lc.diamonds?' • 💎 '+fmt(lc.diamonds):'')+(lc.vip?' • 👑 VIP'+lc.vip:'')+((lc.bonusCoins||lc.bonusDiamonds)?' (منها مكافأة'+(lc.bonusCoins?' +'+fmt(lc.bonusCoins)+' كوينز':'')+(lc.bonusDiamonds?' +'+fmt(lc.bonusDiamonds)+' ماسة':'')+')':'')+'<br>'+new Date(lc.paidAt||lc.created).toLocaleString('ar')+(lc.status==='refunded'?' • مستردة ↩️':lc.partialRefund?' • استرداد جزئي ↩️':''):'لا شحن بعد')+'</b></div>'+
    '<div>إجمالي المكتسب: <b>🪙 '+fmt(w.totals.coinsEarned)+' • 💎 '+fmt(w.totals.diamondsEarned)+'</b></div>'+
    '<div>إجمالي المستخدم: <b>🪙 '+fmt(w.totals.coinsSpent)+' • 💎 '+fmt(w.totals.diamondsSpent)+'</b></div>'+
-   '<div>الدفع: <b>'+(w.paymentEnabled?('مفعّل عبر Moyasar 💳'+(w.testMode?' — وضع اختبار':'')):'غير مفعّل بعد')+'</b>'+(((w.totals.refundedCoins||0)||(w.totals.refundedDiamonds||0))?'<br>الاستردادات: <b>🪙 '+fmt(w.totals.refundedCoins||0)+' • 💎 '+fmt(w.totals.refundedDiamonds||0)+'</b>':'')+((w.totals.duplicatePayments||0)?'<br>دفعات مكررة مسجلة: <b>'+fmt(w.totals.duplicatePayments)+' ('+((w.totals.duplicateAmount||0)/100).toFixed(2)+' ر.س)</b>':'')+'</div></div>'+
+   '<div>الدفع: <b>'+(w.paymentEnabled?('مفعّل عبر Moyasar 💳'+(w.testMode?' — وضع اختبار':'')):'غير مفعّل بعد')+'</b>'+(((w.totals.refundedCoins||0)||(w.totals.refundedDiamonds||0))?'<br>الاستردادات: <b>🪙 '+fmt(w.totals.refundedCoins||0)+' • 💎 '+fmt(w.totals.refundedDiamonds||0)+'</b>':'')+((w.totals.duplicatePayments||0)?'<br>دفعات مكررة مسجلة: <b>'+fmt(w.totals.duplicatePayments)+' ('+usdPrice429(w.totals.duplicateAmount||0)+' ('+((w.totals.duplicateAmount||0)/100).toFixed(2)+' ر.س)</b>':'')+'</div></div>'+
    '<p style="color:#d9c8ff;font-size:12px;margin:10px 0 0">مدى - Apple Pay - Visa - Mastercard</p>'+
    (w.paymentEnabled?'':'<p style="color:#ffb3b3;font-weight:800;margin:10px 0 0">الدفع غير مفعّل بعد — الباقات للعرض، ولا تُضاف عملات إلا بعد تأكيد الدفع من الخادم.</p>')+
-   '<h3 style="margin:15px 0 4px;font-size:19px">🪙 باقات الشحن</h3>'+
+   '<h3 style="margin:15px 0 4px;font-size:19px">🪙 باقات الشحن <span style="font-size:13px;color:#cbbcf5">الأسعار بالدولار $</span></h3>'+
    ((w.packages||[]).length?'<div class="pkgGrid">'+w.packages.map((p,i)=>pkgCard(p,i,w.paymentEnabled)).join('')+'</div>':'<p style="color:#e7dcff">لا باقات شحن متاحة حاليًا</p>')+
    '<p class="mut" style="color:#cbbcf5;font-size:12px">'+esc(w.note||'')+'</p>';}
  const _loadStore410=loadStore;
@@ -4952,7 +4962,7 @@ setInterval(()=>{
    (p.vip?'<div style="font-size:44px;margin-top:10px">'+crownS()+'</div>':'')+
    '<h3>تأكيد الطلب 🧾</h3><p><b>'+esc(p.title)+'</b><br>'+esc(p.desc||'')+'</p>'+
    bonusHtml(p)+'<p>بتحصل على: <b>'+total.join(' • ')+'</b></p>'+
-   '<p style="font-size:20px;font-weight:900">المبلغ: '+(p.amount/100).toFixed(2)+' ر.س</p>'+
+   '<p style="font-size:20px;font-weight:900">المبلغ: '+usdPrice429(p)+'</p>'+
    '<p class="mut">الدفع عبر Moyasar (مدى • Apple Pay • Visa • Mastercard).<br>ما تُضاف العملات إلا بعد تأكيد نجاح الدفع من الخادم.</p>'+
    '<button class="btn" onclick="confirmBuy410(\''+esc(p.id)+'\')">تأكيد ومتابعة الدفع 💳</button>'+
    '<button class="btn2" onclick="closePanel()">إلغاء</button></div>');};
@@ -4971,7 +4981,7 @@ setInterval(()=>{
   panel('<div style="text-align:center"><div class="coin3d" style="margin:0 auto"><span>م</span></div>'+
    '<h3>🧾 إيصال عملية</h3><p><b>'+esc(o.app)+'</b><br>'+esc(o.title)+'</p>'+
    '<p>المشتري: <b>'+esc(o.buyer||'')+'</b>'+(o.buyerId?' • ID '+o.buyerId:'')+'</p>'+
-   '<p>المبلغ: <b>'+(o.amount/100).toFixed(2)+' ر.س</b><br>الحالة: '+orderStatusAr(o.status)+
+   '<p>المبلغ: <b>'+usdPrice429(o)+'</b> ('+(o.amount/100).toFixed(2)+' ر.س)<br>الحالة: '+orderStatusAr(o.status)+
    (o.payMethod?'<br>وسيلة الدفع: '+esc(o.payMethod):'')+
    (o.vip?'<br>'+crownS()+' VIP'+o.vip+' لمدة '+(o.durationDays||30)+' يوم':'')+'</p>'+
    '<p>🪙 '+fmt(o.coins)+' كوينز'+(o.diamonds?' • 💎 '+fmt(o.diamonds)+' ماسة':'')+
@@ -5024,7 +5034,7 @@ setInterval(()=>{
    const box=$id('owPkgList410');if(!box)return;
    box.innerHTML=j.packages.map(p=>'<div class="ordRow"><span>'+(p.vip?crownS():esc(p.icon||'🪙'))+' <b>'+esc(p.title)+'</b> <span class="mut">('+esc(p.id)+')</span>'+
     '<br><span class="mut">🪙 '+fmt(p.totalCoins)+' • 💎 '+fmt(p.totalDiamonds)+(p.vip?' • VIP'+p.vip:'')+(p.hidden?' • مخفية':'')+(p.deleted?' • محذوفة 🗑️':'')+'</span></span>'+
-    '<span>'+(p.amount/100).toFixed(2)+' ر.س<br><button class="small2" data-owpkg-act="edit" data-owpkg="'+esc(p.id)+'">تعديل</button> '+
+    '<span>'+usdPrice429(p)+'<br><button class="small2" data-owpkg-act="edit" data-owpkg="'+esc(p.id)+'">تعديل</button> '+
     (p.deleted?'':'<button class="small2" data-owpkg-act="toggle" data-owpkg="'+esc(p.id)+'">'+(p.hidden?'إظهار':'إخفاء')+'</button> ')+
     (p.deleted?'<button class="small2" data-owpkg-act="restore" data-owpkg="'+esc(p.id)+'">استرجاع ↩️</button>':'<button class="small2" data-owpkg-act="delete" data-owpkg="'+esc(p.id)+'">حذف</button>')+'</span></div>').join('')
     ||'<p class="mut">لا باقات</p>';
@@ -5036,7 +5046,7 @@ setInterval(()=>{
  window.ownerPkgEdit410=function(id){const p=window._ownerPkgs410.find(x=>x.id===id);if(!p)return;
   const set=(i,v)=>{const e=$id(i);if(e)e.value=v;};
   set('owPkgId410',p.id);set('owPkgTitle410',p.title);set('owPkgDesc410',p.desc||'');set('owPkgIcon410',p.icon||'🪙');
-  set('owPkgSar410',(p.amount/100));set('owPkgCoins410',p.coins||0);set('owPkgBonus410',p.bonusCoins||0);
+  set('owPkgSar410',(usdCents429(p)/100));set('owPkgCoins410',p.coins||0);set('owPkgBonus410',p.bonusCoins||0);
   set('owPkgDia410',p.diamonds||0);set('owPkgBonusDia410',p.bonusDiamonds||0);
   set('owPkgVip410',p.vip||0);set('owPkgDays410',p.durationDays||30);
   $id('owPkgHidden410').checked=!!p.hidden;
@@ -5047,7 +5057,7 @@ setInterval(()=>{
  window.ownerPkgPreview410=function(){
   const p={id:$id('owPkgId410').value||'new',title:$id('owPkgTitle410').value||'باقة جديدة',
    desc:$id('owPkgDesc410').value,icon:$id('owPkgIcon410').value||'🪙',
-   amount:Math.round((+$id('owPkgSar410').value||0)*100),
+   amount:sarHalalasFromUsd429($id('owPkgSar410').value),priceUsdCents:Math.round((+$id('owPkgSar410').value||0)*100),
    totalCoins:(+$id('owPkgCoins410').value||0)+(+$id('owPkgBonus410').value||0),
    totalDiamonds:(+$id('owPkgDia410').value||0)+(+$id('owPkgBonusDia410').value||0),
    bonusCoins:+$id('owPkgBonus410').value||0,bonusDiamonds:+$id('owPkgBonusDia410').value||0,
@@ -5062,13 +5072,13 @@ setInterval(()=>{
  window.ownerPkgSave410=async function(){
   const body={id:$id('owPkgId410').value.trim().toLowerCase().replace(/[^a-z0-9_-]/g,''),title:$id('owPkgTitle410').value.trim(),
    desc:$id('owPkgDesc410').value.trim(),icon:$id('owPkgIcon410').value.trim()||'🪙',
-   amount:Math.round((+$id('owPkgSar410').value||0)*100),
+   amountUsdCents:Math.round((+$id('owPkgSar410').value||0)*100),
    coins:+$id('owPkgCoins410').value||0,bonusCoins:+$id('owPkgBonus410').value||0,
    diamonds:+$id('owPkgDia410').value||0,bonusDiamonds:+$id('owPkgBonusDia410').value||0,
    vip:+$id('owPkgVip410').value||0,durationDays:+$id('owPkgDays410').value||30,
    hidden:$id('owPkgHidden410').checked};
   const exists=window._ownerPkgs410.some(x=>x.id===body.id);
-  if(!confirm((exists?'⚠️ المعرف موجود — الحفظ يستبدل الباقة الحالية.\n':'')+'حفظ الباقة «'+body.title+'» بسعر '+(body.amount/100).toFixed(2)+' ر.س؟\nكوينز '+body.coins+' + مكافأة '+body.bonusCoins+' • ماسات '+body.diamonds+' + مكافأة '+body.bonusDiamonds+(body.vip?'\nVIP'+body.vip+' لمدة '+body.durationDays+' يوم':'')+(body.hidden?'\nمخفية من المتجر':'')))return;
+  if(!confirm((exists?'⚠️ المعرف موجود — الحفظ يستبدل الباقة الحالية.\n':'')+'حفظ الباقة «'+body.title+'» بسعر '+usdPrice429({priceUsdCents:body.amountUsdCents})+'؟\nكوينز '+body.coins+' + مكافأة '+body.bonusCoins+' • ماسات '+body.diamonds+' + مكافأة '+body.bonusDiamonds+(body.vip?'\nVIP'+body.vip+' لمدة '+body.durationDays+' يوم':'')+(body.hidden?'\nمخفية من المتجر':'')))return;
   const _sb=$id('owPkgSaveBtn410');if(_sb)_sb.disabled=true;
   try{await api('/api/owner/package-save',body);toast('انحفظت الباقة ✓ 🪙');ownerPkgsLoad410();
   }catch(e){toast(e.message);}finally{if(_sb)_sb.disabled=false;}};
@@ -5095,7 +5105,7 @@ setInterval(()=>{
    '<input id="owPkgTitle410" class="field" placeholder="اسم الباقة">'+
    '<input id="owPkgDesc410" class="field" placeholder="وصف الباقة">'+
    '<div class="row"><input id="owPkgIcon410" class="field" placeholder="🪙" style="max-width:80px">'+
-   '<input id="owPkgSar410" class="field grow" type="number" step="0.01" min="1" placeholder="السعر بالريال"></div>'+
+   '<input id="owPkgSar410" class="field grow" type="number" step="0.01" min="1" placeholder="السعر بالدولار $"></div>'+
    '<div class="row"><input id="owPkgCoins410" class="field grow" type="number" placeholder="كوينز أساسية">'+
    '<input id="owPkgBonus410" class="field grow" type="number" placeholder="كوينز مكافأة ثابتة"></div>'+
    '<div class="row"><input id="owPkgDia410" class="field grow" type="number" placeholder="ماسات أساسية">'+
@@ -5208,7 +5218,7 @@ setInterval(()=>{
    '<h3>🧾 إيصال عملية</h3>'+(o.testMode?'<p><span class="testBadge">⚠️ وضع اختبار</span></p>':'')+
    '<p><b>'+esc(o.app)+'</b><br>'+esc(o.title)+'</p>'+
    '<p>المشتري: <b>'+esc(o.buyer||'')+'</b>'+(o.buyerId?' • ID '+o.buyerId:'')+'</p>'+
-   '<p>المبلغ: <b>'+(o.amount/100).toFixed(2)+' '+curAr(o.currency)+'</b><br>الحالة: '+orderStatusAr(o.status)+
+   '<p>المبلغ: <b>'+usdPrice429(o)+'</b> ('+(o.amount/100).toFixed(2)+' '+curAr(o.currency)+')<br>الحالة: '+orderStatusAr(o.status)+
    (o.refundedAmount?'<br>المبلغ المسترد: <b>'+(o.refundedAmount/100).toFixed(2)+' '+curAr(o.currency)+'</b>'+(o.refundedAmount<o.amount?' (جزئي)':''):'')+
    (o.payMethodAr||o.payMethod?'<br>وسيلة الدفع: '+esc(o.payMethodAr||o.payMethod):'')+
    (o.vip?'<br><span class="crownS"><span class="sTop">S</span>👑</span> VIP'+o.vip+' لمدة '+(o.durationDays||30)+' يوم':'')+'</p>'+
@@ -5265,7 +5275,7 @@ setInterval(()=>{
   if(x.vip)parts.push('👑 VIP'+x.vip+' ('+(x.durationDays||30)+' يوم)');
   return '<div class="reqRow"><b>'+esc(x.title)+'</b> — '+parts.join(' • ')
    +(owner?'<br>من: <b>'+esc(x.userName)+'</b> @'+esc(x.username)+' • ID '+x.userId:'')
-   +(x.amountHalalas?'<br>سعر الباقة: '+(x.amountHalalas/100).toFixed(2)+' ر.س':'')
+   +(x.amountHalalas?'<br>سعر الباقة: '+usdPrice429(x):'')
    +(x.transferAmountText?'<br>مبلغ التحويل: <b>'+esc(x.transferAmountText)+'</b>':'')
    +(x.reference?'<br>مرجع/إثبات التحويل: '+esc(x.reference):'')
    +'<br><span class="mut">'+new Date(x.created).toLocaleString('ar')+' • رقم الطلب: '+esc(x.id)+'</span>'
@@ -5292,7 +5302,7 @@ setInterval(()=>{
    if(p.totalDiamonds)t.push('💎 '+fmt(p.totalDiamonds));
    if(p.vip)t.push('👑 VIP'+p.vip);
    return '<option value="'+esc(p.id)+'">'+esc(p.title)+' — '+t.join(' • ')
-    +' — '+(p.amount/100).toFixed(2)+' ر.س</option>';}).join('');
+    +' — '+usdPrice429(p)+'</option>';}).join('');
   box.innerHTML='<h3>🏦 الدفع اليدوي (شحن بتحويل بنكي)</h3>'
    +'<p class="mut">حوّل على حساب المالك، ثم أرسل طلب الشحن هنا. ما تُضاف العملات إلا بعد ما يؤكد المالك وصول التحويل ويقبل الطلب.</p>'
    +(s.configured

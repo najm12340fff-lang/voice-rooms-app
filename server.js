@@ -341,20 +341,28 @@ async function oldBindingReplaceable(o,newPid){ // true if existing binding is t
   if(PAY_TERMINAL.includes(old.status)){o.replacedPayments=o.replacedPayments||[];o.replacedPayments.push({paymentId:o.paymentId,status:old.status,at:Date.now()});o.paymentId=null;return true;}
   return false;}catch(e){return false;}}
 const PACKAGES=[
- {id:'coins100',title:'100 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1000,currency:'SAR',coins:100,vip:0,icon:'🪙'},
- {id:'coins550',title:'550 كوينز',desc:'500 كوينز + 50 كوينز هدية',amount:5000,currency:'SAR',coins:500,bonusCoins:50,vip:0,icon:'💰'},
- {id:'vip1',title:'VIP 1 + 50 كوينز',desc:'شارة VIP1 لمدة 30 يوم',amount:1000,currency:'SAR',coins:50,vip:1,durationDays:30,icon:'👑'},
- {id:'vip3',title:'VIP 3 + 150 كوينز',desc:'شارة VIP3 لمدة 30 يوم',amount:2000,currency:'SAR',coins:150,vip:3,durationDays:30,icon:'👑'},
+ {id:'coins100',title:'100 كوينز',desc:'كوينز للهدايا داخل الرومات',amount:1125,currency:'SAR',coins:100,vip:0,icon:'🪙'},
+ {id:'coins550',title:'550 كوينز',desc:'500 كوينز + 50 كوينز هدية',amount:4875,currency:'SAR',coins:500,bonusCoins:50,vip:0,icon:'💰'},
+ {id:'vip1',title:'VIP 1 + 50 كوينز',desc:'شارة VIP1 لمدة 30 يوم',amount:1125,currency:'SAR',coins:50,vip:1,durationDays:30,icon:'👑'},
+ {id:'vip3',title:'VIP 3 + 150 كوينز',desc:'شارة VIP3 لمدة 30 يوم',amount:1875,currency:'SAR',coins:150,vip:3,durationDays:30,icon:'👑'},
  {id:'vip5',title:'VIP 5 + 300 كوينز',desc:'شارة VIP5 ودخولية مميزة لمدة 30 يوم',amount:3000,currency:'SAR',coins:300,vip:5,durationDays:30,icon:'👑'},
- {id:'vip8',title:'VIP 8 + 1000 كوينز',desc:'شارة VIP8 ودخولية مميزة لمدة 30 يوم',amount:10000,currency:'SAR',coins:1000,vip:8,durationDays:30,icon:'👑'},
- {id:'vip10',title:'VIP 10 + 2000 كوينز',desc:'أعلى مستوى VIP لمدة 30 يوم',amount:20000,currency:'SAR',coins:2000,vip:10,durationDays:30,icon:'🏆'},
- {id:'dia10',title:'10 ماسات 💎',desc:'ماسات افتراضية تتحول لكوينز (1 = 10 كوينز)',amount:1000,currency:'SAR',coins:0,diamonds:10,vip:0,icon:'💎'},
- {id:'dia60',title:'60 ماسة 💎',desc:'60 ماسة + 100 كوينز هدية',amount:5000,currency:'SAR',coins:0,bonusCoins:100,diamonds:60,vip:0,icon:'💎'},
- {id:'dia150',title:'150 ماسة 💎',desc:'150 ماسة + 300 كوينز هدية',amount:10000,currency:'SAR',coins:0,bonusCoins:300,diamonds:150,vip:0,icon:'💠'},
- {id:'coins3000',title:'3000 كوينز',desc:'باقة الكوينز الكبيرة للهدايا والدعم',amount:20000,currency:'SAR',coins:3000,vip:0,icon:'🏆'}
+ {id:'vip8',title:'VIP 8 + 1000 كوينز',desc:'شارة VIP8 ودخولية مميزة لمدة 30 يوم',amount:10125,currency:'SAR',coins:1000,vip:8,durationDays:30,icon:'👑'},
+ {id:'vip10',title:'VIP 10 + 2000 كوينز',desc:'أعلى مستوى VIP لمدة 30 يوم',amount:19875,currency:'SAR',coins:2000,vip:10,durationDays:30,icon:'🏆'},
+ {id:'dia10',title:'10 ماسات 💎',desc:'ماسات افتراضية تتحول لكوينز (1 = 10 كوينز)',amount:1125,currency:'SAR',coins:0,diamonds:10,vip:0,icon:'💎'},
+ {id:'dia60',title:'60 ماسة 💎',desc:'60 ماسة + 100 كوينز هدية',amount:4875,currency:'SAR',coins:0,bonusCoins:100,diamonds:60,vip:0,icon:'💎'},
+ {id:'dia150',title:'150 ماسة 💎',desc:'150 ماسة + 300 كوينز هدية',amount:10125,currency:'SAR',coins:0,bonusCoins:300,diamonds:150,vip:0,icon:'💠'},
+ {id:'coins3000',title:'3000 كوينز',desc:'باقة الكوينز الكبيرة للهدايا والدعم',amount:19875,currency:'SAR',coins:3000,vip:0,icon:'🏆'}
 ];
+/* 4.29.0: package prices are shown in USD ($). The stored amount stays in
+   SAR halalas so Moyasar charging/verification is untouched; display and
+   owner editing convert at 1 USD = 3.75 SAR. Defaults are clean whole
+   dollars ($3/$5/$8/$13/$27/$53) stored as their SAR equivalents. */
+const SAR_PER_USD=3.75;
+const usdCentsFromSarHalalas=a=>Math.round((+a||0)/SAR_PER_USD);
+const sarHalalasFromUsdCents=c=>Math.round((+c||0)*SAR_PER_USD);
 function pkgNorm(p){const q=Object.assign({coins:0,diamonds:0,bonusCoins:0,bonusDiamonds:0,vip:0,durationDays:30,currency:'SAR',icon:'🪙',desc:'',hidden:false},p);
- q.totalCoins=(q.coins||0)+(q.bonusCoins||0);q.totalDiamonds=(q.diamonds||0)+(q.bonusDiamonds||0);return q;}
+ q.totalCoins=(q.coins||0)+(q.bonusCoins||0);q.totalDiamonds=(q.diamonds||0)+(q.bonusDiamonds||0);
+ q.priceCurrency='USD';q.sarPerUsd=SAR_PER_USD;q.priceUsdCents=usdCentsFromSarHalalas(q.amount);return q;}
 function packagesList(includeHidden){const prices=(typeof db!=='undefined'&&db.packagePrices)||{};
  const ov=(typeof db!=='undefined'&&db.packageOverrides&&typeof db.packageOverrides==='object')?db.packageOverrides:{};
  const custom=(typeof db!=='undefined'&&Array.isArray(db.customPackages))?db.customPackages:[];
@@ -362,7 +370,7 @@ function packagesList(includeHidden){const prices=(typeof db!=='undefined'&&db.p
  const extra=custom.filter(p=>p&&p.id&&!PACKAGES.some(b=>b.id===p.id)).map(p=>pkgNorm(Object.assign({},p,prices[p.id]?{amount:prices[p.id]}:{})));
  const all=base.concat(extra);return includeHidden?all:all.filter(p=>!p.hidden);}
 const pkgById=id=>packagesList().find(p=>p.id===id);
-const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,coins:o.coins,diamonds:o.diamonds||0,bonusCoins:o.bonusCoins||0,bonusDiamonds:o.bonusDiamonds||0,vip:o.vip,durationDays:o.durationDays||30,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null,refundedAt:o.refundedAt||null,refundId:o.refundId||null,refundReason:o.refundReason||'',payMethod:o.payMethod||null,payMethodAr:payMethodAr(o.payMethod),refundedAmount:o.refundedAmount||0,partialRefund:!!(o.refundedAmount&&o.refundedAmount<o.amount),balanceAfter:(o.balanceAfterCoins!==undefined||o.balanceAfterDiamonds!==undefined)?{coins:o.balanceAfterCoins||0,diamonds:o.balanceAfterDiamonds||0}:null,testMode:MOY_TEST});
+const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,priceCurrency:'USD',priceUsdCents:usdCentsFromSarHalalas(o.amount),coins:o.coins,diamonds:o.diamonds||0,bonusCoins:o.bonusCoins||0,bonusDiamonds:o.bonusDiamonds||0,vip:o.vip,durationDays:o.durationDays||30,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null,refundedAt:o.refundedAt||null,refundId:o.refundId||null,refundReason:o.refundReason||'',payMethod:o.payMethod||null,payMethodAr:payMethodAr(o.payMethod),refundedAmount:o.refundedAmount||0,partialRefund:!!(o.refundedAmount&&o.refundedAmount<o.amount),balanceAfter:(o.balanceAfterCoins!==undefined||o.balanceAfterDiamonds!==undefined)?{coins:o.balanceAfterCoins||0,diamonds:o.balanceAfterDiamonds||0}:null,testMode:MOY_TEST});
 app.get('/api/store',auth,(q,r)=>r.json({enabled:MOY_ON,testMode:MOY_TEST,publishableKey:MOY_ON?MOY_PK:null,packages:packagesList(),coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),orders:db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(o=>orderPub(o))}));
 app.post('/api/store/order',auth,(q,r)=>{
  if(!MOY_ON)return r.status(503).json({error:'الدفع غير مفعّل بعد'});
@@ -1612,7 +1620,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.28.0';
+const APP_VERSION='4.29.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2507,8 +2515,12 @@ app.post('/api/admin/package-price',auth,ownerOnly,(q,r)=>{
  if(idem(q,r))return;
  ensureExt();const id=clean(q.body.id,40);
  if(!PACKAGES.some(p=>p.id===id))return r.status(400).json({error:'باقة غير موجودة'});
- const amount=Math.max(100,Math.floor(+q.body.amount||0));
- db.packagePrices[id]=amount;logAdmin(q.user,'package-price',id+' '+amount);save();
+ let amount;
+ if(q.body.amountUsdCents!==undefined){const c=Number(q.body.amountUsdCents);
+  if(!Number.isInteger(c)||c<100||c>2666667)return r.status(400).json({error:'السعر بالدولار: $1 على الأقل — ما انحفظ شي'});
+  amount=sarHalalasFromUsdCents(c);}
+ else amount=Math.max(100,Math.floor(+q.body.amount||0));
+ db.packagePrices[id]=amount;logAdmin(q.user,'package-price',id+' $'+(usdCentsFromSarHalalas(amount)/100));save();
  r.json({ok:true,packages:packagesList()});});
 app.post('/api/dms/delete-one',auth,(q,r)=>{
  const m=db.dms.find(x=>String(x.id)===String(q.body.id));
@@ -4358,8 +4370,12 @@ app.post('/api/owner/package-save',auth,ownerOnly,(q,r)=>{
  const id=clean(q.body.id,40).toLowerCase().replace(/[^a-z0-9_-]/g,'');
  if(!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(id))return r.status(400).json({error:'معرف الباقة: أحرف إنجليزية وأرقام فقط'});
  const title=clean(q.body.title,60);if(!title)return r.status(400).json({error:'اكتب اسم الباقة'});
- const amount=Number(q.body.amount);
- if(!Number.isInteger(amount)||!(amount>=100&&amount<=10000000))return r.status(400).json({error:'السعر بالهللات عدد صحيح، 100 على الأقل (1 ر.س) — ما انقصّ شي'});
+ let amount;
+ if(q.body.amountUsdCents!==undefined&&q.body.amount===undefined){const c=Number(q.body.amountUsdCents);
+  if(!Number.isInteger(c)||!(c>=100&&c<=2666667))return r.status(400).json({error:'السعر بالدولار: $1 على الأقل وبسنتات صحيحة — ما انحفظ شي'});
+  amount=sarHalalasFromUsdCents(c);}
+ else{amount=Number(q.body.amount);
+  if(!Number.isInteger(amount)||!(amount>=100&&amount<=10000000))return r.status(400).json({error:'السعر غير صحيح — $1 على الأقل — ما انحفظ شي'});}
  const num=(v,max)=>Number(v||0);
  const _nums=[[q.body.coins,10000000],[q.body.bonusCoins,10000000],[q.body.diamonds,1000000],[q.body.bonusDiamonds,1000000],[q.body.vip,10],[q.body.durationDays===undefined?30:q.body.durationDays,3650]];
  if(_nums.some(([v,max])=>!Number.isInteger(Number(v||0))||Number(v||0)<0||Number(v||0)>max))
@@ -4381,7 +4397,7 @@ app.post('/api/owner/package-save',auth,ownerOnly,(q,r)=>{
  else{const i=db.customPackages.findIndex(p=>p.id===id);
   if(i>=0)db.customPackages[i]=pkg;else db.customPackages.push(pkg);}
  db.packagePrices[id]=amount;
- logAdmin(q.user,'package-save',id+' '+title+' '+(amount/100)+'SAR');save();
+ logAdmin(q.user,'package-save',id+' '+title+' $'+(usdCentsFromSarHalalas(amount)/100));save();
  r.json({ok:true,package:pkgNorm(pkg),packages:packagesList(true)});});
 app.post('/api/owner/package-delete',auth,ownerOnly,(q,r)=>{
  if(idem(q,r))return;
@@ -4455,7 +4471,7 @@ function manualPub(x){const u=byId(x.userId);
   packageId:x.packageId||'',title:x.title||'',coins:x.coins||0,diamonds:x.diamonds||0,
   bonusCoins:x.bonusCoins||0,bonusDiamonds:x.bonusDiamonds||0,
   vip:x.vip||0,durationDays:x.durationDays||30,
-  amountHalalas:x.amountHalalas||0,currency:x.currency||'SAR',
+  amountHalalas:x.amountHalalas||0,currency:x.currency||'SAR',priceCurrency:'USD',priceUsdCents:usdCentsFromSarHalalas(x.amountHalalas||0),
   transferAmountText:x.transferAmountText||'',reference:x.reference||'',
   status:x.status,created:x.created||0,decidedAt:x.decidedAt||null,
   decisionReason:x.decisionReason||'',decidedByName:x.decidedByName||'',
