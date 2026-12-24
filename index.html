@@ -287,7 +287,7 @@ function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image
  else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
 function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
  $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
- const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+(s.muted?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
+ const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+((s.muted||s.selfMuted)?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
@@ -359,31 +359,72 @@ async function startMic(){await loadIce();if(stream){applyMute();attachMicTrack(
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
   stream.getAudioTracks().forEach(t=>{t.onended=()=>{muted=true;applyMute();toast('انقطع المايك، افتحه من جديد 🎙️');};});
   applyMute();attachMicTrack();return true;}catch(e){toast('اسمح بالمايك عشان تتكلم');return false;}}
-function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{if(p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}}catch(e){}});
+function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{p.getTransceivers().forEach(tr=>{
+   if(tr.sender&&tr.sender.track){const rp=tr.sender.replaceTrack(null);if(rp&&rp.catch)rp.catch(()=>{});
+    if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';}});}catch(e){}});
  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}}
 function requestReneg(id){negotiate(id);}
 function applyMute(){if(stream)stream.getAudioTracks().forEach(t=>t.enabled=!muted&&!forceMuted);$('micBtn').textContent=(muted||forceMuted)?'🔇':'🎙️';}
 $('micBtn').onclick=async()=>{if(mySeat===null){claimFreeSeat();return;}await startMic();muted=!muted;applyMute();toast(muted?'كتمت المايك 🔇':'فتحت المايك 🎙️');};
-/* Only send my mic while actually seated. addTrack/removeTrack + renegotiation:
-   reusing a recvonly transceiver via replaceTrack leaves the answer recvonly. */
+/* Only send my mic while actually seated. 4.24: keep ONE audio transceiver
+   per peer and flip its direction (recvonly <-> sendrecv) with replaceTrack.
+   addTrack on top of a recvonly transceiver created a second m-line on some
+   mobile browsers; the renegotiated second line was the one carrying the
+   other person's voice back, and it could stay silent (one-way voice:
+   they hear me, I hear nothing). One sendrecv line carries both ways. */
 function attachMicTrack(){const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
  Object.entries(peers).forEach(([id,p])=>{try{
-  if(track&&!(p._sender&&p._sender.track===track)){
-   if(p._sender&&p._sender.track){p._sender.replaceTrack(track);if(p._sender.setStreams)p._sender.setStreams(stream);}
-   else p._sender=p.addTrack(track,stream);
+  const tr=p.getTransceivers().find(x=>x.sender===p._sender&&x.sender.track)
+   ||p.getTransceivers().find(x=>x.mid!==null&&x.receiver&&x.receiver.track&&x.receiver.track.kind==='audio')
+   ||p.getTransceivers().find(x=>x.receiver&&x.receiver.track&&x.receiver.track.kind==='audio')||p.getTransceivers()[0];
+  if(track){
+   if(tr){if(tr.direction!=='sendrecv')tr.direction='sendrecv';
+    if(tr.sender.track!==track){const rp=tr.sender.replaceTrack(track);if(rp&&rp.catch)rp.catch(()=>{});
+     if(tr.sender.setStreams)try{tr.sender.setStreams(stream);}catch(e){}}
+    p._sender=tr.sender;}
+   else if(!(p._sender&&p._sender.track===track))p._sender=p.addTrack(track,stream);
   }
-  else if(!track&&p._sender&&p._sender.track){p.removeTrack(p._sender);p._sender=null;}
+  else if(tr&&tr.sender.track){const rp=tr.sender.replaceTrack(null);if(rp&&rp.catch)rp.catch(()=>{});
+   if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';p._sender=tr.sender;}
  }catch(e){}});}
-function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{const unlock=()=>{document.querySelectorAll('audio[id^="au-"]').forEach(x=>{const q=x.play&&x.play();if(q&&q.catch)q.catch(()=>{});});};
- document.addEventListener('pointerdown',unlock,{once:true});});}
+function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{});}
+function unlockRemoteAudio(){document.querySelectorAll('audio[id^="au-"]').forEach(x=>{
+ x.muted=false;if(x.paused)playRemote(x);});}
+document.addEventListener('pointerdown',unlockRemoteAudio);
+document.addEventListener('touchend',unlockRemoteAudio);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)unlockRemoteAudio();});
 function bindRemoteAudio(id,track,streamObj){let a=document.getElementById('au-'+id);
  if(!a){a=document.createElement('audio');a.id='au-'+id;a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');document.body.appendChild(a);}
- a.muted=false;a.volume=(+(localStorage.vol||100))/100;
- let ms=streamObj||null;
- if(!ms&&track){const cur=a.srcObject;
-  ms=(cur&&cur.getTracks&&cur.getTracks().includes(track))?cur:new MediaStream([track]);}
- if(ms&&a.srcObject!==ms)a.srcObject=ms;
- playRemote(a);return a;}
+ a.muted=false;const _vol=+(localStorage.vol||100);a.volume=(_vol>0?_vol:100)/100;
+ /* Always bind every receiver track of this peer, not just the stream that
+    happened to arrive with ontrack: a stale/empty stream here is silence. */
+ const p=peers[id];let tracks=[];
+ if(p)tracks=p.getTransceivers().map(x=>x.receiver&&x.receiver.track).filter(t=>t&&t.kind==='audio');
+ if(track&&!tracks.includes(track))tracks.push(track);
+ if(!tracks.length&&streamObj)tracks=streamObj.getAudioTracks?streamObj.getAudioTracks():[];
+ if(tracks.length){const cur=a.srcObject;const curTracks=cur&&cur.getTracks?cur.getTracks():[];
+  if(curTracks.length!==tracks.length||!tracks.every(t=>curTracks.includes(t)))a.srcObject=new MediaStream(tracks);
+  tracks.forEach(t=>{if(!t._au424){t._au424=true;t.addEventListener('unmute',()=>{const el=document.getElementById('au-'+id);
+   if(el){el.muted=false;playRemote(el);}});}});}
+ if(a.paused)playRemote(a);return a;}
+/* 4.24 watchdog: if a seated, unmuted member's voice is not reaching us
+   (receiver track stuck muted while ICE is connected), rebind + replay the
+   audio element and ask both sides to renegotiate. Throttled per peer. */
+setInterval(()=>{try{if(!curRoom||!socket||!socket.connected)return;
+ Object.entries(peers).forEach(([id,p])=>{try{
+  bindRemoteAudio(id);
+  const u=lastSync&&lastSync.users?lastSync.users.find(x=>x.id===id):null;
+  const shouldHear=!!(u&&u.seat!==null&&u.seat!==undefined&&!u.selfMuted&&!u.muted&&!u.micLocked);
+  const recv=p.getTransceivers().map(x=>x.receiver&&x.receiver.track).filter(t=>t&&t.kind==='audio');
+  const stuck=shouldHear&&recv.length&&recv.every(t=>t.muted)
+   &&(p.iceConnectionState==='connected'||p.iceConnectionState==='completed')
+   &&p.signalingState==='stable';
+  if(stuck){if(!p._stuckSince)p._stuckSince=Date.now();
+   if(Date.now()-p._stuckSince>6000&&Date.now()-(p._healAt||0)>15000){p._healAt=Date.now();p._stuckSince=0;
+    try{socket.emit('signal',{to:id,data:{renegotiate:true}});}catch(e){}
+    negotiate(id);}}
+  else p._stuckSince=0;
+ }catch(e){}});}catch(e){}},2500);
 /* Perfect negotiation: either side may offer (adding a mic track needs its
    own offer); the polite side rolls back on glare. A listener never offers
    first: a recvonly offer gets an inactive answer in Chrome. */
@@ -395,11 +436,19 @@ function ensurePeer(id){if(peers[id])return peers[id];
  if(track){p._sender=p.addTrack(track,stream);
   const tr=p.getTransceivers().find(x=>x.sender===p._sender);
   if(tr)bindRemoteAudio(id,tr.receiver.track);}
- else{p._sender=null;const tr=p.addTransceiver('audio',{direction:'recvonly'});
-  bindRemoteAudio(id,tr.receiver.track);}
+ else{p._sender=null;
+  /* 4.24: do NOT addTransceiver('recvonly') as a listener. It stays
+     unassociated (mid=null); the seated peer's offer then creates a SECOND
+     transceiver, and when the listener later sits and opens the mic the
+     track lands on the wrong one — a second m-line that carried her voice
+     back and could stay silent. Let the offer create the one transceiver;
+     ontrack binds its receiver track to the audio element. */}
  p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate.toJSON?e.candidate.toJSON():e.candidate}});};
  p.ontrack=e=>bindRemoteAudio(id,e.track,(e.streams&&e.streams[0]));
- p.onnegotiationneeded=()=>{if(mySeat!==null||p.remoteDescription)negotiate(id);};
+ /* 4.24: a listener must never offer. Offering recvonly (the old
+    remoteDescription branch) added a second, inactive m-line that later
+    became the return-voice path and could stay silent on mobile. */
+ p.onnegotiationneeded=()=>{if(mySeat!==null)negotiate(id);};
  p.oniceconnectionstatechange=()=>{if(p.iceConnectionState==='failed'){
    try{p.restartIce();}catch(e){}negotiate(id);}
   else if(p.iceConnectionState==='disconnected'){
@@ -1492,7 +1541,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.23.0';
+const APP_VERSION='4.24.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
