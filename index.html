@@ -180,7 +180,7 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
-const _FIN418=['/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
+const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
 const _apiCache419={};
 async function api(path,body,_retry418){
  if(!body&&path==='/api/home'&&_apiCache419.home&&Date.now()-_apiCache419.home.at<2500)return _apiCache419.home.j;
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.40.0';
+const APP_VERSION='4.41.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6758,7 +6758,7 @@ setInterval(()=>{
   var prevShowEntrance435=showEntrance;
   showEntrance=function(m){
    prevShowEntrance435(m);
-   if(!m||!(m.vip>=1)||m.entranceOff)return;
+   if(!m||m.entranceOff||!(m.vip>=1||m.entrance))return;
    var box=document.getElementById('entrance');if(!box)return;
    var av=m.avatar?'<img src="'+m.avatar+'" alt="">'
     :esc(m.avatarEmoji||(m.name||'👑')[0]||'👑');
@@ -6768,7 +6768,7 @@ setInterval(()=>{
     +'<span class="vsAv" style="background:'+esc(m.color||'#7c3aed')+'">'+av+'</span>'
     +'<span class="vsTxt"><span class="vsName">'+esc(m.name||'')+'</span>'
     +'<div class="vsSub">يدخل الغرفة ✨'+(m.entrance?' • '+esc(m.entrance.name):'')+'</div></span>'
-    +'<span class="vsBadge">👑 VIP'+(+m.vip)+'</span>';
+    +(m.vip>=1?'<span class="vsBadge">👑 VIP'+(+m.vip)+'</span>':'<span class="vsBadge">✨ دخولية</span>');
    box.innerHTML='';box.appendChild(d);
    setTimeout(function(){if(d.parentNode)d.remove();},4200);
   };
@@ -7373,6 +7373,7 @@ setInterval(()=>{
     beneficiary:document.getElementById('wdBen438').value,
     accountRef:document.getElementById('wdAcc438').value,
     confirmAdult:document.getElementById('wdAdult438').checked,clientRequestId:rid438()};
+   if(me&&me.pinSet){var _pin=prompt('رمز PIN للمحفظة:');if(_pin===null)return;body.pin=_pin;}
    var j=await api('/api/fin/withdraw438',body);
    toast('انرسل طلب السحب ✅ '+j.withdrawal.id);finRender438();
   }catch(e){toast(e.message);}
@@ -7394,9 +7395,18 @@ setInterval(()=>{
    +'<label style="display:block;margin:6px 0"><input id="finKyc440" type="checkbox" '+(f.requireKyc439?'checked':'')+'> إلزام توثيق الهوية قبل السحب</label>'
    +'<label style="display:block;margin:6px 0"><input id="finTrOn440" type="checkbox" '+(f.transferEnabled439!==false?'checked':'')+'> التحويل بين المستخدمين مفعّل</label>'
    +'<label>حد التحويل الأقصى (كوينز)</label><input id="finTrMax440" type="number" value="'+(f.transferMax439||100000)+'">'
+   +'<label>حد السحب اليومي (كوينز)</label><input id="finWdDay441" type="number" value="'+(f.withdrawDailyMax441||1000000)+'">'
+   +'<label>حد التحويل اليومي (كوينز)</label><input id="finTrDay441" type="number" value="'+(f.transferDailyMax441||1000000)+'">'
+   +'<label>تحويل ماسة ← كوينز</label><input id="finD2C441" type="number" value="'+(f.diaToCoins||10)+'">'
+   +'<label>شراء ماسة بالكوينز</label><input id="finC2D441" type="number" value="'+(f.coinsToDia||12)+'">'
    +'<p>نشطون اليوم '+fmt438(j.dau||0)+' • نشطون ٣٠ يوم '+fmt438(j.mau||0)+'</p>'
    +'<div class="finRow438"><button class="btn" onclick="finSaveSettings438()">حفظ الإعدادات</button>'
    +'<button class="btn2" onclick="finApproveEarn438()">اعتماد كل الأرباح المعلقة</button></div>'
+   +'<h4>أرباح معلقة ('+((j.pendingEarnings||[]).length)+')</h4>'
+   +((j.pendingEarnings||[]).length?j.pendingEarnings.map(function(e){
+      return '<div class="finTx438">'+esc438(e.title)+' من '+esc438(e.fromName)+' • ربح '+fmt438(e.earn)+' كوينز • '+new Date(e.at).toLocaleString('ar')
+      +'<div class="finRow438"><button class="btn2" onclick="finEarnOne441(\''+e.id+'\',true)">اعتماد</button>'
+      +'<button class="btn2" onclick="finEarnOne441(\''+e.id+'\',false)">رفض</button></div></div>';}).join(''):'<p>لا أرباح معلقة.</p>')
    +'<h4>طلبات السحب</h4>'
    +((j.withdrawals||[]).length?j.withdrawals.map(function(x){
       return '<div class="finTx438"><b>'+esc438(x.userName)+'</b> • '+fmt438(x.amountCoins)+' كوينز ('+x.amountUsd+'$) • '+(WD438[x.status]||x.status)
@@ -7414,13 +7424,17 @@ setInterval(()=>{
  window.finSaveSettings438=async function(){
   try{await api('/api/fin/admin/settings438',{earnRatePct:+document.getElementById('finRate438').value,
    minWithdrawCoins:+document.getElementById('finMin438').value,holdDays:+document.getElementById('finHold438').value,
-   withdrawEnabled:document.getElementById('finWdOn438').checked,requireKyc439:document.getElementById('finKyc440').checked,transferEnabled439:document.getElementById('finTrOn440').checked,transferMax439:+document.getElementById('finTrMax440').value});
+   withdrawEnabled:document.getElementById('finWdOn438').checked,requireKyc439:document.getElementById('finKyc440').checked,transferEnabled439:document.getElementById('finTrOn440').checked,transferMax439:+document.getElementById('finTrMax440').value,withdrawDailyMax441:+document.getElementById('finWdDay441').value,transferDailyMax441:+document.getElementById('finTrDay441').value,diaToCoins:+document.getElementById('finD2C441').value,coinsToDia:+document.getElementById('finC2D441').value,clientRequestId:rid438()});
    toast('انحفظت الإعدادات المالية ✅');finAdmin438();finRender438();}catch(e){toast(e.message);}
  };
  window.finApproveEarn438=async function(){
-  try{var j=await api('/api/fin/admin/earnings-approve438',{});toast('اعتمدت '+j.approved+' عملية أرباح ✅');finAdmin438();finRender438();}
+  try{var j=await api('/api/fin/admin/earnings-approve438',{clientRequestId:rid438()});toast('اعتمدت '+j.approved+' عملية أرباح ✅');finAdmin438();finRender438();}
   catch(e){toast(e.message);}
  };
+ window.finEarnOne441=async function(id,approve){
+  var body={id:id,approve:approve,clientRequestId:rid438()};
+  if(!approve){body.reason=prompt('سبب الرفض:')||'';if(body.reason.length<2)return;}
+  try{await api('/api/fin/admin/earn-decide439',body);toast('تم 💰');finAdmin438();finRender438();}catch(e){toast(e.message);}};
  window.finDecide438=async function(id,action){
   var body={id:id,action:action,clientRequestId:rid438()};
   if(action==='rejected'){body.reason=prompt('سبب الرفض:')||'';if(body.reason.length<2)return;}
@@ -7452,7 +7466,9 @@ setInterval(()=>{
  window.finTransfer439=async function(){
   var toId=+prompt('رقم ID المستخدم اللي بتحوّل له:');if(!toId)return;
   var amount=+prompt('كم كوينز؟');if(!amount)return;
-  try{var j=await api('/api/fin/transfer439',{toId:toId,amount:amount,clientRequestId:rid439()});
+  var _tb={toId:toId,amount:amount,clientRequestId:rid439()};
+  if(typeof me!=='undefined'&&me&&me.pinSet){var _tp=prompt('رمز PIN للمحفظة:');if(_tp===null)return;_tb.pin=_tp;}
+  try{var j=await api('/api/fin/transfer439',_tb);
    toast('تم التحويل ✅ رصيدك '+j.coins);if(window.finRender438)finRender438();
   }catch(e){toast(e.message);}
  };
@@ -7494,6 +7510,9 @@ setInterval(()=>{
    +'<div class="finRow438"><button class="btn2" onclick="finPinRoom439()">🌟 تثبيت غرفة مميزة</button>'
    +'<button class="btn2" onclick="finStaff439()">🛡️ صلاحيات موظف</button>'
    +'<button class="btn2" onclick="finGiftOverride439()">🎁 ضبط هدية</button></div>'
+   +'<div class="finRow438"><button class="btn2" onclick="finFamily441()">👨‍👩‍👧 العائلة (نشاط/غرف/تعديل)</button>'
+   +'<button class="btn2" onclick="finDelegate441()">👁️ عرض مالية الموظف</button>'
+   +'<button class="btn2" onclick="finManualReverse441()">↩️ عكس شحن يدوي</button></div>'
    +'<div class="finRow438"><button class="btn2" onclick="finSchema439()">🗄️ مخطط الجداول</button>'
    +'<button class="btn2" onclick="finEarnDecide439()">💰 قرار أرباح فردي</button></div>'
    +'<h4>طلبات توثيق الهوية ('+kyc.requests.length+')</h4>'
@@ -7505,13 +7524,53 @@ setInterval(()=>{
    +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
   }catch(e){toast(e.message);}
  };
- window.finCsv439=function(){window.open('/api/fin/admin/report439?format=csv','_blank');};
+ window.finDelegate441=async function(){
+  try{var j=await api('/api/fin/admin/overview-delegate439');
+   panel('<h3>👁️ عرض المالية (قراءة فقط)</h3><p>المستخدمون '+j.users+' • الغرف '+j.rooms
+   +'<br>قيمة الهدايا '+j.giftValue+' • عمولة المنصة '+j.platformCommission
+   +'<br>نسبة الأرباح '+j.earnRatePct+'% • طلبات سحب قيد المراجعة '+j.withdrawalsPending+'</p>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}};
+ window.finManualReverse441=async function(){
+  var id=prompt('معرف طلب الشحن اليدوي المعتمد:');if(!id)return;
+  var reason=prompt('سبب العكس:');if(!reason||reason.length<2)return;
+  if(!confirm('تأكيد عكس الشحن اليدوي؟'))return;
+  try{await api('/api/owner/manual-topup/reverse441',{id:id,reason:reason,confirm:true,clientRequestId:rid439()});toast('ان عكس الشحن ↩️');}
+  catch(e){toast(e.message);}};
+ window.finFamily441=async function(){
+  var fid=prompt('معرف العائلة:');if(!fid)return;
+  var act=prompt('اكتب: نشاط / ربط / فك / تعديل');if(!act)return;
+  try{
+   if(act==='نشاط'){var j=await api('/api/families/'+encodeURIComponent(fid)+'/activity439');
+    panel('<h3>👨‍👩‍👧 نشاط العائلة — مستوى '+j.level+' • نقاط '+j.score+'</h3>'
+    +((j.activity||[]).length?j.activity.map(function(a){return '<div class="finTx438">'+esc(a.name||'')+' • '+esc(a.detail||a.action||'')+'<br><span class="mut">'+new Date(a.at).toLocaleString('ar')+'</span></div>';}).join(''):'<p>لا نشاط.</p>')
+    +'<p class="mut">غرف العائلة: '+esc((j.roomIds||[]).join('، ')||'لا غرف')+'</p>'
+    +'<button class="btn2" onclick="closePanel()">إغلاق</button>');return;}
+   if(act==='ربط'||act==='فك'){var roomId=prompt('معرف غرفتك:');if(!roomId)return;
+    await api('/api/families/room-add439',{familyId:fid,roomId:roomId,mode:act==='فك'?'unlink':'link',clientRequestId:rid439()});
+    toast('تم ✅');return;}
+   if(act==='تعديل'){var pts=prompt('نقاط إضافية (اتركه فارغًا للإبقاء):');
+    var leader=prompt('رقم ID القائد الجديد (اتركه فارغًا للإبقاء):');
+    var body={familyId:fid,clientRequestId:rid439()};
+    if(pts)body.bonusPoints=+pts;if(leader)body.leaderId=+leader;
+    await api('/api/admin/family-edit439',body);toast('انعدلت العائلة ✅');return;}
+   toast('اختيار غير صحيح');
+  }catch(e){toast(e.message);}};
+ window.finCsv439=async function(){
+  try{var res=await fetch('/api/fin/admin/report439?format=csv',{headers:{Authorization:'Bearer '+(localStorage.getItem('token')||'')}});
+   if(!res.ok)throw new Error('تعذر تنزيل التقرير ('+res.status+')');
+   var blob=await res.blob();var a=document.createElement('a');
+   a.href=URL.createObjectURL(blob);a.download='finance-report.csv';a.click();
+   setTimeout(function(){URL.revokeObjectURL(a.href);},4000);toast('نزل التقرير 📄');
+  }catch(e){toast(e.message);}};
  window.finTaskCfg439=async function(){
-  var id=prompt('معرف المهمة (d-chat/d-join/d-gift/d-dm/d-follow/w-chat/w-gift/w-join/w-follow):');if(!id)return;
+  var id=prompt('معرف المهمة (d-chat/d-join/d-gift/d-dm/d-follow/d-roomchat/w-chat/w-gift/w-join/w-follow):');if(!id)return;
   var rewardCoins=prompt('مكافأة الكوينز (اتركه فارغًا للإبقاء):');
   var goal=prompt('الهدف (اتركه فارغًا للإبقاء):');
+  var rewardXp=prompt('مكافأة XP (اتركه فارغًا للإبقاء):');
+  var enabled=prompt('تفعيل؟ 1 نعم / 0 إيقاف / فارغ للإبقاء:');
   var body={id:id,clientRequestId:rid439()};
-  if(rewardCoins)body.rewardCoins=+rewardCoins;if(goal)body.goal=+goal;
+  if(rewardCoins)body.rewardCoins=+rewardCoins;if(goal)body.goal=+goal;if(rewardXp)body.rewardXp=+rewardXp;if(enabled)body.enabled=enabled!=='0';
   try{await api('/api/admin/task-cfg439',body);toast('انضبطت المهمة ✅');}catch(e){toast(e.message);}
  };
  window.finLevelCfg439=async function(){
@@ -7519,8 +7578,9 @@ setInterval(()=>{
   try{await api('/api/admin/level-cfg439',{xpDivisor:d,clientRequestId:rid439()});toast('انضبطت المستويات ✅');}catch(e){toast(e.message);}
  };
  window.finPinRoom439=async function(){
-  var roomId=prompt('معرف الغرفة للتثبيت كمميزة:');if(!roomId)return;
-  try{await api('/api/admin/pin-room439',{roomId:roomId,pin:true,clientRequestId:rid439()});toast('تثبتت الغرفة 🌟');}catch(e){toast(e.message);}
+  var roomId=prompt('معرف الغرفة:');if(!roomId)return;
+  var pin=prompt('اكتب 1 للتثبيت أو 0 لإلغاء التثبيت:');if(pin===null)return;
+  try{await api('/api/admin/pin-room439',{roomId:roomId,pin:pin!=='0',clientRequestId:rid439()});toast(pin!=='0'?'تثبتت الغرفة 🌟':'انشال التثبيت');}catch(e){toast(e.message);}
  };
  window.finStaff439=async function(){
   var userId=+prompt('رقم ID الموظف:');if(!userId)return;
@@ -7532,8 +7592,11 @@ setInterval(()=>{
   var id=prompt('معرف الهدية (rose/crown/rare-star/room-crown...):');if(!id)return;
   var en=prompt('تفعيل؟ اكتب 1 للتفعيل أو 0 للإيقاف:');if(en===null)return;
   var minLevel=prompt('أدنى مستوى (اتركه فارغًا للإبقاء):');
+  var cost=prompt('السعر بالكوينز (اتركه فارغًا للإبقاء):');
+  var effect=prompt('التأثير (اتركه فارغًا للإبقاء):');
+  var title=prompt('الاسم الجديد (اتركه فارغًا للإبقاء):');
   var body={id:id,enabled:en!=='0',clientRequestId:rid439()};
-  if(minLevel)body.minLevel=+minLevel;
+  if(minLevel)body.minLevel=+minLevel;if(cost)body.cost=+cost;if(effect)body.effect=effect;if(title)body.title=title;
   try{await api('/api/admin/gift-override439',body);toast('انضبطت الهدية 🎁');}catch(e){toast(e.message);}
  };
  window.finEarnDecide439=async function(){
@@ -7589,7 +7652,8 @@ setInterval(()=>{
   ['👤 الملف الشخصي',"showTab('me')"],['👛 المحفظة',"showTab('store')"],['💳 الشحن',"showTab('store')"],
   ['🎁 الهدايا',"showTab('store')"],['💰 الأرباح',"showTab('store')"],['💸 السحب المالي',"showTab('store')"],
   ['🎯 المهام والمكافآت',"showTab('me')"],['🛍️ المتجر',"showTab('store')"],['⭐ المستويات والأوسمة',"showTab('me')"],
-  ['⚙️ الإعدادات',"showTab('me')"],['🛟 مركز الدعم',"showTab('me')"],['👑 لوحة الإدارة',"showTab('me')"]];
+  ['⚙️ الإعدادات',"showTab('me')"],['🛟 مركز الدعم',"showTab('me')"]];
+  if(typeof me!=='undefined'&&me&&(me.isAdmin||me.isOwner))secs.push(['👑 لوحة الإدارة',"showTab('me')"]);
   panel('<h3>🧭 أقسام المنصة</h3><div class="hub440">'+secs.map(function(x){
    return '<button onclick="closePanel();'+x[1]+'">'+x[0]+'</button>';}).join('')+'</div>'
    +'<button class="btn2" onclick="closePanel()">إغلاق</button>');};
