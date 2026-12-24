@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.32.0';
+const APP_VERSION='4.33.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6279,6 +6279,156 @@ setInterval(()=>{
   var eb=document.getElementById('editRoomBtn');
   if(eb)eb.hidden=!perms.settings;
  },600);
+})();
+</script>
+
+<script>
+/* ===== 4.33.0: room layout like Najm's reference =====
+   Owner on top (avatar, name, follow, room/owner id), then circular
+   seats in rows with names under them (empty = +, locked = lock),
+   a small written-chat strip at the bottom and circular bottom
+   buttons. Room stays fixed; chat scrolls inside its strip only.
+   Layout only: every feature and the 4.32.0 permissions stay. */
+(function(){
+ var st=document.createElement('style');st.id='v433style';
+ st.textContent=
+ '#roomView{background:radial-gradient(120% 70% at 50% 0%,#6d28d9 0%,#4c1d95 45%,#2a1454 100%)}'+
+ '#roomView.on{display:flex;flex-direction:column;overflow:hidden;padding-bottom:124px}'+
+ '#roomView.on>*{flex:0 0 auto}'+
+ '.rhead{display:none!important}'+
+ '#ownerHead433{display:flex;align-items:center;gap:10px;padding:12px 14px 4px}'+
+ '#ownerHead433 .owAv{width:62px;height:62px;flex:0 0 62px;border-radius:50%;padding:3px;background:conic-gradient(from 40deg,#f472b6,#a78bfa,#38bdf8,#f472b6);cursor:pointer}'+
+ '#ownerHead433 .owAvIn{width:100%;height:100%;border-radius:50%;overflow:hidden;display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#fff;background:#7c3aed}'+
+ '#ownerHead433 .owAvIn img{width:100%;height:100%;object-fit:cover;display:block}'+
+ '#ownerHead433 .owInfo{flex:1;min-width:0;text-align:right}'+
+ '#ownerHead433 .owName{font-size:17px;font-weight:900;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}'+
+ '#ownerHead433 .owSub{font-size:11.5px;color:#d8ccff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}'+
+ '#ownerHead433 .owFollow{background:#f43f5e;color:#fff;font-weight:800;font-size:13px;padding:7px 16px;border-radius:20px;flex:0 0 auto}'+
+ '#ownerHead433 .owFollow.on{background:rgba(255,255,255,.18)}'+
+ '#ownerHead433 .owCrown{background:rgba(245,197,24,.22);color:#fde68a;font-weight:800;font-size:12px;padding:7px 12px;border-radius:20px;flex:0 0 auto}'+
+ '#ownerHead433 #exitRoom,#ownerHead433 #shareBtn{width:40px;height:40px;flex:0 0 40px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:17px;display:flex;align-items:center;justify-content:center;padding:0}'+
+ '#roomStats433{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 14px 2px;font-size:12px}'+
+ '#roomStats433 .chip{background:rgba(0,0,0,.28);border-radius:16px;padding:4px 12px;font-weight:800;white-space:nowrap}'+
+ '#roomStats433 .tops{flex:1;min-width:0;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#fde68a;font-weight:700}'+
+ '#pinnedBar{margin:6px 14px 0}'+
+ '#seatsWrap433{display:grid;grid-template-columns:repeat(4,1fr);gap:12px 4px;padding:10px 14px 2px;max-width:520px;width:100%;margin:0 auto;max-height:38dvh;overflow-y:auto;scrollbar-width:none}'+
+ '#seatsWrap433::-webkit-scrollbar{display:none}'+
+ '#seatsWrap433>.hostSeat,#seatsWrap433>#seats{display:contents}'+
+ '.seat{text-align:center;background:none;color:#fff;padding:0;min-width:0}'+
+ '.seat .av{width:58px;height:58px;margin:auto;border-radius:50%;background:rgba(0,0,0,.22);border:2px solid rgba(255,255,255,.28);display:flex;align-items:center;justify-content:center;font-size:24px;position:relative;overflow:hidden}'+
+ '.seat:not(.taken) .av{color:rgba(255,255,255,.85);font-weight:300}'+
+ '.seat.taken .av{border-color:#c084fc;box-shadow:0 0 0 2px rgba(192,132,252,.55),0 0 14px rgba(168,85,247,.45);font-weight:900}'+
+ '#hostSeat .seat .av{width:58px!important;height:58px!important;font-size:24px!important;border-color:#f5c518!important;box-shadow:0 0 0 2px rgba(245,197,24,.65),0 0 16px rgba(245,197,24,.5)}'+
+ '.seat.speaking .av{box-shadow:0 0 0 3px rgba(74,222,128,.95),0 0 16px rgba(74,222,128,.7)!important}'+
+ '.seat .nm{font-size:11.5px;margin-top:4px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'+
+ '.seat .nm .vip{font-size:8.5px;padding:0 5px;margin-top:1px}'+
+ '.seat .nm .lvl,.seat .nm .ttl{display:none}'+'#hostSeat .seat .nm .vip{display:none}'+
+ '#roomView .actRow433{display:flex;gap:6px;justify-content:center;padding:8px 10px 0;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}'+
+ '#roomView .actRow433::-webkit-scrollbar{display:none}'+
+ '#micReqBtn{background:#f5c518;color:#221a00;font-weight:900}'+
+ '#micReqBtn,#quizBtn,#inviteBtn,#roomBgBtn{padding:7px 13px;font-size:12.5px;border-radius:18px;flex:0 0 auto;white-space:nowrap}'+
+ '.roomTools{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;gap:5px;padding:7px 10px 0;scrollbar-width:none}'+
+ '.roomTools::-webkit-scrollbar{display:none}'+
+ '.roomTools button{flex:0 0 auto;padding:6px 11px;font-size:12px;border-radius:16px;white-space:nowrap;background:rgba(255,255,255,.14);color:#fff}'+
+ '#reqBox{max-height:10dvh;overflow-y:auto;padding:2px 14px}'+
+ '.audLabel433{padding:6px 16px 0!important;font-size:11px}'+
+ '.aud{gap:8px;padding:4px 14px 0;overflow-x:auto;scrollbar-width:none}'+
+ '.aud::-webkit-scrollbar{display:none}'+
+ '.aud .av{width:34px;height:34px;font-size:15px}'+
+ '.aud button{font-size:10px}'+
+ '#chatBox{flex:0 1 auto;min-height:0;max-height:19dvh;margin-top:auto;width:100%;overflow-y:auto;padding:6px 12px;gap:4px;scrollbar-width:thin}'+
+ '#chatBox .bubble{font-size:12.5px;line-height:1.4;padding:5px 10px;border-radius:12px;max-width:92%}'+
+ '#typingBar{font-size:11px;padding:0 14px}'+
+ '#quickReactBar{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:3px 10px;scrollbar-width:none}'+
+ '#quickReactBar::-webkit-scrollbar{display:none}'+
+ '#quickReactBar button{font-size:18px;padding:3px 7px;flex:0 0 auto;border-radius:50%}'+
+ '.rbar{display:flex;flex-wrap:wrap;gap:6px;align-items:center;justify-content:center;padding:7px 10px calc(7px + env(safe-area-inset-bottom));background:rgba(24,10,52,.97)}'+
+ '#chatInput{order:1;flex:1 1 55%;min-height:42px;padding:9px 14px;font-size:15px;border-radius:21px}'+
+ '#sendBtn{order:2;min-height:42px;padding:9px 17px;font-size:15px;border-radius:21px}'+
+ '.rbar .ic{order:3;width:42px;height:42px;flex:0 0 42px;border-radius:50%;font-size:18px;background:rgba(255,255,255,.14);color:#fff}'+
+ '#micBtn{background:#f5c518!important;color:#221a00!important}'+
+ '#camTiles432{bottom:150px}'+
+ '@media(max-width:380px){.seat .av{width:52px;height:52px}#hostSeat .seat .av{width:52px!important;height:52px!important}#ownerHead433 .owAv{width:54px;height:54px;flex-basis:54px}}';
+ document.head.appendChild(st);
+
+ var rv=document.getElementById('roomView');if(!rv)return;
+ var head=document.createElement('div');head.id='ownerHead433';
+ head.innerHTML='<div class="owAv" id="owAv433"><div class="owAvIn" id="owAvIn433">👑</div></div>'
+  +'<div class="owInfo"><div class="owName" id="owName433">صاحب الغرفة</div>'
+  +'<div class="owSub" id="owSub433"></div></div>'
+  +'<span id="owAct433"></span>';
+ rv.insertBefore(head,rv.firstChild);
+ var stats=document.createElement('div');stats.id='roomStats433';
+ stats.innerHTML='<span class="chip" id="stCount433">👥 0</span>'
+  +'<span class="tops" id="stTops433"></span>'
+  +'<span class="chip" id="stTrophy433">🏆 0</span>';
+ head.after(stats);
+ var exitB=document.getElementById('exitRoom'),shareB=document.getElementById('shareBtn');
+ if(shareB){shareB.textContent='↗';shareB.title='مشاركة الروم';head.appendChild(shareB);}
+ if(exitB){exitB.textContent='✕';exitB.title='خروج من الروم';head.appendChild(exitB);}
+ var seats=document.getElementById('seats'),host=document.getElementById('hostSeat');
+ if(seats&&host&&!document.getElementById('seatsWrap433')){
+  var wrap=document.createElement('div');wrap.id='seatsWrap433';
+  seats.parentNode.insertBefore(wrap,seats);wrap.appendChild(host);wrap.appendChild(seats);}
+ var mr=document.getElementById('micReqBtn');
+ if(mr&&mr.parentNode){mr.parentNode.classList.add('actRow433');mr.parentNode.style.marginTop='0';}
+ rv.querySelectorAll('.mut').forEach(function(el){
+  if((el.textContent||'').indexOf('المستمعون')>=0)el.classList.add('audLabel433');});
+
+ function ownerTap433(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  var u=(d.users||[]).find(function(x){return d.ownerId&&x.userId===d.ownerId;});
+  if(u&&typeof tapUser==='function')tapUser(u.id,u.userId,u.name);
+  else if(d.ownerId&&typeof showProfile==='function')showProfile(d.ownerId);
+ }
+ document.getElementById('owAv433').onclick=ownerTap433;
+ document.getElementById('owName433').onclick=ownerTap433;
+ window.ownerFollow433=function(id){
+  if(typeof followUser==='function')followUser(id);
+  setTimeout(render433,700);};
+
+ function fmt433(n){n=+n||0;
+  if(n>=1000)return (Math.round(n/100)/10).toString().replace(/\.0$/,'')+'K';
+  return String(n);}
+ function render433(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;
+  var inRoom=typeof curRoom!=='undefined'&&!!curRoom&&!!d;
+  head.style.display=inRoom?'':'none';
+  stats.style.display=inRoom?'':'none';
+  if(!inRoom)return;
+  var name=d.ownerName||'صاحب الغرفة';
+  var avIn=document.getElementById('owAvIn433');
+  var avHtml=d.ownerAvatar?'<img src="'+d.ownerAvatar+'" alt="">'
+   :esc(d.ownerAvatarEmoji||name[0]||'👑');
+  if(avIn.dataset.h!==avHtml){avIn.innerHTML=avHtml;avIn.dataset.h=avHtml;}
+  avIn.style.background=d.ownerColor||'#7c3aed';
+  document.getElementById('owName433').textContent=name;
+  document.getElementById('owSub433').textContent=
+   (d.ownerId?'ID '+d.ownerId+' • ':'')+(d.roomName||'')
+   +(d.ownerId?'':' • الغرفة الرسمية');
+  var act=document.getElementById('owAct433'),actHtml;
+  if(d.ownerId&&typeof me!=='undefined'&&me&&d.ownerId!==me.id){
+   var fol=(typeof following!=='undefined'&&following||[]).includes(d.ownerId);
+   actHtml='<button class="owFollow'+(fol?' on':'')+'" onclick="ownerFollow433('+d.ownerId+')">'
+    +(fol?'تتابعه ✓':'متابعة')+'</button>';
+  }else actHtml='<span class="owCrown">👑 صاحب الغرفة</span>';
+  if(act.dataset.h!==actHtml){act.innerHTML=actHtml;act.dataset.h=actHtml;}
+  document.getElementById('stCount433').textContent='👥 '+(d.count||0);
+  var sup=d.supporters||[];
+  document.getElementById('stTops433').textContent=sup.length
+   ?sup.slice(0,3).map(function(x,i){return ['🥇','🥈','🥉'][i]+' '+x.name;}).join('  '):'';
+  document.getElementById('stTrophy433').textContent='🏆 '
+   +fmt433(sup.reduce(function(a,x){return a+(x.total||0);},0));
+  rv.querySelectorAll('.seat:not(.taken) .av').forEach(function(av){
+   if(av.textContent.trim()==='🎙️')av.textContent='+';});
+  var aud=document.getElementById('aud'),lab=rv.querySelector('.audLabel433');
+  var noAud=aud&&aud.textContent.indexOf('لا مستمعين')>=0;
+  if(lab)lab.style.display=noAud?'none':'';
+  if(aud)aud.style.display=noAud?'none':'';
+  var cb=document.getElementById('chatBox');
+  if(cb&&cb.scrollHeight-cb.scrollTop-cb.clientHeight<90)cb.scrollTop=cb.scrollHeight;
+ }
+ setInterval(render433,500);render433();
 })();
 </script>
 </body></html>

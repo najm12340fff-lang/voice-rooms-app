@@ -976,7 +976,7 @@ const roomList=()=>rooms.map(r=>({id:r.id,name:r.name,ownerId:r.ownerId,ownerNam
 const broadcastRooms=()=>io.emit('rooms',roomList());
 const findRoom=s=>rooms.find(x=>x.id===s.data.roomId);
 const hostId=r=>r.ownerId||(r.seats[0]&&r.users[r.seats[0]]?r.users[r.seats[0]].userId:null);
-function sync(r){io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hostId(r),ownerId:r.ownerId,bg:r.bg||'',desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',
+function sync(r){const _ow433=byId(r.ownerId)||byId(db.firstAdminId);io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hostId(r),ownerId:r.ownerId,ownerName:r.ownerName||(_ow433?_ow433.name:''),ownerAvatar:_ow433?(_ow433.avatar||''):'',ownerAvatarEmoji:_ow433?(_ow433.avatarEmoji||''):'',ownerColor:_ow433?(_ow433.color||'#7c3aed'):'#7c3aed',ownerVip:_ow433?vipLevel(_ow433):0,fixed:!!r.fixed,bg:r.bg||'',desc:r.desc||'',category:r.category||'عام',cover:r.cover||'',
  seatsCount:r.seatsCount||9,speakMode:r.speakMode||'open',entryMode:r.entryMode||'public',locked:!!r.locked,lockedSeats:r.lockedSeats||[],mods:r.mods||{},modPerms:r.modPerms||{},cameraAllowed:r.cameraAllowed!==false,cameraBanned:r.cameraBanned||{},micOpenAllowed:r.micOpenAllowed!==false,micSeq:r.micSeq||0,micManage:r.micManage||{},count:Object.keys(r.users).length,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,chatMutedUntil:r.chatMutedUntil||0,private:!!r.passHash,
  supporters:supportersOf(g=>g.roomId===r.id).slice(0,10),gameScores:r.gameScores||{},ludo:ludoPub(r),
  seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],micLocked:!!(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId]),lockedBy:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byName:null,lockedByRole:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,r.users[id]):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),cameraOn:!!r.users[id].cameraOn,locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
@@ -1700,7 +1700,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.32.0';
+const APP_VERSION='4.33.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
