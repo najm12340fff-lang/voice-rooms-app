@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.37.0';
+const APP_VERSION='4.38.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7299,6 +7299,120 @@ setInterval(()=>{
  if(typeof prevClose==='function')window.closePanel=function(){
   var p=document.getElementById('panel');if(p)p.classList.remove('toolsSheet437');
   return prevClose.apply(this,arguments);};
+})();
+</script>
+<script>
+/* 4.38.0 financial platform UI: separate balances, earnings, withdrawal, owner finance */
+(function(){
+ var css=document.createElement('style');css.id='v438style';
+ css.textContent='#fin438{margin-top:14px;background:linear-gradient(160deg,#2a1454,#1b0f3a);border:1px solid #6d4bb8;border-radius:18px;padding:14px;color:#fff}'
+ +'#fin438 h3{margin:0 0 8px;font-size:19px}.finGrid438{display:grid;grid-template-columns:1fr 1fr;gap:8px}'
+ +'.finCard438{background:#ffffff14;border-radius:14px;padding:10px}.finCard438 .n{font-size:20px;font-weight:900}.finCard438 .l{font-size:12px;color:#d9c8ff}'
+ +'.finRow438{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.finRow438 button{flex:1;min-width:130px}'
+ +'#fin438 input,#fin438 select{width:100%;margin:5px 0;padding:11px;border-radius:12px;border:1px solid #6d4bb8;background:#12082b;color:#fff}'
+ +'.finTx438{font-size:13px;border-top:1px solid #ffffff22;padding:7px 0;color:#efe9ff}';
+ document.head.appendChild(css);
+ function esc438(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function fmt438(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
+ function rid438(){return 'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
+ var WD438={review:'قيد المراجعة',approved:'تمت الموافقة',transferring:'قيد التحويل',completed:'مكتمل ✅',rejected:'مرفوض'};
+ window.finRender438=async function(){
+  var box=document.getElementById('fin438');if(!box)return;
+  try{
+   var w=await api('/api/fin/wallet438');
+   var owner=(typeof me!=='undefined'&&me&&me.isOwner);
+   box.innerHTML='<h3>💰 الأرباح والسحب</h3>'
+   +'<div class="finGrid438">'
+   +'<div class="finCard438"><div class="n">🪙 '+fmt438(w.purchased)+'</div><div class="l">عملات مشتراة (غير قابلة للسحب)</div></div>'
+   +'<div class="finCard438"><div class="n">🎁 '+fmt438(w.free)+'</div><div class="l">عملات مجانية/مكافآت</div></div>'
+   +'<div class="finCard438"><div class="n">⏳ '+fmt438(w.earnPending)+'</div><div class="l">أرباح معلقة ('+w.earnRatePct+'% من الهدايا)</div></div>'
+   +'<div class="finCard438"><div class="n">✅ '+fmt438(w.earnApproved)+'</div><div class="l">أرباح معتمدة قابلة للسحب ≈ '+w.withdrawableUsd+'$</div></div>'
+   +'<div class="finCard438"><div class="n">💸 '+fmt438(w.earnPaidOut)+'</div><div class="l">أرباح مسحوبة</div></div>'
+   +'<div class="finCard438"><div class="n">⭐ LV.'+w.level+'</div><div class="l">مستواك • '+fmt438(w.xpInLevel)+'/'+fmt438(w.xpForNext)+' XP</div></div>'
+   +'</div>'
+   +'<p style="color:#d9c8ff;font-size:13px">'+esc438(w.note)+' الحد الأدنى للسحب '+fmt438(w.minWithdrawCoins)+' كوينز.</p>'
+   +(w.withdrawEnabled?'<input id="wdAmt438" type="number" inputmode="numeric" placeholder="مبلغ السحب بالكوينز">'
+     +'<input id="wdMethod438" placeholder="طريقة السحب (مثال: تحويل بنكي / محفظة)">'
+     +'<input id="wdBen438" placeholder="اسم المستفيد">'
+     +'<input id="wdAcc438" placeholder="رقم الحساب / المحفظة">'
+     +'<label style="font-size:13px;display:block;margin:6px 0"><input id="wdAdult438" type="checkbox" style="width:auto"> أؤكد أني بالغ (18+) وبيانات المستفيد باسمي</label>'
+     +'<div class="finRow438"><button class="btn" onclick="finWithdraw438()">💸 طلب سحب الأرباح</button></div>'
+     :'<p style="color:#ffb3b3">السحب موقوف حاليًا من الإدارة.</p>')
+   +(owner?'<div class="finRow438"><button class="btn2" onclick="finAdmin438()">👑 لوحة مالية للمالك</button></div>':'')
+   +((w.withdrawals||[]).length?'<h4 style="margin:12px 0 4px">طلبات السحب</h4>'+w.withdrawals.map(function(x){
+      return '<div class="finTx438">'+esc438(x.id)+' • '+fmt438(x.amountCoins)+' كوينز ('+x.amountUsd+'$) • '+(WD438[x.status]||x.status)
+      +' • '+new Date(x.at).toLocaleString('ar')+(x.decisionReason?' • '+esc438(x.decisionReason):'')+'</div>';}).join(''):'')
+   +((w.earnings||[]).length?'<h4 style="margin:12px 0 4px">أرباح الهدايا</h4>'+w.earnings.slice(0,15).map(function(e){
+      return '<div class="finTx438">'+esc438(e.title)+' من '+esc438(e.fromName)+' • قيمة '+fmt438(e.value)
+      +' • ربحك '+fmt438(e.earn)+' ('+e.rate+'%) • '+(e.status==='pending'?'معلقة':'معتمدة')
+      +' • '+new Date(e.at).toLocaleString('ar')+'</div>';}).join(''):'');
+  }catch(e){box.innerHTML='<h3>💰 الأرباح والسحب</h3><p>'+esc438(e.message)+'</p>';}
+ };
+ window.finWithdraw438=async function(){
+  try{
+   var body={amountCoins:+document.getElementById('wdAmt438').value,
+    method:document.getElementById('wdMethod438').value,
+    beneficiary:document.getElementById('wdBen438').value,
+    accountRef:document.getElementById('wdAcc438').value,
+    confirmAdult:document.getElementById('wdAdult438').checked,clientRequestId:rid438()};
+   var j=await api('/api/fin/withdraw438',body);
+   toast('انرسل طلب السحب ✅ '+j.withdrawal.id);finRender438();
+  }catch(e){toast(e.message);}
+ };
+ window.finAdmin438=async function(){
+  try{
+   var j=await api('/api/fin/admin/overview438');var f=j.settings;
+   panel('<h3>👑 اللوحة المالية</h3>'
+   +'<p>المستخدمون '+fmt438(j.users)+' • نشطون (٧ أيام) '+fmt438(j.activeUsers)+' • الغرف '+fmt438(j.rooms)+' • متصلون '+fmt438(j.online)+'<br>'
+   +'شحن إلكتروني مدفوع: '+fmt438(j.topupOrders)+' عملية ('+j.topupAmountSar+' ر.س) • شحن يدوي معتمد: '+fmt438(j.manualTopups)+'<br>'
+   +'قيمة الهدايا: 🪙 '+fmt438(j.giftValue)+' • عمولة المنصة: 🪙 '+fmt438(j.platformCommission)+'<br>'
+   +'أرباح معلقة '+fmt438(j.earnPending)+' • معتمدة '+fmt438(j.earnApproved)+' • محجوزة للسحب '+fmt438(j.earnHeld)+' • مدفوعة '+fmt438(j.earnPaidOut)+'<br>'
+   +'عملات مشتراة متداولة '+fmt438(j.purchasedOutstanding)+' • مجانية '+fmt438(j.freeOutstanding)+'<br>'
+   +'العائلات '+fmt438(j.families)+' • شكاوى مفتوحة '+fmt438(j.openReports)+' • الدفع الإلكتروني '+(j.paymentEnabled?'مفعّل':'غير مفعّل')+'</p>'
+   +'<label>نسبة أرباح المستلم %</label><input id="finRate438" type="number" value="'+f.earnRatePct+'">'
+   +'<label>الحد الأدنى للسحب (كوينز)</label><input id="finMin438" type="number" value="'+f.minWithdrawCoins+'">'
+   +'<label>أيام تعليق الأرباح قبل الاعتماد</label><input id="finHold438" type="number" value="'+f.holdDays+'">'
+   +'<label style="display:block;margin:6px 0"><input id="finWdOn438" type="checkbox" '+(f.withdrawEnabled?'checked':'')+'> السحب مفعّل</label>'
+   +'<div class="finRow438"><button class="btn" onclick="finSaveSettings438()">حفظ الإعدادات</button>'
+   +'<button class="btn2" onclick="finApproveEarn438()">اعتماد كل الأرباح المعلقة</button></div>'
+   +'<h4>طلبات السحب</h4>'
+   +((j.withdrawals||[]).length?j.withdrawals.map(function(x){
+      return '<div class="finTx438"><b>'+esc438(x.userName)+'</b> • '+fmt438(x.amountCoins)+' كوينز ('+x.amountUsd+'$) • '+(WD438[x.status]||x.status)
+      +'<br>'+esc438(x.method)+' • '+esc438(x.beneficiary)+' • '+esc438(x.accountRef)+' • '+new Date(x.at).toLocaleString('ar')
+      +'<div class="finRow438">'
+      +(x.status==='review'?'<button class="btn2" onclick="finDecide438(\''+x.id+'\',\'approved\')">موافقة</button>':'')
+      +(x.status==='approved'?'<button class="btn2" onclick="finDecide438(\''+x.id+'\',\'transferring\')">قيد التحويل</button>':'')
+      +(x.status==='transferring'?'<button class="btn" onclick="finDecide438(\''+x.id+'\',\'completed\')">إكمال (بعد التحويل الفعلي)</button>':'')
+      +(['review','approved','transferring'].indexOf(x.status)>=0?'<button class="btn2" onclick="finDecide438(\''+x.id+'\',\'rejected\')">رفض</button>':'')
+      +'</div></div>';}).join(''):'<p>لا طلبات سحب.</p>')
+   +'<p style="color:#d9c8ff;font-size:13px">'+esc438(j.note)+'</p>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}
+ };
+ window.finSaveSettings438=async function(){
+  try{await api('/api/fin/admin/settings438',{earnRatePct:+document.getElementById('finRate438').value,
+   minWithdrawCoins:+document.getElementById('finMin438').value,holdDays:+document.getElementById('finHold438').value,
+   withdrawEnabled:document.getElementById('finWdOn438').checked});
+   toast('انحفظت الإعدادات المالية ✅');finAdmin438();finRender438();}catch(e){toast(e.message);}
+ };
+ window.finApproveEarn438=async function(){
+  try{var j=await api('/api/fin/admin/earnings-approve438',{});toast('اعتمدت '+j.approved+' عملية أرباح ✅');finAdmin438();finRender438();}
+  catch(e){toast(e.message);}
+ };
+ window.finDecide438=async function(id,action){
+  var body={id:id,action:action,clientRequestId:rid438()};
+  if(action==='rejected'){body.reason=prompt('سبب الرفض:')||'';if(body.reason.length<2)return;}
+  if(action==='completed'){body.transferRef=prompt('رقم/مرجع التحويل الفعلي:')||'';}
+  try{await api('/api/fin/admin/withdraw-decide438',body);toast('تم ✅');finAdmin438();finRender438();}
+  catch(e){toast(e.message);}
+ };
+ setInterval(function(){
+  var w=document.getElementById('walletPro410');
+  if(w&&typeof me!=='undefined'&&me&&!document.getElementById('fin438')){
+   var d=document.createElement('div');d.id='fin438';d.innerHTML='<h3>💰 الأرباح والسحب</h3><p>⏳ جاري التحميل...</p>';
+   w.appendChild(d);finRender438();
+  }
+ },800);
 })();
 </script>
 </body></html>

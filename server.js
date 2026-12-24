@@ -517,16 +517,20 @@ function giftRateOk(userId,kind){const now=Date.now();const lim=kind==='free'?20
  const key=userId+':'+kind;const a=(_giftHits.get(key)||[]).filter(x=>now-x<60000);
  if(a.length>=lim)return false;a.push(now);_giftHits.set(key,a);return true;}
 function transferCoins(from,to,amount,rec){
- // synchronous check+move: no negative balances, no client-trusted amounts
+ // 4.38.0: synchronous check+debit once; recipient gets earnings % (pending),
+ // platform keeps commission; purchased/free buckets debited free-first.
  if(amount>0){
   if((from.coins||0)<amount)return false;
-  from.coins-=amount;to.coins=(to.coins||0)+amount;
+  finReconcile438(from);finReconcile438(to);
+  from.coins-=amount;finDebit438(from,amount);
+  const _earn=finEarn438(from,to,amount,rec);
+  rec.earnCoins=_earn.earn;rec.platformCoins=_earn.commission;rec.earnRatePct=_earn.rate;
  }
  db.gifts.unshift(rec);db.gifts=db.gifts.slice(0,100000);
  db.balanceLog=db.balanceLog||[];
  const _kind=rec.type==='support'?'support':'gift';
  const _opId='op_'+crypto.randomBytes(8).toString('hex');rec.opId=_opId;
- db.balanceLog.unshift({id:_opId+'-in',userId:to.id,kind:_kind+'-received',title:rec.title,giftId:rec.giftId,coinsDelta:amount,diamondsDelta:0,amount,currency:'coins',coins:to.coins||0,diamonds:to.diamonds||0,at:rec.at||Date.now(),by:from.name,otherId:from.id,otherName:from.name});
+ db.balanceLog.unshift({id:_opId+'-in',userId:to.id,kind:_kind+'-received',title:rec.title,giftId:rec.giftId,coinsDelta:0,earnDelta:rec.earnCoins||0,platformDelta:rec.platformCoins||0,diamondsDelta:0,amount,currency:'coins',coins:to.coins||0,diamonds:to.diamonds||0,at:rec.at||Date.now(),by:from.name,otherId:from.id,otherName:from.name});
  db.balanceLog.unshift({id:_opId+'-out',userId:from.id,kind:_kind+'-sent',title:rec.title,giftId:rec.giftId,coinsDelta:-amount,diamondsDelta:0,amount,currency:'coins',coins:from.coins||0,diamonds:from.diamonds||0,at:rec.at||Date.now(),by:'self',otherId:to.id,otherName:to.name});
  if(rec.type==='gift'&&typeof taskBump==='function')taskBump(from,'gift');if(typeof eventActivity==='function')eventActivity(from.id,rec.type==='gift'?5:10);save();
  return true;
@@ -1714,7 +1718,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.37.0';
+const APP_VERSION='4.38.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -3885,7 +3889,7 @@ function applyPartialRefund(o,refundedHalalas,pay){
 function grantPaidOrder(o,paymentId,pay){
  if(!o||o.status==='paid'||o.status==='refunded')return false;
  const u=byId(o.userId);if(!u)return false;
- u.coins=(u.coins||0)+(o.coins||0);u.diamonds=(u.diamonds||0)+(o.diamonds||0);
+ u.coins=(u.coins||0)+(o.coins||0);u.diamonds=(u.diamonds||0)+(o.diamonds||0);finCredit438(u,o.coins||0,'purchased');
  if(o.vip>0&&!u.isAdmin){o.vipGranted={level:Math.min(10,o.vip),prevVip:u.vip||0,prevExpiresAt:u.vipExpiresAt||null,at:Date.now()};
   u.vip=Math.max(vipLevel(u),Math.min(10,o.vip));
   u.vipExpiresAt=Math.max(Date.now(),u.vipExpiresAt||0)+(o.durationDays||30)*86400000;u.vipWarnedFor=null;syncVipItems(u);}
@@ -4675,7 +4679,7 @@ app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
  if(!u)return r.status(400).json({error:'حساب صاحب الطلب محذوف — ارفض الطلب بسبب'});
  const finalReason=reason||'تأكد وصول التحويل اليدوي';
  // grant exactly the snapshot taken at request time, exactly once (status guard above)
- u.coins=(u.coins||0)+(req.coins||0);u.diamonds=(u.diamonds||0)+(req.diamonds||0);
+ u.coins=(u.coins||0)+(req.coins||0);u.diamonds=(u.diamonds||0)+(req.diamonds||0);finCredit438(u,req.coins||0,'purchased');
  if(req.vip>0&&!u.isAdmin){
   req.vipGranted={level:Math.min(10,req.vip),prevVip:u.vip||0,
    prevExpiresAt:u.vipExpiresAt||null,at:Date.now()};
@@ -5626,6 +5630,143 @@ io.on('connection',s=>{
    cameraAllowed:r.cameraAllowed!==false,
    cameraBanned:!!(s.data.userId&&r.cameraBanned&&r.cameraBanned[s.data.userId])});});
 });
+
+/* ===== 4.38.0: integrated financial platform layer =====
+   Separate balances: purchased coins / free coins (spendable, sum = coins),
+   gift earnings pending -> approved -> held (withdrawal) -> paid out.
+   Purchased coins are never withdrawable. All finals computed server-side,
+   unique op ids, idempotent endpoints, append-only logs (balanceLog,
+   earnLog438, withdrawals438, platform438). Storage stays the existing
+   single-JSON document in Supabase (no relational tables yet). */
+function finSettings438(){db.fin438=(db.fin438&&typeof db.fin438==='object'&&!Array.isArray(db.fin438))?db.fin438:{};
+ const f=db.fin438;
+ if(!Number.isFinite(f.earnRatePct))f.earnRatePct=50;
+ if(!Number.isFinite(f.minWithdrawCoins))f.minWithdrawCoins=100000;
+ if(!Number.isFinite(f.holdDays))f.holdDays=7;
+ if(f.withdrawEnabled===undefined)f.withdrawEnabled=true;
+ db.earnLog438=Array.isArray(db.earnLog438)?db.earnLog438:[];
+ db.withdrawals438=Array.isArray(db.withdrawals438)?db.withdrawals438:[];
+ db.platform438=(db.platform438&&typeof db.platform438==='object')?db.platform438:{commissionCoins:0,giftValueCoins:0};
+ return f;}
+function finWallet438(u){finSettings438();
+ if(!u.wallet438||typeof u.wallet438!=='object')u.wallet438={purchased:0,free:u.coins||0,giftReceivedValue:0,earnPending:0,earnApproved:0,earnHeld:0,earnPaidOut:0};
+ const w=u.wallet438;
+ for(const k of['purchased','free','giftReceivedValue','earnPending','earnApproved','earnHeld','earnPaidOut'])if(!Number.isFinite(w[k])||w[k]<0)w[k]=0;
+ return w;}
+function finReconcile438(u){const w=finWallet438(u);const coins=u.coins||0;let diff=coins-(w.purchased+w.free);
+ if(diff>0)w.free+=diff; /* legacy credits (daily/tasks/grants/convert) = free */
+ else if(diff<0){let d=-diff;const f=Math.min(w.free,d);w.free-=f;d-=f;w.purchased=Math.max(0,w.purchased-d);}
+ return w;}
+function finDebit438(u,amount){const w=finWallet438(u);let d=amount;const f=Math.min(w.free,d);w.free-=f;d-=f;w.purchased=Math.max(0,w.purchased-d);}
+function finCredit438(u,amount,kind){if(!u||!(amount>0))return;const w=finWallet438(u);
+ if(kind==='purchased')w.purchased+=amount;else w.free+=amount;}
+function finMature438(u){const f=finSettings438();const w=finWallet438(u);const now=Date.now();
+ for(const e of db.earnLog438){if(e.userId===u.id&&e.status==='pending'&&now-(e.at||0)>=(f.holdDays||0)*86400000){
+  e.status='approved';e.approvedAt=now;w.earnPending=Math.max(0,w.earnPending-e.earn);w.earnApproved+=e.earn;}}}
+function finEarn438(from,to,amount,rec){const f=finSettings438();
+ const rate=Math.max(0,Math.min(100,f.earnRatePct));
+ const earn=Math.floor(amount*rate/100);const commission=amount-earn;
+ const w=finWallet438(to);w.giftReceivedValue+=amount;w.earnPending+=earn;
+ db.platform438.commissionCoins+=commission;db.platform438.giftValueCoins+=amount;
+ db.earnLog438.unshift({id:'earn_'+crypto.randomBytes(8).toString('hex'),userId:to.id,fromId:from.id,fromName:from.name,
+  giftId:rec.giftId||'',title:rec.title||'',type:rec.type||'gift',roomId:rec.roomId||'',value:amount,rate,earn,commission,
+  status:'pending',at:Date.now()});
+ return{earn,commission,rate};}
+function finWalletPub438(u){finMature438(u);const w=finReconcile438(u);const f=finSettings438();
+ const lvl=levelOf(u);const cur=100*(lvl-1)*(lvl-1),next=100*lvl*lvl;
+ const sent=db.gifts.filter(g=>g.fromId===u.id);const recv=db.gifts.filter(g=>g.toId===u.id);
+ return{uid:u.id,coins:u.coins||0,diamonds:u.diamonds||0,
+  purchased:w.purchased,free:w.free,giftReceivedValue:w.giftReceivedValue,
+  earnPending:w.earnPending,earnApproved:w.earnApproved,earnHeld:w.earnHeld,earnPaidOut:w.earnPaidOut,
+  earnRatePct:f.earnRatePct,minWithdrawCoins:f.minWithdrawCoins,holdDays:f.holdDays,withdrawEnabled:!!f.withdrawEnabled,
+  withdrawable:w.earnApproved,withdrawableUsd:+(w.earnApproved/10000).toFixed(2),
+  level:lvl,xp:u.xp||0,xpInLevel:(u.xp||0)-cur,xpForNext:next-cur,
+  followers:db.users.filter(x=>(x.following||[]).includes(u.id)).length,following:(u.following||[]).length,
+  visitors:u.profileViews||0,giftsReceived:recv.length,giftsSent:sent.length,
+  giftsSentValue:sent.reduce((a,g)=>a+(g.cost||0),0),giftsReceivedValue:recv.reduce((a,g)=>a+(g.cost||0),0),
+  earnings:db.earnLog438.filter(e=>e.userId===u.id).slice(0,50),
+  withdrawals:db.withdrawals438.filter(x=>x.userId===u.id).slice(0,50),
+  note:'العملات المشتراة للاستخدام داخل التطبيق وليست قابلة للسحب. الأرباح من الهدايا بنسبة '+f.earnRatePct+'% وتُسحب بعد اعتمادها.'};}
+app.get('/api/fin/wallet438',auth,(q,r)=>{const out=finWalletPub438(q.user);save();r.json(out);});
+app.post('/api/fin/withdraw438',auth,(q,r)=>{
+ if(idem(q,r))return;
+ const f=finSettings438();finMature438(q.user);const w=finReconcile438(q.user);
+ if(!f.withdrawEnabled)return r.status(403).json({error:'السحب موقوف حاليًا من الإدارة'});
+ const amount=Math.floor(+q.body.amountCoins||0);
+ const method=clean(q.body.method,40),beneficiary=clean(q.body.beneficiary,80),accountRef=clean(q.body.accountRef,80);
+ if(!(amount>0))return r.status(400).json({error:'اكتب مبلغ السحب بالكوينز'});
+ if(amount<f.minWithdrawCoins)return r.status(400).json({error:'الحد الأدنى للسحب '+f.minWithdrawCoins+' كوينز'});
+ if(amount>w.earnApproved)return r.status(402).json({error:'رصيد أرباحك المعتمد ما يكفي'});
+ if(!method||!beneficiary||!accountRef)return r.status(400).json({error:'أكمل طريقة السحب واسم المستفيد ورقم الحساب/المحفظة'});
+ const age=q.user.age||null;
+ if(age!==null&&age<18)return r.status(403).json({error:'السحب للمؤهلين قانونيًا فقط (18+) — حسابك غير مؤهل'});
+ if(q.body.confirmAdult!==true)return r.status(400).json({error:'أكّد أنك بالغ وأن بيانات المستفيد باسمك'});
+ if(db.withdrawals438.some(x=>x.userId===q.user.id&&['review','approved','transferring'].includes(x.status)))
+  return r.status(409).json({error:'عندك طلب سحب جارٍ — انتظر اكتماله'});
+ w.earnApproved-=amount;w.earnHeld+=amount;
+ const wd={id:'wd_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,userName:q.user.name,amountCoins:amount,
+  amountUsd:+(amount/10000).toFixed(2),method,beneficiary,accountRef,status:'review',at:Date.now(),
+  decidedAt:null,decisionReason:'',transferRef:''};
+ db.withdrawals438.unshift(wd);
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,
+  kind:'withdraw-request',title:'طلب سحب أرباح',coinsDelta:0,earnDelta:-amount,amount,currency:'earnings',
+  coins:q.user.coins||0,diamonds:q.user.diamonds||0,at:Date.now(),by:'self',ref:wd.id});
+ const owner=byId(db.firstAdminId);if(owner&&owner.id!==q.user.id)notify(owner.id,'💸 طلب سحب أرباح جديد من '+q.user.name+': '+amount+' كوينز ('+wd.amountUsd+'$)','payment');
+ logAdmin(q.user,'withdraw-request',wd.id+' '+amount);save();
+ r.json({ok:true,withdrawal:wd,wallet:finWalletPub438(q.user)});});
+app.post('/api/fin/admin/settings438',auth,ownerOnly,(q,r)=>{
+ const f=finSettings438();
+ if(q.body.earnRatePct!==undefined)f.earnRatePct=Math.max(0,Math.min(100,Math.floor(+q.body.earnRatePct||0)));
+ if(q.body.minWithdrawCoins!==undefined)f.minWithdrawCoins=Math.max(1,Math.floor(+q.body.minWithdrawCoins||1));
+ if(q.body.holdDays!==undefined)f.holdDays=Math.max(0,Math.min(90,Math.floor(+q.body.holdDays||0)));
+ if(q.body.withdrawEnabled!==undefined)f.withdrawEnabled=!!q.body.withdrawEnabled;
+ logAdmin(q.user,'fin-settings','rate '+f.earnRatePct+'% min '+f.minWithdrawCoins+' hold '+f.holdDays+'d wd '+(f.withdrawEnabled?'on':'off'));
+ save();r.json({ok:true,settings:f});});
+app.post('/api/fin/admin/earnings-approve438',auth,ownerOnly,(q,r)=>{
+ finSettings438();let n=0,total=0;const only=+q.body.userId||0;
+ for(const e of db.earnLog438){if(e.status==='pending'&&(!only||e.userId===only)){
+  const u=byId(e.userId);if(!u)continue;const w=finWallet438(u);
+  e.status='approved';e.approvedAt=Date.now();w.earnPending=Math.max(0,w.earnPending-e.earn);w.earnApproved+=e.earn;n++;total+=e.earn;}}
+ logAdmin(q.user,'earnings-approve',n+' عملية / '+total+' كوينز');save();r.json({ok:true,approved:n,total});});
+app.post('/api/fin/admin/withdraw-decide438',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;finSettings438();
+ const wd=db.withdrawals438.find(x=>x.id===clean(q.body.id,60));
+ if(!wd)return r.status(404).json({error:'طلب السحب غير موجود'});
+ const action=clean(q.body.action,20),reason=clean(q.body.reason,200);
+ const u=byId(wd.userId);const w=u?finWallet438(u):null;
+ const flow={review:['approved','rejected'],approved:['transferring','rejected'],transferring:['completed','rejected'],completed:[],rejected:[]};
+ if(!(flow[wd.status]||[]).includes(action))return r.status(409).json({error:'انتقال حالة غير مسموح من '+wd.status+' إلى '+action});
+ if(action==='rejected'&&reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
+ wd.status=action;wd.decidedAt=Date.now();wd.decisionReason=reason;
+ if(action==='completed'){wd.transferRef=clean(q.body.transferRef,80);
+  if(w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnPaidOut+=wd.amountCoins;}}
+ if(action==='rejected'&&w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnApproved+=wd.amountCoins;}
+ db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:wd.userId,
+  kind:'withdraw-'+action,title:'سحب أرباح: '+action,coinsDelta:0,earnDelta:action==='rejected'?wd.amountCoins:0,
+  amount:wd.amountCoins,currency:'earnings',coins:u?(u.coins||0):0,diamonds:u?(u.diamonds||0):0,at:Date.now(),by:q.user.name,ref:wd.id,reason});
+ if(u)notify(u.id,'💸 طلب سحبك '+wd.id+': '+({approved:'تمت الموافقة',transferring:'قيد التحويل',completed:'اكتمل ✅',rejected:'مرفوض — '+reason}[action]||action),'payment');
+ logAdmin(q.user,'withdraw-'+action,wd.id+' '+wd.amountCoins+(reason?' | '+reason:''));save();
+ r.json({ok:true,withdrawal:wd});});
+app.get('/api/fin/admin/overview438',auth,ownerOnly,(q,r)=>{
+ const f=finSettings438();
+ for(const u of db.users){finMature438(u);finReconcile438(u);}
+ const sum=k=>db.users.reduce((a,u)=>a+(finWallet438(u)[k]||0),0);
+ const paidOrders=db.orders.filter(o=>o.status==='paid');
+ const manualOk=(db.manualTopupRequests||[]).filter(x=>x.status==='approved');
+ r.json({settings:f,users:db.users.length,
+  activeUsers:db.users.filter(u=>(u.lastSeen||0)>Date.now()-7*86400000).length,
+  rooms:rooms.length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length,
+  topupOrders:paidOrders.length,topupAmountSar:paidOrders.reduce((a,o)=>a+(o.amount||0),0)/100,
+  manualTopups:manualOk.length,
+  giftValue:db.platform438.giftValueCoins,platformCommission:db.platform438.commissionCoins,
+  earnPending:sum('earnPending'),earnApproved:sum('earnApproved'),earnHeld:sum('earnHeld'),earnPaidOut:sum('earnPaidOut'),
+  purchasedOutstanding:sum('purchased'),freeOutstanding:sum('free'),
+  families:(db.families||[]).length,openReports:db.reports.filter(x=>!x.done).length,
+  withdrawals:db.withdrawals438.slice(0,100),
+  recentTx:(db.balanceLog||[]).slice(0,50),
+  paymentEnabled:MOY_ON,
+  note:'التحويل البنكي الفعلي يتم يدويًا من المالك ثم يُعلَّم الطلب مكتملًا برقم التحويل.'});});
+
 // Load from Supabase (if configured) before accepting any requests.
 supaLoad().then(
  ()=>server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000))),
