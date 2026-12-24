@@ -890,10 +890,10 @@ function rebuildRooms(){
   rooms=FIXED.map((name,i)=>{const id='room'+(i+1);const fx=db.fixedRooms[id]||{};
    if(prev[id]){Object.assign(prev[id],{language:prev[id].language||fx.language||'ar',interests:prev[id].interests||fx.interests||[],slowSec:prev[id].slowSec||fx.slowSec||0});return prev[id];}
    const sc=[8,9,12,15,20].includes(fx.seatsCount)?fx.seatsCount:9;
-   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,ownerClosed:!!fx.ownerClosed,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
+   return {id,name:fx.name||name,ownerId:null,ownerName:'نجم',fixed:true,passHash:fx.passHash||null,bg:fx.bg||'',desc:fx.desc||'',category:fx.category||'عام',cover:fx.cover||'',seatsCount:sc,speakMode:fx.speakMode||'open',entryMode:fx.entryMode||'public',locked:!!fx.locked,suspended:!!fx.suspended,ownerClosed:!!fx.ownerClosed,mods:fx.mods||{},lockedSeats:fx.lockedSeats||[],bannedUsers:fx.bannedUsers||[],micLocksByUser:fx.micLocksByUser||{},micOpenAllowed:fx.micOpenAllowed!==false,micManage:fx.micManage||{},micSeq:fx.micSeq||0,micPolicyBulk:!!fx.micPolicyBulk,micPolicyById:fx.micPolicyById||null,micPolicyByRole:fx.micPolicyByRole||null,micPolicyByRank:fx.micPolicyByRank||0,micPolicyByName:fx.micPolicyByName||'',micPolicyExceptions:fx.micPolicyExceptions||{},visits:fx.visits||0,activity:fx.activity||0,createdAt:fx.createdAt||Date.now(),totalDuration:0,gameScores:{},language:fx.language||'ar',interests:fx.interests||[],slowSec:fx.slowSec||0,chatMutedUntil:0,seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null,chatLog:[]};});
  for(const x of db.rooms){if(prev[x.id]){rooms.push(prev[x.id]);continue;}
   const sc=[8,9,12,15,20].includes(x.seatsCount)?x.seatsCount:9;
-  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,micPolicyBulk:!!x.micPolicyBulk,micPolicyById:x.micPolicyById||null,micPolicyByRole:x.micPolicyByRole||null,micPolicyByRank:x.micPolicyByRank||0,micPolicyByName:x.micPolicyByName||'',visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
+  rooms.push({id:x.id,name:x.name,ownerId:x.ownerId,ownerName:x.ownerName,fixed:false,familyId:x.familyId||null,passHash:x.passHash,bg:x.bg||'',desc:x.desc||'',category:x.category||'عام',cover:x.cover||'',seatsCount:sc,speakMode:x.speakMode||'open',entryMode:x.entryMode||'public',locked:!!x.locked,suspended:!!x.suspended,ownerClosed:!!x.ownerClosed,mods:x.mods||{},lockedSeats:x.lockedSeats||[],bannedUsers:x.bannedUsers||[],micLocksByUser:x.micLocksByUser||{},micOpenAllowed:x.micOpenAllowed!==false,micManage:x.micManage||{},micSeq:x.micSeq||0,micPolicyBulk:!!x.micPolicyBulk,micPolicyById:x.micPolicyById||null,micPolicyByRole:x.micPolicyByRole||null,micPolicyByRank:x.micPolicyByRank||0,micPolicyByName:x.micPolicyByName||'',micPolicyExceptions:x.micPolicyExceptions||{},visits:x.visits||0,activity:x.activity||0,createdAt:x.createdAt||Date.now(),totalDuration:x.totalDuration||0,language:x.language||'ar',interests:x.interests||[],slowSec:x.slowSec||0,chatMutedUntil:0,gameScores:{},seats:Array(sc).fill(null),users:{},muted:{},requests:[],quiz:null,wordGame:null,ludo:null});}
  for(const r of rooms)if((!r.chatLog||!r.chatLog.length)&&db.roomChat&&Array.isArray(db.roomChat[r.id]))r.chatLog=db.roomChat[r.id].slice(-500);
 }
 rebuildRooms();
@@ -907,7 +907,7 @@ function sync(r){io.to(r.id).emit('sync',{roomId:r.id,roomName:r.name,hostId:hos
  seats:r.seats.map((id,i)=>(id&&r.users[id])?{name:r.users[id].name,userId:r.users[id].userId,color:r.users[id].color,vip:r.users[id].vip||0,muted:!!r.muted[id],micLocked:!!(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId]),lockedBy:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byName:null,lockedByRole:(r.users[id].userId&&r.micLocksByUser&&r.micLocksByUser[r.users[id].userId])?r.micLocksByUser[r.users[id].userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,r.users[id]):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!r.users[id].speaking,frame:r.users[id].frame||'none',frameCss:r.users[id].frameCss||'',hostBadge:!!r.users[id].hostBadge,title:r.users[id].title||'',level:r.users[id].level||1,avatar:r.users[id].avatar||'',avatarEmoji:r.users[id].avatarEmoji||'',verified:!!r.users[id].verified,role:roomRole(r,r.users[id].userId),locked:(r.lockedSeats||[]).includes(i)}:{locked:(r.lockedSeats||[]).includes(i),empty:true}),seatIds:r.seats,
  users:Object.entries(r.users).map(([id,u])=>({id,name:u.name,userId:u.userId,color:u.color,vip:u.vip||0,seat:u.seat,muted:!!r.muted[id],micLocked:!!(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId]),lockedBy:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byName:null,lockedByRole:(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])?r.micLocksByUser[u.userId].byRole:null,micState:(typeof micState418==='function'?micState418(r,id,u):'open'),selfMuted:!!(r.users[id]&&r.users[id].selfMuted),speaking:!!u.speaking,hand:!!u.hand,frame:u.frame||'none',frameCss:u.frameCss||'',hostBadge:!!u.hostBadge,title:u.title||'',level:u.level||1,avatar:u.avatar||'',avatarEmoji:u.avatarEmoji||'',role:roomRole(r,u.userId)})),requests:r.requests});}
 function persistRoomMeta(r){if(!r)return;
- const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[],micLocksByUser:r.micLocksByUser||{},micOpenAllowed:r.micOpenAllowed!==false,micManage:r.micManage||{},micSeq:r.micSeq||0,micPolicyBulk:!!r.micPolicyBulk,micPolicyById:r.micPolicyById||null,micPolicyByRole:r.micPolicyByRole||null,micPolicyByRank:r.micPolicyByRank||0,micPolicyByName:r.micPolicyByName||'',suspended:!!r.suspended,ownerClosed:!!r.ownerClosed};
+ const fields={name:r.name,desc:r.desc,category:r.category,speakMode:r.speakMode,entryMode:r.entryMode,cover:r.cover,passHash:r.passHash,seatsCount:r.seatsCount,bg:r.bg,locked:r.locked,language:r.language||'ar',interests:r.interests||[],slowSec:r.slowSec||0,mods:r.mods||{},lockedSeats:r.lockedSeats||[],bannedUsers:r.bannedUsers||[],micLocksByUser:r.micLocksByUser||{},micOpenAllowed:r.micOpenAllowed!==false,micManage:r.micManage||{},micSeq:r.micSeq||0,micPolicyBulk:!!r.micPolicyBulk,micPolicyById:r.micPolicyById||null,micPolicyByRole:r.micPolicyByRole||null,micPolicyByRank:r.micPolicyByRank||0,micPolicyByName:r.micPolicyByName||'',micPolicyExceptions:r.micPolicyExceptions||{},suspended:!!r.suspended,ownerClosed:!!r.ownerClosed};
  if(r.fixed){db.fixedRooms=db.fixedRooms||{};db.fixedRooms[r.id]=Object.assign({},db.fixedRooms[r.id]||{},fields);}
  else{const meta=db.rooms.find(x=>x.id===r.id);if(meta)Object.assign(meta,fields);}
  save();}
@@ -1191,15 +1191,27 @@ io.on('connection',s=>{
   if(typeof micRank418==='function'&&micRank418(r,u.userId)>=micRank418(r,s.data.userId)&&socketId!==s.id)
    return done({ok:false,error:'ما تقدر تكتم صاحب صلاحية أعلى أو مساوية'});
   const lock=u.userId&&r.micLocksByUser?r.micLocksByUser[u.userId]:null;
-  if(lock&&r.muted[socketId])return done({ok:false,error:'مايكه مقفل إداريًا — فك القفل أول، الكتم ما يفتحه'});
   const _wantMuted=explicitMuted!==null?explicitMuted:!u.adminMuted;
-  if(_wantMuted){u.adminMuted=true;r.muted[socketId]=true;u.speaking=false;
+  if(_wantMuted){
+   if(lock&&r.muted[socketId])return done({ok:false,error:'مايكه مقفل إداريًا أصلًا 🔒'});
+   u.adminMuted=true;u.adminMutedBy=s.data.userId;
+   u.adminMutedByRank=typeof micRank418==='function'?micRank418(r,s.data.userId):5;
+   r.muted[socketId]=true;u.speaking=false;
    io.to(socketId).emit('forceMute',true);io.to(socketId).emit('micState',{locked:false,adminMuted:true,byName:s.data.name});
-   if(typeof micLog418==='function')micLog418(r,s,'admin-mute',u,'');}
-  else{u.adminMuted=false;if(!(u.userId&&r.micLocksByUser&&r.micLocksByUser[u.userId])&&!(r.micOpenAllowed===false&&!(typeof canMicManage418==='function'&&canMicManage418(r,u.userId))))r.muted[socketId]=false;u.selfMuted=true;u.speaking=false;
-   io.to(socketId).emit('micState',{locked:false,adminMuted:false,selfMuted:true,byName:s.data.name,note:'انفك الكتم، افتح مايكك بنفسك'});
-   if(typeof micLog418==='function')micLog418(r,s,'admin-unmute',u,'فك كتم بلا فتح تلقائي');}
-  sync(r);done({ok:true,muted:!!r.muted[socketId],adminMuted:!!u.adminMuted});});
+   if(typeof micLog418==='function')micLog418(r,s,'admin-mute',u,'');
+   sync(r);return done({ok:true,muted:true,adminMuted:true,state:'admin-muted'});}
+  /* 4.25: unmute clears EVERY admin layer the actor may clear (lock +
+     admin mute + policy denial), so one tap really frees the member.
+     Self-mute stays: the member opens their own mic (consent). */
+  if(typeof clearAdminMic425==='function'){
+   const out=clearAdminMic425(r,u.userId,s,'فك كتم إداري');
+   if(!out.ok)return done(out);
+   sync(r);return done({ok:true,muted:!!r.muted[socketId],adminMuted:!!u.adminMuted,
+    cleared:out.cleared,state:out.state,
+    note:out.state==='self'?'انفك الكتم الإداري — يفتح مايكه بنفسه':'لسا فيه منع أعلى'});}
+  u.adminMuted=false;r.muted[socketId]=false;u.selfMuted=true;u.speaking=false;
+  io.to(socketId).emit('micState',{locked:false,adminMuted:false,selfMuted:true,byName:s.data.name,note:'انفك الكتم، افتح مايكك بنفسك'});
+  sync(r);done({ok:true,muted:!!r.muted[socketId],adminMuted:false});});
  s.on('kick',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
   const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
   const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done({ok:false,error:'الطرد لصاحب الروم أو المشرف أو الأدمن فقط'});
@@ -1595,7 +1607,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.24.0';
+const APP_VERSION='4.25.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -5169,14 +5181,51 @@ function clearMicLock418(r,targetUserId,actorSocket,reason){
  let target=null;
  for(const sid of Object.keys(r.users))if(r.users[sid].userId===targetUserId){
   target=r.users[sid];
-  if((r.micOpenAllowed===false&&!canMicManage418(r,targetUserId))||target.adminMuted){r.muted[sid]=true;}
+  const policyDenied=r.micOpenAllowed===false&&!canMicManage418(r,targetUserId)
+   &&!(r.micPolicyExceptions&&r.micPolicyExceptions[targetUserId]);
+  if(policyDenied||target.adminMuted){r.muted[sid]=true;}
   else r.muted[sid]=false;
   target.selfMuted=true;target.speaking=false;
-  io.to(sid).emit('micState',{locked:false,selfMuted:true,byName:actorSocket.data.name,
-   micOpenAllowed:r.micOpenAllowed!==false,seq:r.micSeq,note:'انفك القفل، افتح مايكك بنفسك'});}
+  io.to(sid).emit('micState',{locked:false,denied:!!policyDenied,adminMuted:!!target.adminMuted,
+   selfMuted:true,byName:actorSocket.data.name,
+   micOpenAllowed:r.micOpenAllowed!==false,seq:r.micSeq,
+   note:policyDenied?'انفك القفل لكن فتح المايك ممنوع بالسياسة':target.adminMuted?'انفك القفل لكن لسا مكتوم إداريًا':'انفك القفل، افتح مايكك بنفسك'});}
  micLog418(r,actorSocket,'mic-unlock',target||{userId:targetUserId,name:(byId(targetUserId)||{}).name||''},
   reason||'','locked','unlocked-self-muted');
  persistRoomMeta(r);return true;}
+/* 4.25: one clear path for every admin mic layer. Owner/appOwner-final
+   locks and higher-rank admin mutes/policy stay protected: a lower-rank
+   mod gets a clear error naming the blocker instead of a silent no-op.
+   Self-mute is never cleared for the member (consent to open). */
+function clearAdminMic425(r,targetUserId,actorSocket,reason){
+ const cleared=[];const actorId=actorSocket.data.userId;
+ const actorRank=micRank418(r,actorId);
+ const lock=micLock418(r,targetUserId);
+ if(lock&&!canUnlock418(r,actorId,lock))
+  return {ok:false,error:'مايكه مقفل من '+(lock.byName||'إدارة أعلى')+' 🔒 قراره ما ينفك بصلاحيتك',state:micState418(r,Object.keys(r.users).find(sid=>r.users[sid].userId===targetUserId)||'',Object.values(r.users).find(u=>u.userId===targetUserId)||{userId:targetUserId})};
+ let target=null,targetSid=null;
+ for(const sid of Object.keys(r.users))if(r.users[sid].userId===targetUserId){target=r.users[sid];targetSid=sid;}
+ if(target&&target.adminMuted&&(target.adminMutedByRank||0)>actorRank&&micRole418(r,actorId)!=='appOwner')
+  return {ok:false,error:'مكتوم من إدارة أعلى 🔇 ما ينفك بصلاحيتك',state:'admin-muted'};
+ const policyDenied=r.micOpenAllowed===false&&!canMicManage418(r,targetUserId)
+  &&!(r.micPolicyExceptions&&r.micPolicyExceptions[targetUserId]);
+ if(policyDenied&&!canChangeMicPolicy418(r,actorId)&&!lock&&!(target&&target.adminMuted))
+  return {ok:false,error:'فتح المايك ممنوع بسياسة '+(r.micPolicyByName||'إدارة أعلى')+' 🚫 ما تنفك بصلاحيتك',state:'denied'};
+ if(lock){clearMicLock418(r,targetUserId,actorSocket,reason||'فك قفل');cleared.push('lock');}
+ if(policyDenied&&canChangeMicPolicy418(r,actorId)){
+  r.micPolicyExceptions=r.micPolicyExceptions||{};r.micPolicyExceptions[targetUserId]=true;
+  cleared.push('policy');persistRoomMeta(r);}
+ if(target){
+  if(target.adminMuted){target.adminMuted=false;target.adminMutedBy=null;target.adminMutedByRank=0;cleared.push('adminMute');}
+  const stillDenied=r.micOpenAllowed===false&&!canMicManage418(r,targetUserId)
+   &&!(r.micPolicyExceptions&&r.micPolicyExceptions[targetUserId]);
+  r.muted[targetSid]=!!stillDenied;
+  target.selfMuted=true;target.speaking=false;
+  io.to(targetSid).emit('micState',{locked:false,denied:!!stillDenied,adminMuted:false,
+   selfMuted:true,byName:actorSocket.data.name,micOpenAllowed:r.micOpenAllowed!==false,
+   seq:r.micSeq||0,note:stillDenied?'انفك الكتم لكن فتح المايك ممنوع بالسياسة':'انفك الكتم 🔓 افتح مايكك بنفسك'});
+  micLog418(r,actorSocket,'mic-unmute-all',target,(reason||'')+' ['+cleared.join(',')+']','muted',stillDenied?'denied':'self');}
+ return {ok:true,cleared,state:target?micState418(r,targetSid,target):'self'};}
 app.get('/api/rooms/mic-log',auth,(q,r)=>{
  const room=rooms.find(x=>x.id===clean(q.query.roomId,40));
  if(!room)return r.status(404).json({error:'الروم غير موجود'});
@@ -5219,13 +5268,15 @@ io.on('connection',s=>{
    if(lock&&!canUnlock418(r,s.data.userId,lock)){
     micLog418(r,s,'mic-unlock-denied',t||{userId:tid,name:byId(tid).name},'قفل '+lock.byRole);
     return done417(ack,{ok:false,error:'هذا القفل من '+(lock.byRole==='owner'?'صاحب الغرفة':'إدارة أعلى')+' — قراره نهائي، ما تقدر تفكه'});}
-   clearMicLock418(r,tid,s,reason);
+   const out=clearAdminMic425(r,tid,s,reason||'فك قفل المايك');
+   if(!out.ok)return done417(ack,out);
+   sync(r);return done417(ack,{ok:true,locked:false,cleared:out.cleared,state:out.state,seq:r.micSeq||0});
   }
   sync(r);done417(ack,{ok:true,locked:!!locked,seq:r.micSeq||0});});
  s.on('micLockAll',({locked,reason}={},ack)=>{
   if(!micRateOk418(s,'admin'))return done417(ack,{ok:false,error:'أوامر مايك كثيرة بسرعة، انتظر شوي'});
   const r=findRoom(s);if(!r||!canManage(r,s.data.userId))return done417(ack,{ok:false,error:'قفل/فتح كل المايكات لصاحب الروم أو المشرف أو الأدمن فقط'});
-  if(!canChangeMicPolicy418(r,s.data.userId))
+  if(locked&&!canChangeMicPolicy418(r,s.data.userId))
    return done417(ack,{ok:false,error:'سياسة المايك وضعها '+(r.micPolicyByName||'إدارة أعلى')+' — قراره ما ينعكس بصلاحيتك'});
   let n=0;
   if(locked){
@@ -5238,14 +5289,29 @@ io.on('connection',s=>{
     applyMicLock418(r,r.users[sid].userId,s,reason||'قفل جماعي','bulk');n++;}
    io.to(r.id).emit('micPolicy',{allowed:false,byName:s.data.name,bulk:true});
   }else{
+   /* 4.25: «فتح كل المايكات» really frees everyone the actor may free:
+      bulk + disciplinary locks they can unlock, admin mutes at/below
+      their rank, and the deny policy when they may change it. Higher
+      authority locks/mutes/policy stay (owner-final). */
+   const seen=new Set();
    for(const uid of Object.keys(r.micLocksByUser||{})){
     const lock=r.micLocksByUser[uid];
-    if(lock.kind!=='bulk')continue;
     if(!canUnlock418(r,s.data.userId,lock))continue;
-    clearMicLock418(r,+uid,s,'فك قفل جماعي');n++;}
-   if(r.micPolicyBulk){r.micOpenAllowed=true;setMicPolicyMeta418(r,s,false);
+    const out=clearAdminMic425(r,+uid,s,'فتح كل المايكات');
+    if(out.ok&&out.cleared.length){n++;seen.add(+uid);}}
+   for(const sid of Object.keys(r.users)){
+    const u=r.users[sid];if(!u.userId||seen.has(u.userId))continue;
+    if(u.adminMuted&&(u.adminMutedByRank||0)<=micRank418(r,s.data.userId)){
+     const out=clearAdminMic425(r,u.userId,s,'فتح كل المايكات');
+     if(out.ok&&out.cleared.length)n++;}}
+   if(r.micOpenAllowed===false&&canChangeMicPolicy418(r,s.data.userId)){
+    r.micOpenAllowed=true;r.micPolicyBulk=false;r.micPolicyExceptions={};
+    setMicPolicyMeta418(r,s,false);
     for(const sid of Object.keys(r.users)){
-     if(!micLock418(r,r.users[sid].userId)&&!r.users[sid].adminMuted)r.muted[sid]=false;}
+     if(micLock418(r,r.users[sid].userId))continue;
+     if(!r.users[sid].adminMuted){r.muted[sid]=false;
+      io.to(sid).emit('micState',{locked:false,denied:false,adminMuted:false,selfMuted:true,
+       byName:s.data.name,micOpenAllowed:true,seq:r.micSeq||0,note:'انفتحت المايكات 🔓 افتح مايكك بنفسك'});}}
     io.to(r.id).emit('micPolicy',{allowed:true,byName:s.data.name,bulk:true});}
   }
   micLog418(r,s,locked?'mic-lock-all':'mic-unlock-all',null,(reason||'')+' ('+n+')');
@@ -5265,9 +5331,13 @@ io.on('connection',s=>{
     io.to(sid).emit('forceMute',true);
     io.to(sid).emit('micState',{locked:false,denied:true,byName:s.data.name,micOpenAllowed:false,seq:r.micSeq});}
   }else{
+   r.micPolicyExceptions={};
    for(const sid of Object.keys(r.users)){
     if(micLock418(r,r.users[sid].userId))continue;
-    if(!r.users[sid].adminMuted)r.muted[sid]=false;r.users[sid].selfMuted=true;}
+    if(!r.users[sid].adminMuted){r.muted[sid]=false;
+     io.to(sid).emit('micState',{locked:false,denied:false,adminMuted:false,selfMuted:true,
+      byName:s.data.name,micOpenAllowed:true,seq:r.micSeq,note:'سمحت الإدارة بفتح المايك 🔓 افتح مايكك بنفسك'});}
+    r.users[sid].selfMuted=true;}
   }
   micLog418(r,s,allowed?'mic-open-allowed':'mic-open-denied',null,'',String(before),String(!!allowed));
   io.to(r.id).emit('micPolicy',{allowed:!!allowed,byName:s.data.name,seq:r.micSeq});
@@ -5286,9 +5356,10 @@ io.on('connection',s=>{
     r.muted[s.id]=true;io.to(s.id).emit('forceMute',true);
     micLog418(r,s,'mic-open-denied',u,'سياسة منع',before,'denied');
     return done417(ack,{ok:false,error:'فتح المايك ممنوع حاليًا من إدارة الروم 🔇',state:'denied'});}
-   if(r.muted[s.id]){
+   if(r.muted[s.id]&&u.adminMuted){
     micLog418(r,s,'mic-open-denied',u,'كتم إداري',before,'admin-muted');
-    return done417(ack,{ok:false,error:'أنت مكتوم إداريًا، انتظر فك الكتم',state:'admin-muted'});}
+    return done417(ack,{ok:false,error:'أنت مكتوم إداريًا، انتظر فك الكتم من إدارة الروم',state:'admin-muted'});}
+   if(r.muted[s.id]&&!u.adminMuted)r.muted[s.id]=false; /* stale flag heal */
   }
   u.selfMuted=!!muted;if(muted)u.speaking=false;
   micLog418(r,s,muted?'mic-self-mute':'mic-self-open',u,'',before,muted?'self':'open');
