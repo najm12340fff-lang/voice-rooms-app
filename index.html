@@ -575,7 +575,7 @@ function renderNotifs(ns){const un=(ns||[]).filter(n=>!n.read).length;
 /* profile / admin */
 async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أنت ضيف</b><p class="mut">سجل دخولك عشان حسابك ونقاطك وروماتك</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  let myRooms=[];try{myRooms=await api('/api/myrooms');}catch(e){}
- $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+esc(me.name[0])+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة • 🪙 '+(me.coins||0)+' كوينز</div></div></div>'+
+ $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+me.avatar+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc(me.name[0]))+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة • 🪙 '+(me.coins||0)+' كوينز</div></div></div>'+
  '<input id="pfName" class="field" value="'+esc(me.name)+'" placeholder="الاسم"><input id="pfBio" class="field" value="'+esc(me.bio||'')+'" placeholder="نبذة عنك">'+
  '<div class="emojiRow">'+['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'].map(c=>'<button style="background:'+c+';width:38px;height:38px;border-radius:50%" onclick="setColor(\''+c+'\')"></button>').join('')+'</div>'+
  '<button class="btn" onclick="saveProfile()">حفظ</button><button class="btn2" onclick="document.getElementById(\'coverFile\').click()">🖼️ تغيير خلفية حسابي</button>'+(me.cover?'<button class="btn2" onclick="removeCover()">حذف الخلفية</button>':'')+'</div>'+
@@ -689,7 +689,7 @@ async function giftsSectionHtml(){
   const opts=peopleCache.map(u=>'<option value="'+u.id+'">'+esc(u.name)+' @'+esc(u.username)+'</option>').join('');
   return '<div class="card" id="giftsCard"><b style="font-size:18px">🎁 متجر الهدايا</b><p class="mut">اختر العضو ثم الهدية. المجانية بدون خصم، والمدفوعة تُخصم من كوينزك وتوصل للعضو.</p>'
    +'<select id="giftTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
-   +'<div class="giftGrid">'+j.gifts.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+({simple:'بسيطة',medium:'متوسطة',premium:'مميزة',seasonal:'موسمية',animated:'متحركة',group:'جماعية'}[g.cat]||'')+' • '+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div></div>'
+   +'<div class="giftGrid">'+j.gifts.map(g=>'<button class="giftItem" onclick="sendGift(\''+g.id+'\','+g.cost+',\''+g.icon+' '+g.title+'\')"><div class="gi">'+g.icon+'</div><b>'+esc(g.title)+'</b><div class="mut">'+({simple:'عادية',medium:'متوسطة',premium:'مميزة',seasonal:'موسمية',animated:'متحركة',group:'جماعية',rare:'نادرة',room:'خاصة بالغرف'}[g.cat]||'')+' • '+(g.cost?g.cost+' كوينز':'مجانية')+'</div></button>').join('')+'</div></div>'
    +'<div class="card" id="supportCard"><b style="font-size:18px">💎 دعم الأعضاء</b><p class="mut">ادعم عضو بالكوينز ويظهر اسمك وقيمة الدعم داخل الروم.</p>'
    +'<select id="supportTo" class="field">'+(opts||'<option value="">لا أعضاء بعد</option>')+'</select>'
    +'<input id="supportAmount" class="field" type="number" min="1" placeholder="قيمة الدعم بالكوينز">'
@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.38.0';
+const APP_VERSION='4.39.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6921,7 +6921,7 @@ setInterval(()=>{
   renderGift436();
  };
  function renderGift436(){
-  var cats=[['all','الكل'],['animated','متحركة ✨'],['group','جماعية'],['seasonal','موسمية']];
+  var cats=[['all','الكل'],['simple','عادية'],['premium','مميزة'],['animated','متحركة ✨'],['seasonal','موسمية'],['rare','نادرة 🌟'],['group','جماعية'],['room','خاصة بالغرف 🏰']];
   var seen={};giftCatalog.forEach(function(g){if(g.cat&&!cats.some(function(c){return c[0]===g.cat;}))cats.push([g.cat,g.cat]);});
   var tabs=document.getElementById('giftTabs436');if(!tabs)return;
   tabs.innerHTML=cats.map(function(c){
@@ -7328,11 +7328,15 @@ setInterval(()=>{
    +'<div class="finCard438"><div class="n">⏳ '+fmt438(w.earnPending)+'</div><div class="l">أرباح معلقة ('+w.earnRatePct+'% من الهدايا)</div></div>'
    +'<div class="finCard438"><div class="n">✅ '+fmt438(w.earnApproved)+'</div><div class="l">أرباح معتمدة قابلة للسحب ≈ '+w.withdrawableUsd+'$</div></div>'
    +'<div class="finCard438"><div class="n">💸 '+fmt438(w.earnPaidOut)+'</div><div class="l">أرباح مسحوبة</div></div>'
-   +'<div class="finCard438"><div class="n">⭐ LV.'+w.level+'</div><div class="l">مستواك • '+fmt438(w.xpInLevel)+'/'+fmt438(w.xpForNext)+' XP</div></div>'
+   +'<div class="finCard438"><div class="n">🎁 '+fmt438(w.giftReceivedValue)+'</div><div class="l">قيمة الهدايا المستلمة</div></div>'
+   +'<div class="finCard438"><div class="n">🔒 '+fmt438(w.earnHeld)+'</div><div class="l">أرباح محجوزة للسحب</div></div>'
+   +'<div class="finCard438"><div class="n">📤 '+fmt438(w.giftsSent)+'</div><div class="l">هدايا أرسلتها ('+fmt438(w.giftsSentValue)+' كوينز)</div></div>'
+   +'<div class="finCard438"><div class="n">📥 '+fmt438(w.giftsReceived)+'</div><div class="l">هدايا استلمتها • 👁️ زوار ملفي '+fmt438(w.visitors)+'</div></div>'
+   +'<div class="finCard438"><div class="n">⭐ LV.'+w.level+'</div><div class="l">مستواك • '+fmt438(w.xpInLevel)+'/'+fmt438(w.xpForNext)+' XP • باقي '+fmt438(Math.max(0,w.xpForNext-w.xpInLevel))+' للمستوى الجاي</div><div style="background:#ffffff22;border-radius:8px;height:8px;margin-top:6px"><div style="background:#facc15;border-radius:8px;height:8px;width:'+Math.min(100,Math.round(100*w.xpInLevel/Math.max(1,w.xpForNext)))+'%"></div></div></div>'
    +'</div>'
    +'<p style="color:#d9c8ff;font-size:13px">'+esc438(w.note)+' الحد الأدنى للسحب '+fmt438(w.minWithdrawCoins)+' كوينز.</p>'
    +(w.withdrawEnabled?'<input id="wdAmt438" type="number" inputmode="numeric" placeholder="مبلغ السحب بالكوينز">'
-     +'<input id="wdMethod438" placeholder="طريقة السحب (مثال: تحويل بنكي / محفظة)">'
+     +'<select id="wdMethod438"><option>تحويل بنكي</option><option>محفظة إلكترونية</option><option>حوالة</option></select>'
      +'<input id="wdBen438" placeholder="اسم المستفيد">'
      +'<input id="wdAcc438" placeholder="رقم الحساب / المحفظة">'
      +'<label style="font-size:13px;display:block;margin:6px 0"><input id="wdAdult438" type="checkbox" style="width:auto"> أؤكد أني بالغ (18+) وبيانات المستفيد باسمي</label>'
@@ -7413,6 +7417,143 @@ setInterval(()=>{
    w.appendChild(d);finRender438();
   }
  },800);
+})();
+</script>
+
+<script>
+/* 4.39.0 UI: activity, transfers, KYC, perks, owner completion tools */
+(function(){
+ function rid439(){return 'c439-'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
+ window.finActivity439=async function(){
+  try{var j=await api('/api/fin/activity439');
+   panel('<h3>🧾 سجل نشاطي</h3><p class="mut">👁️ زوار ملفي: '+(j.visitors||0)+'</p>'
+   +((j.activity||[]).length?j.activity.map(function(a){return '<div class="finTx438">'+a.icon+' '+esc(a.text)+'<br><span class="mut">'+new Date(a.at).toLocaleString('ar')+'</span></div>';}).join(''):'<p>لا نشاط بعد.</p>')
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}
+ };
+ window.finTransfer439=async function(){
+  var toId=+prompt('رقم ID المستخدم اللي بتحوّل له:');if(!toId)return;
+  var amount=+prompt('كم كوينز؟');if(!amount)return;
+  try{var j=await api('/api/fin/transfer439',{toId:toId,amount:amount,clientRequestId:rid439()});
+   toast('تم التحويل ✅ رصيدك '+j.coins);if(window.finRender438)finRender438();
+  }catch(e){toast(e.message);}
+ };
+ window.finKyc439=async function(){
+  try{var cur=await api('/api/fin/kyc439');
+   if(cur.kyc&&cur.kyc.status==='approved'){toast('هويتك موثقة ✅');return;}
+   if(cur.kyc&&cur.kyc.status==='review'){toast('طلب توثيقك قيد المراجعة ⏳');return;}
+   var fullName=prompt('الاسم الكامل كما بالهوية:');if(!fullName)return;
+   var dob=prompt('تاريخ الميلاد (YYYY-MM-DD):');if(!dob)return;
+   var idType=prompt('نوع الهوية (هوية وطنية/جواز/إقامة):');if(!idType)return;
+   var idLast4=prompt('آخر 4 أرقام من الهوية فقط:');if(!idLast4)return;
+   await api('/api/fin/kyc439',{fullName:fullName,dob:dob,idType:idType,idLast4:idLast4,clientRequestId:rid439()});
+   toast('انرسل طلب التوثيق ⏳');
+  }catch(e){toast(e.message);}
+ };
+ window.finPerks439=async function(){
+  try{var j=await api('/api/fin/perks439');
+   panel('<h3>⭐ مستواي ومزاياي — LV.'+j.level+'</h3>'
+   +j.perks.map(function(p){return '<div class="finTx438">'+(p.unlocked?'✅':'🔒')+' مستوى '+p.level+': '+esc(p.title)+'</div>';}).join('')
+   +'<p class="mut">مكافأة المستوى الجاي: '+j.levelRewardCoins+' كوينز مجانية عند الصعود.</p>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}
+ };
+ window.finOwner439=async function(){
+  try{
+   var rep=await api('/api/fin/admin/report439');
+   var kyc=await api('/api/fin/admin/kyc-list439');
+   var ver=await api('/api/fin/admin/verify-log439');
+   var r=rep.report;
+   panel('<h3>👑 أدوات إكمال المنصة</h3>'
+   +'<p>قيمة الهدايا: '+r.giftValue+' • عمولة المنصة: '+r.platformCommission
+   +'<br>أرباح معلقة: '+r.earningsPending+' • معتمدة: '+r.earningsApproved+' • مرفوضة: '+r.earningsRejected
+   +'<br>سحوبات مكتملة: '+r.withdrawalsCompleted+' ('+r.withdrawalsCount+' طلب)'
+   +'<br>شحن إلكتروني: '+r.topupOrders+' طلب / '+r.topupAmountSar+' ر.س • يدوي: '+r.manualTopups+' / '+r.manualCoins+' كوينز'
+   +'<br>معاملات: '+r.transactions+' • سجل مربوط بالهاش: '+ver.chained+'/'+ver.total+' • مكسور: '+ver.broken+'</p>'
+   +'<div class="finRow438"><button class="btn2" onclick="finCsv439()">📄 تقرير CSV</button>'
+   +'<button class="btn2" onclick="finTaskCfg439()">✅ ضبط مهمة</button>'
+   +'<button class="btn2" onclick="finLevelCfg439()">⭐ ضبط المستويات</button></div>'
+   +'<div class="finRow438"><button class="btn2" onclick="finPinRoom439()">🌟 تثبيت غرفة مميزة</button>'
+   +'<button class="btn2" onclick="finStaff439()">🛡️ صلاحيات موظف</button>'
+   +'<button class="btn2" onclick="finGiftOverride439()">🎁 ضبط هدية</button></div>'
+   +'<div class="finRow438"><button class="btn2" onclick="finSchema439()">🗄️ مخطط الجداول</button>'
+   +'<button class="btn2" onclick="finEarnDecide439()">💰 قرار أرباح فردي</button></div>'
+   +'<h4>طلبات توثيق الهوية ('+kyc.requests.length+')</h4>'
+   +(kyc.requests.length?kyc.requests.map(function(x){
+      return '<div class="finTx438">'+esc(x.name)+' (#'+x.userId+') • '+esc(x.fullName)+' • '+esc(x.dob)
+      +' • '+esc(x.idType)+' ****'+esc(x.idLast4)
+      +' <button class="btn2" onclick="finKycDecide439('+x.userId+',true)">اعتماد</button>'
+      +' <button class="btn2" onclick="finKycDecide439('+x.userId+',false)">رفض</button></div>';}).join(''):'<p class="mut">لا طلبات.</p>')
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}
+ };
+ window.finCsv439=function(){window.open('/api/fin/admin/report439?format=csv','_blank');};
+ window.finTaskCfg439=async function(){
+  var id=prompt('معرف المهمة (d-chat/d-join/d-gift/d-dm/d-follow/w-chat/w-gift/w-join/w-follow):');if(!id)return;
+  var rewardCoins=prompt('مكافأة الكوينز (اتركه فارغًا للإبقاء):');
+  var goal=prompt('الهدف (اتركه فارغًا للإبقاء):');
+  var body={id:id,clientRequestId:rid439()};
+  if(rewardCoins)body.rewardCoins=+rewardCoins;if(goal)body.goal=+goal;
+  try{await api('/api/admin/task-cfg439',body);toast('انضبطت المهمة ✅');}catch(e){toast(e.message);}
+ };
+ window.finLevelCfg439=async function(){
+  var d=+prompt('معامل صعوبة المستوى (الافتراضي 100، أكبر = أصعب):');if(!d)return;
+  try{await api('/api/admin/level-cfg439',{xpDivisor:d,clientRequestId:rid439()});toast('انضبطت المستويات ✅');}catch(e){toast(e.message);}
+ };
+ window.finPinRoom439=async function(){
+  var roomId=prompt('معرف الغرفة للتثبيت كمميزة:');if(!roomId)return;
+  try{await api('/api/admin/pin-room439',{roomId:roomId,pin:true,clientRequestId:rid439()});toast('تثبتت الغرفة 🌟');}catch(e){toast(e.message);}
+ };
+ window.finStaff439=async function(){
+  var userId=+prompt('رقم ID الموظف:');if(!userId)return;
+  var perms=prompt('الصلاحيات مفصولة بفاصلة: finance-view,support,moderation,reports');if(perms===null)return;
+  try{await api('/api/admin/staff-perms439',{userId:userId,perms:perms.split(',').map(function(x){return x.trim();}).filter(Boolean),clientRequestId:rid439()});
+   toast('انضبطت الصلاحيات 🛡️');}catch(e){toast(e.message);}
+ };
+ window.finGiftOverride439=async function(){
+  var id=prompt('معرف الهدية (rose/crown/rare-star/room-crown...):');if(!id)return;
+  var en=prompt('تفعيل؟ اكتب 1 للتفعيل أو 0 للإيقاف:');if(en===null)return;
+  var minLevel=prompt('أدنى مستوى (اتركه فارغًا للإبقاء):');
+  var body={id:id,enabled:en!=='0',clientRequestId:rid439()};
+  if(minLevel)body.minLevel=+minLevel;
+  try{await api('/api/admin/gift-override439',body);toast('انضبطت الهدية 🎁');}catch(e){toast(e.message);}
+ };
+ window.finEarnDecide439=async function(){
+  var id=prompt('معرف عملية الأرباح المعلقة (earn_...):');if(!id)return;
+  var ok=prompt('اكتب 1 للاعتماد أو 0 للرفض:');if(ok===null)return;
+  var body={id:id,approve:ok==='1',clientRequestId:rid439()};
+  if(ok!=='1'){body.reason=prompt('سبب الرفض:')||'';}
+  try{await api('/api/fin/admin/earn-decide439',body);toast('تم القرار 💰');}catch(e){toast(e.message);}
+ };
+ window.finKycDecide439=async function(userId,approve){
+  var body={userId:userId,approve:approve,clientRequestId:rid439()};
+  if(!approve)body.reason=prompt('سبب الرفض:')||'';
+  try{await api('/api/fin/admin/kyc-decide439',body);toast('تم ✅');finOwner439();}catch(e){toast(e.message);}
+ };
+ window.finSchema439=async function(){
+  try{var j=await api('/api/fin/admin/schema439');
+   panel('<h3>🗄️ مخطط الجداول العلائقية</h3><p class="mut">'+esc(j.note)+'</p>'
+   +'<p>'+j.tables.map(esc).join(' • ')+'</p>'
+   +'<textarea style="width:100%;height:220px" readonly>'+esc(j.sql)+'</textarea>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  }catch(e){toast(e.message);}
+ };
+ setInterval(function(){
+  var box=document.getElementById('fin438');
+  if(box&&!document.getElementById('fin439')){
+   var owner=(typeof me!=='undefined'&&me&&me.isOwner);
+   var d=document.createElement('div');d.id='fin439';
+   d.innerHTML='<div class="finRow438">'
+   +'<button class="btn2" onclick="finActivity439()">🧾 سجل نشاطي</button>'
+   +'<button class="btn2" onclick="finTransfer439()">↪️ تحويل لمستخدم</button>'
+   +'<button class="btn2" onclick="finKyc439()">🪪 توثيق الهوية</button>'
+   +'<button class="btn2" onclick="finPerks439()">⭐ مزايا مستواي</button>'
+   +(owner?'<button class="btn2" onclick="finOwner439()">👑 أدوات إكمال المنصة</button>':'')
+   +'</div>';
+   box.appendChild(d);
+  }
+  document.querySelectorAll('img:not([loading])').forEach(function(im){im.loading='lazy';});
+ },900);
 })();
 </script>
 </body></html>

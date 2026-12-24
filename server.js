@@ -290,7 +290,7 @@ app.post('/api/follow',auth,(q,r)=>{const t=byId(+q.body.id);if(!t||t.id===q.use
   db.followReqs=db.followReqs||[];let fr=db.followReqs.find(x=>x.from===q.user.id&&x.to===t.id&&x.status==='pending');
   if(!fr){fr={id:'fr'+Date.now()+Math.random().toString(36).slice(2,7),from:q.user.id,fromName:q.user.name,to:t.id,status:'pending',at:Date.now()};db.followReqs.unshift(fr);notify(t.id,q.user.name+' طلب متابعتك 🔒','follow');}
   save();return r.json({following:q.user.following,requested:true});}
- else{q.user.following.push(t.id);notify(t.id,q.user.name+' تابعك','follow');}
+ else{q.user.following.push(t.id);notify(t.id,q.user.name+' تابعك','follow');if(typeof taskBump==='function'){taskBump(q.user,'follow');taskBump(q.user,'wFollow');}}
  save();r.json({following:q.user.following});});
 app.post('/api/block',auth,(q,r)=>{const t=byId(+q.body.id);if(!t||t.id===q.user.id)return r.status(400).json({error:'غير موجود'});
  q.user.blocked=q.user.blocked||[];const i=q.user.blocked.indexOf(t.id);
@@ -381,7 +381,7 @@ function packagesList(includeHidden){migratePkgRate430();const prices=(typeof db
  const custom=(typeof db!=='undefined'&&Array.isArray(db.customPackages))?db.customPackages:[];
  const base=PACKAGES.filter(p=>includeHidden||!(ov[p.id]&&ov[p.id].deleted)).map(p=>pkgNorm(Object.assign({},p,ov[p.id]||{},prices[p.id]?{amount:prices[p.id]}:{})));
  const extra=custom.filter(p=>p&&p.id&&!PACKAGES.some(b=>b.id===p.id)).map(p=>pkgNorm(Object.assign({},p,prices[p.id]?{amount:prices[p.id]}:{})));
- const all=base.concat(extra);return includeHidden?all:all.filter(p=>!p.hidden);}
+ const all=base.concat(extra);const _now=Date.now();return includeHidden?all:all.filter(p=>!p.hidden&&(!p.offerStartsAt||p.offerStartsAt<=_now)&&(!p.offerEndsAt||p.offerEndsAt>=_now));}
 const pkgById=id=>packagesList().find(p=>p.id===id);
 const orderPub=o=>({id:o.id,packageId:o.packageId,title:o.title,amount:o.amount,currency:o.currency,priceCurrency:'USD',priceUsdCents:usdCentsFromSarHalalas(o.amount),coins:o.coins,diamonds:o.diamonds||0,bonusCoins:o.bonusCoins||0,bonusDiamonds:o.bonusDiamonds||0,vip:o.vip,durationDays:o.durationDays||30,status:o.status,paymentId:o.paymentId||null,created:o.created,paidAt:o.paidAt||null,refundedAt:o.refundedAt||null,refundId:o.refundId||null,refundReason:o.refundReason||'',payMethod:o.payMethod||null,payMethodAr:payMethodAr(o.payMethod),refundedAmount:o.refundedAmount||0,partialRefund:!!(o.refundedAmount&&o.refundedAmount<o.amount),balanceAfter:(o.balanceAfterCoins!==undefined||o.balanceAfterDiamonds!==undefined)?{coins:o.balanceAfterCoins||0,diamonds:o.balanceAfterDiamonds||0}:null,testMode:MOY_TEST});
 app.get('/api/store',auth,(q,r)=>r.json({enabled:MOY_ON,testMode:MOY_TEST,publishableKey:MOY_ON?MOY_PK:null,packages:packagesList(),coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),orders:db.orders.filter(o=>o.userId===q.user.id).slice(0,50).map(o=>orderPub(o))}));
@@ -532,7 +532,7 @@ function transferCoins(from,to,amount,rec){
  const _opId='op_'+crypto.randomBytes(8).toString('hex');rec.opId=_opId;
  db.balanceLog.unshift({id:_opId+'-in',userId:to.id,kind:_kind+'-received',title:rec.title,giftId:rec.giftId,coinsDelta:0,earnDelta:rec.earnCoins||0,platformDelta:rec.platformCoins||0,diamondsDelta:0,amount,currency:'coins',coins:to.coins||0,diamonds:to.diamonds||0,at:rec.at||Date.now(),by:from.name,otherId:from.id,otherName:from.name});
  db.balanceLog.unshift({id:_opId+'-out',userId:from.id,kind:_kind+'-sent',title:rec.title,giftId:rec.giftId,coinsDelta:-amount,diamondsDelta:0,amount,currency:'coins',coins:from.coins||0,diamonds:from.diamonds||0,at:rec.at||Date.now(),by:'self',otherId:to.id,otherName:to.name});
- if(rec.type==='gift'&&typeof taskBump==='function')taskBump(from,'gift');if(typeof eventActivity==='function')eventActivity(from.id,rec.type==='gift'?5:10);save();
+ if(rec.type==='gift'&&typeof taskBump==='function'&&rec.cost>0)taskBump(from,'gift');if(typeof eventActivity==='function')eventActivity(from.id,rec.type==='gift'?5:10);save();
  return true;
 }
 function emitGiftEvent(rec,roomId){
@@ -554,6 +554,8 @@ app.post('/api/gifts/send',auth,(q,r)=>{
  if(g&&g.cost>0&&!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
  if(!to||to.id===q.user.id)return r.status(400).json({error:'اختر عضو ثاني'});
  if(!g)return r.status(400).json({error:'هدية غير موجودة'});
+ if(g.minLevel&&levelOf(q.user)<g.minLevel)return r.status(403).json({error:'هذه الهدية تحتاج مستوى '+g.minLevel+' — مستواك '+levelOf(q.user)});
+ if(g.roomOnly&&!clean(q.body.roomId,40))return r.status(400).json({error:'هدية خاصة بالغرف — أرسلها من داخل غرفة'});
  if(!giftRateOk(q.user.id,g.cost>0?'paid':'free'))return r.status(429).json({error:'هدايا كثيرة بسرعة، انتظر شوي'});
  if((q.user.coins||0)<g.cost*qty436)return r.status(402).json({error:'رصيدك ما يكفي، اشحن كوينز من المتجر'});
  const _gr=clean(q.body.roomId,40)?rooms.find(x=>x.id===clean(q.body.roomId,40)):null;if(_gr&&(!Object.values(_gr.users).some(u=>u.userId===q.user.id)||!Object.values(_gr.users).some(u=>u.userId===to.id)))return r.status(403).json({error:'لازم تكون أنت والمستلم داخل الروم لإرسال هدية الروم'});if(_gr&&_gr.giftsEnabled===false&&_gr.ownerId!==q.user.id&&!q.user.isAdmin)return r.status(403).json({error:'صاحب الروم موقّف الهدايا حاليًا 🎁'});const rec={id:Date.now()+Math.random(),type:'gift',fromId:q.user.id,fromName:q.user.name,toId:to.id,toName:to.name,giftId:g.id,icon:g.icon,title:g.title+(qty436>1?' ×'+qty436:''),qty:qty436,cost:g.cost*qty436,animated:!!g.animated,image:g.image||'',at:Date.now(),roomId:clean(q.body.roomId,40)};
@@ -623,19 +625,29 @@ const FRAMES=[{id:'none',name:'بدون إطار',css:'none'},{id:'gold',name:'�
 const BADGE_DEFS=[{id:'first',name:'أول خطوة',icon:'🌱',xp:10},{id:'social',name:'اجتماعي',icon:'🤝',xp:100},{id:'star',name:'نجم الرومات',icon:'⭐',xp:500},{id:'legend',name:'أسطورة',icon:'🏆',xp:2000},{id:'giver',name:'كريم',icon:'🎁',gifts:10},{id:'supporter',name:'داعم',icon:'💎',support:500}];
 const GIFT_CATS={rose:'simple',heart:'simple',clap:'simple',cake:'medium',fire:'medium',diamond:'premium',crown:'premium',rocket:'animated',trophy:'premium'};
 function allGifts(){const base=GIFTS.map(g=>Object.assign({cat:GIFT_CATS[g.id]||'simple',animated:g.id==='rocket'},g));
- const custom=(db.customGifts||[]).filter(g=>!g.deleted).map(g=>({id:g.id,icon:g.icon,title:g.title,cost:g.cost,cat:g.cat||'premium',animated:!!g.animated,image:g.image||'',custom:true}));
+ const custom=(db.customGifts||[]).filter(g=>!g.deleted).map(g=>({id:g.id,icon:g.icon,title:g.title,cost:g.cost,cat:g.cat||'premium',animated:!!g.animated,image:g.image||'',custom:true,minLevel:g.minLevel||0,effect:g.effect||'',enabled:g.enabled!==false}));
  // seasonal + group-ready entries (real, purchasable with coins)
  {const _mo=new Date().getMonth()+1;if([3,4,5,6].includes(_mo)||(db.giftOverrides&&db.giftOverrides.moon&&db.giftOverrides.moon.always))base.push({id:'moon',icon:'🌙',title:'هلال موسمي',cost:30,cat:'seasonal',animated:true,occasion:'رمضان والعيد'});}
  base.push({id:'party',icon:'🎉',title:'احتفال جماعي',cost:15,cat:'group',animated:true});
- const _ov=db.giftOverrides||{};return base.concat(custom).filter(g=>!(_ov[g.id]&&_ov[g.id].hidden)).map(g=>_ov[g.id]?Object.assign({},g,{cost:_ov[g.id].cost!==undefined?_ov[g.id].cost:g.cost,title:_ov[g.id].title||g.title}):g);}
-function levelOf(u){return Math.floor(Math.sqrt(Math.max(0,u.xp||0)/100))+1;}
+ base.push({id:'rare-star',icon:'🌟',title:'نجمة نادرة',cost:1000,cat:'rare',animated:true,minLevel:5,effect:'burst'});
+ base.push({id:'rare-gem',icon:'🔮',title:'جوهرة نادرة',cost:2500,cat:'rare',animated:true,minLevel:10,effect:'burst'});
+ base.push({id:'room-crown',icon:'🏰',title:'تاج الغرفة',cost:300,cat:'room',animated:true,minLevel:0,effect:'room',roomOnly:true});
+ base.push({id:'room-banner',icon:'🎌',title:'راية الغرفة',cost:150,cat:'room',animated:true,minLevel:0,effect:'room',roomOnly:true});
+ const _ov=db.giftOverrides||{};return base.concat(custom).filter(g=>g.enabled!==false&&!(_ov[g.id]&&(_ov[g.id].hidden||_ov[g.id].enabled===false))).map(g=>_ov[g.id]?Object.assign({},g,{cost:_ov[g.id].cost!==undefined?_ov[g.id].cost:g.cost,title:_ov[g.id].title||g.title,minLevel:_ov[g.id].minLevel!==undefined?_ov[g.id].minLevel:(g.minLevel||0),effect:_ov[g.id].effect||g.effect||''}):Object.assign({minLevel:0,effect:''},g));}
+function levelOf(u){const d=(db.levelCfg439&&db.levelCfg439.xpDivisor)||100;return Math.floor(Math.sqrt(Math.max(0,u.xp||0)/d))+1;}
 function refreshBadges(u){u.badges=u.badges||[];const sent=db.gifts.filter(g=>g.fromId===u.id&&g.type==='gift').length;
  const sup=db.gifts.filter(g=>g.fromId===u.id&&g.type==='support').reduce((a,g)=>a+(g.cost||0),0);
  for(const b of BADGE_DEFS){const ok=(b.xp&&(u.xp||0)>=b.xp)||(b.gifts&&sent>=b.gifts)||(b.support&&sup>=b.support);
   if(ok&&!u.badges.includes(b.id)){u.badges.push(b.id);u.badgeLog=u.badgeLog||[];u.badgeLog.unshift({id:b.id,name:b.name,icon:b.icon,at:Date.now()});notify(u.id,'حصلت على شارة '+b.icon+' '+b.name,'badge');}}}
 function addXp(u,amt){if(!u||!amt)return;const before=levelOf(u);u.xp=(u.xp||0)+amt;refreshBadges(u);
- if(levelOf(u)>before)notify(u.id,'مبروك! صار مستواك '+levelOf(u)+' ⭐','level');save();}
-function logAdmin(user,action,detail){db.adminLog=db.adminLog||[];db.adminLog.unshift({id:Date.now()+Math.random(),adminId:user.id,adminName:user.name,action,detail:clean(detail,200),at:Date.now()});db.adminLog=db.adminLog.slice(0,500);}
+ const after=levelOf(u);
+ if(after>before){u.levelRewards439=u.levelRewards439||[];
+  for(let lv=before+1;lv<=after;lv++){if(u.levelRewards439.includes(lv))continue;u.levelRewards439.push(lv);
+   const reward=lv*10;u.coins=(u.coins||0)+reward;
+   db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'level-reward',title:'مكافأة مستوى '+lv,coinsDelta:reward,amount:reward,currency:'coins',coins:u.coins,diamonds:u.diamonds||0,at:Date.now(),by:'system',ref:'level-'+lv});}
+  notify(u.id,'مبروك! صار مستواك '+after+' ⭐ وأخذت مكافأة مستوى','level');}
+ save();}
+function logAdmin(user,action,detail){db.adminLog=db.adminLog||[];db.adminLog.unshift({id:'adm_'+crypto.randomBytes(8).toString('hex'),adminId:user.id,adminName:user.name,action,detail:clean(detail,200),at:Date.now()});db.adminLog=db.adminLog.slice(0,5000);}
 function loginBlocked(key){db.loginFails=db.loginFails||{};const x=db.loginFails[key];return x&&x.until>Date.now();}
 function loginFail(key){db.loginFails=db.loginFails||{};const x=db.loginFails[key]||{n:0,until:0};x.n++;if(x.n>=5){x.until=Date.now()+10*60*1000;x.n=0;}db.loginFails[key]=x;
  const ks=Object.keys(db.loginFails);if(ks.length>2000)for(const k of ks.slice(0,ks.length-2000))delete db.loginFails[k];save();}
@@ -872,8 +884,9 @@ app.post('/api/admin/gift-save',auth,ownerOnly,(q,r)=>{
  if(!title)return r.status(400).json({error:'اكتب اسم الهدية'});
  let g=q.body.id?db.customGifts.find(x=>x.id===q.body.id):null;
  const img=(typeof q.body.image==='string'&&(q.body.image===''||(validImg(q.body.image))))?q.body.image:undefined;
-  if(g){Object.assign(g,{title,icon,cost,cat:clean(q.body.cat,20)||'premium',animated:!!q.body.animated,deleted:false});if(img!==undefined)g.image=img;}
- else{g={id:'cg'+Date.now().toString(36),title,icon,cost,cat:clean(q.body.cat,20)||'premium',animated:!!q.body.animated,image:img||''};db.customGifts.push(g);}
+  const _cat=['simple','medium','premium','animated','seasonal','rare','group','room'].includes(clean(q.body.cat,20))?clean(q.body.cat,20):'premium';const _ml=Math.max(0,Math.min(100,Math.floor(+q.body.minLevel||0)));const _ef=clean(q.body.effect,30);const _en=q.body.enabled!==false;
+  if(g){Object.assign(g,{title,icon,cost,cat:_cat,animated:!!q.body.animated,deleted:false,minLevel:_ml,effect:_ef,enabled:_en});if(img!==undefined)g.image=img;}
+ else{g={id:'cg'+crypto.randomBytes(6).toString('hex'),title,icon,cost,cat:_cat,animated:!!q.body.animated,image:img||'',minLevel:_ml,effect:_ef,enabled:_en};db.customGifts.push(g);}
  logAdmin(q.user,'gift-save',title);save();r.json({ok:true,gift:g,gifts:allGifts()});});
 app.post('/api/admin/gift-delete',auth,ownerOnly,(q,r)=>{
  if(idem(q,r))return;const g=(db.customGifts||[]).find(x=>x.id===q.body.id);
@@ -1668,8 +1681,8 @@ app.post('/api/wallet/convert',auth,(q,r)=>{const dir=clean(q.body.dir,20),amoun
  if(!(amount>=1&&amount<=100000))return r.status(400).json({error:'اكتب مبلغ صحيح'});
  if(!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
  if(dir==='dia2coins'){if((q.user.diamonds||0)<amount)return r.status(402).json({error:'ماساتك ما تكفي'});
-  q.user.diamonds-=amount;q.user.coins=(q.user.coins||0)+amount*10;}
- else if(dir==='coins2dia'){const cost=amount*12;if((q.user.coins||0)<cost)return r.status(402).json({error:'تحتاج '+cost+' كوينز مقابل '+amount+' ماسة'});
+  q.user.diamonds-=amount;q.user.coins=(q.user.coins||0)+amount*((db.fin438&&db.fin438.diaToCoins)||10);}
+ else if(dir==='coins2dia'){const cost=amount*((db.fin438&&db.fin438.coinsToDia)||12);if((q.user.coins||0)<cost)return r.status(402).json({error:'تحتاج '+cost+' كوينز مقابل '+amount+' ماسة'});
   q.user.coins-=cost;q.user.diamonds=(q.user.diamonds||0)+amount;}
  else return r.status(400).json({error:'اتجاه تحويل غير صحيح'});
  db.balanceLog=db.balanceLog||[];db.balanceLog.unshift({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'convert',dir,amount,coinsDelta:dir==='dia2coins'?amount*10:-amount*12,diamondsDelta:dir==='dia2coins'?-amount:amount,coins:q.user.coins,diamonds:q.user.diamonds,at:Date.now(),by:'self'});
@@ -1718,7 +1731,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.38.0';
+const APP_VERSION='4.39.0';
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -1735,7 +1748,7 @@ function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters
   u.mutedChats=Array.isArray(u.mutedChats)?u.mutedChats:[];u.ownedItems=Array.isArray(u.ownedItems)?u.ownedItems:[];
   u.nameColor=u.nameColor||'';u.vipExpiresAt=u.vipExpiresAt||null;u.usernameChangedAt=u.usernameChangedAt||0;
   u.selfSuspendedUntil=u.selfSuspendedUntil||0;u.taskClaims=(u.taskClaims&&typeof u.taskClaims==='object')?u.taskClaims:{};
-  if(!u.taskCounters||typeof u.taskCounters!=='object')u.taskCounters={day:'',week:'',chat:0,gift:0,join:0,dm:0,wChat:0,wGift:0,wJoin:0};
+  if(!u.taskCounters||typeof u.taskCounters!=='object')u.taskCounters={day:'',week:'',chat:0,gift:0,join:0,dm:0,wChat:0,wGift:0,wJoin:0,follow:0,wFollow:0};
    u.itemGrants=(u.itemGrants&&typeof u.itemGrants==='object'&&!Array.isArray(u.itemGrants))?u.itemGrants:{};
    for(const _oid of u.ownedItems)if(!u.itemGrants[_oid])u.itemGrants[_oid]={expiresAt:null,source:'legacy',at:u.created||Date.now()};
    u.entranceId=u.entranceId||'';u.entranceOff=!!u.entranceOff;u.hostBadge=!!u.hostBadge;u.hostSince=u.hostSince||null;
@@ -1767,10 +1780,10 @@ function taskBump(u,kind){
  const _d=new Date(day+'T12:00:00Z');const _dn=(_d.getUTCDay()+6)%7;_d.setUTCDate(_d.getUTCDate()-_dn+3);
  const _first=new Date(Date.UTC(_d.getUTCFullYear(),0,4));const _wkN=1+Math.round(((_d-_first)/86400000-3+((_first.getUTCDay()+6)%7))/7);
  const wk=_d.getUTCFullYear()+'-W'+String(_wkN).padStart(2,'0');
- if(c.day!==day){c.day=day;c.chat=0;c.gift=0;c.join=0;c.dm=0;}
- if(c.week!==wk){c.week=wk;c.wChat=0;c.wGift=0;c.wJoin=0;}
+ if(c.day!==day){c.day=day;c.chat=0;c.gift=0;c.join=0;c.dm=0;c.follow=0;}
+ if(c.week!==wk){c.week=wk;c.wChat=0;c.wGift=0;c.wJoin=0;c.wFollow=0;}
  if(kind==='chat'){c.chat++;c.wChat++;}else if(kind==='gift'){c.gift++;c.wGift++;}
- else if(kind==='join'){c.join++;c.wJoin++;}else if(kind==='dm'){c.dm++;}
+ else if(kind==='join'){c.join++;c.wJoin++;}else if(kind==='dm'){c.dm++;}else if(kind==='follow'){c.follow=(c.follow||0)+1;}else if(kind==='wFollow'){c.wFollow=(c.wFollow||0)+1;}
 }
 app.use((q,r,n)=>{try{ensureExt();}catch(e){}n();});
 app.get('/api/app-settings',(q,r)=>{ensureExt();const a=db.appSettings||{};const safe={};for(const k of ['appName','primary','accent','logoEmoji','logoImage','bg','version','announcement','maintenance'])if(a[k]!==undefined)safe[k]=a[k];r.json({settings:safe,version:APP_VERSION});});
@@ -2339,10 +2352,13 @@ const TASKS=[
  {id:'d-dm',period:'daily',title:'أرسل رسالة خاصة',icon:'✉️',goal:1,counter:'dm',rewardCoins:10,rewardXp:5},
  {id:'w-chat',period:'weekly',title:'أرسل 50 رسالة هذا الأسبوع',icon:'🔥',goal:50,counter:'wChat',rewardCoins:100,rewardXp:50},
  {id:'w-gift',period:'weekly',title:'أرسل 5 هدايا هذا الأسبوع',icon:'🎁',goal:5,counter:'wGift',rewardCoins:80,rewardXp:40},
- {id:'w-join',period:'weekly',title:'ادخل الرومات 10 مرات هذا الأسبوع',icon:'🏠',goal:10,counter:'wJoin',rewardCoins:60,rewardXp:30}];
+ {id:'w-join',period:'weekly',title:'ادخل الرومات 10 مرات هذا الأسبوع',icon:'🏠',goal:10,counter:'wJoin',rewardCoins:60,rewardXp:30},
+ {id:'d-follow',period:'daily',title:'تابع مستخدمًا اليوم',icon:'➕',goal:1,counter:'follow',rewardCoins:10,rewardXp:5},
+ {id:'w-follow',period:'weekly',title:'تابع 5 مستخدمين هذا الأسبوع',icon:'👥',goal:5,counter:'wFollow',rewardCoins:50,rewardXp:25},
+ {id:'d-roomchat',period:'daily',title:'شارك بمحادثة غرفة',icon:'🎙️',goal:3,counter:'chat',rewardCoins:15,rewardXp:10}];
 function taskState(u){taskBump(u,'_');const c=u.taskCounters;
- return TASKS.map(t=>{const key=t.period==='daily'?c.day:c.week;
-  return Object.assign({},t,{progress:Math.min(t.goal,c[t.counter]||0),
+ return TASKS.filter(t=>!(db.taskCfg439&&db.taskCfg439[t.id]&&db.taskCfg439[t.id].enabled===false)).map(t=>{const key=t.period==='daily'?c.day:c.week;const _o=(db.taskCfg439&&db.taskCfg439[t.id])||{};
+  return Object.assign({},t,{rewardCoins:_o.rewardCoins!==undefined?_o.rewardCoins:t.rewardCoins,rewardXp:_o.rewardXp!==undefined?_o.rewardXp:t.rewardXp,goal:_o.goal!==undefined?_o.goal:t.goal,progress:Math.min(_o.goal!==undefined?_o.goal:t.goal,c[t.counter]||0),
    done:(c[t.counter]||0)>=t.goal,claimed:u.taskClaims[t.id]===key,periodKey:key});});}
 app.get('/api/tasks',auth,(q,r)=>r.json({tasks:taskState(q.user)}));
 app.post('/api/tasks/claim',auth,(q,r)=>{if(idem(q,r))return;
@@ -2553,7 +2569,7 @@ ensureExt();
 app.get('/api/home-extra',auth,(q,r)=>{
  const list=roomList();const online=new Set();
  for(const sk of io.sockets.sockets.values())if(sk.data.userId)online.add(sk.data.userId);
- const featured=list.filter(x=>x.count>0).sort((a,b)=>(b.speakers||0)-(a.speakers||0)||b.count-a.count).slice(0,6);
+ const _pin=db.pinnedRooms439||[];const featured=list.filter(x=>x.count>0||_pin.includes(x.id)).sort((a,b)=>(_pin.includes(b.id)?1:0)-(_pin.includes(a.id)?1:0)||(b.speakers||0)-(a.speakers||0)||b.count-a.count).slice(0,6).map(x=>Object.assign({},x,{pinned:_pin.includes(x.id)}));
  const privateRooms=list.filter(x=>x.private&&!x.ownerClosed&&(x.ownerId===q.user.id||q.user.isAdmin)).slice(0,10);
  const friendsOnline=(q.user.friends||[]).map(id=>byId(id)).filter(u=>u&&online.has(u.id)&&(!u.privacy||u.privacy.showOnline!==false)).map(u=>Object.assign(pub(u),{online:true}));
  const latestActivity=[];
@@ -2760,7 +2776,7 @@ function famGiftStats(f){
 }
 function famScore(f){
  const g=famGiftStats(f);
- return Math.round(f.members.length*10+(f.msgCount||0)*2+g.count*5+g.value/10);
+ return Math.round(f.members.length*10+(f.msgCount||0)*2+g.count*5+g.value/10+(f.bonusPoints439||0));
 }
 function famAchievements(f){
  const g=famGiftStats(f);const n=f.members.length,msgs=f.msgCount||0;
@@ -2778,7 +2794,7 @@ function famPub(f,viewerId){
  const room=f.roomId?rooms.find(x=>x.id===f.roomId):null;
  return {id:f.id,name:f.name,emoji:f.emoji,logo:f.logo||'',desc:f.desc||'',
   leaderId:f.leaderId,leaderName:leader?leader.name:'',membersCount:f.members.length,cover:f.cover||'',
-  myRole:viewerId?famRole(f,viewerId):null,score:famScore(f),msgCount:f.msgCount||0,
+  myRole:viewerId?famRole(f,viewerId):null,score:famScore(f),level:Math.floor(Math.sqrt(Math.max(0,famScore(f))/500))+1,msgCount:f.msgCount||0,roomIds:f.roomIds||(f.roomId?[f.roomId]:[]),
   gifts:g.count,giftValue:g.value,roomId:f.roomId||null,roomName:room?room.name:null,
   roomCount:room?Object.keys(room.users).length:0,createdAt:f.createdAt,
   achievements:famAchievements(f)};
@@ -2833,7 +2849,7 @@ app.post('/api/families/create',auth,(q,r)=>{
   emoji:s2clean(q.body.emoji,8)||'👨‍👩‍👧',logo,cover:(typeof q.body.cover==='string'&&validImg(q.body.cover))?q.body.cover:'',desc:s2clean(q.body.desc,200),
   privacy:['public','private','invite'].includes(q.body.privacy)?q.body.privacy:'public',leaderId:q.user.id,members:[{userId:q.user.id,role:'leader',joinedAt:Date.now()}],
   invites:[],requests:[],banned:[],chat:[],msgCount:0,roomId:null,createdAt:Date.now()};
- db.families.push(f);save();
+ db.families.push(f);famAct439(f,q.user,'create','أنشأ العائلة');save();
  r.json({ok:true,family:famDetail(f,q.user)});
 });
 app.get('/api/families/:id',auth,(q,r)=>{
@@ -2943,7 +2959,7 @@ app.post('/api/families/remove',auth,(q,r)=>{
  if(target.role==='leader')return r.status(403).json({error:'ما ينزال القائد'});
  if(famRank(myRole)<2||famRank(target.role)>=famRank(myRole))
   return r.status(403).json({error:'ما عندك صلاحية إزالة هذا العضو'});
- f.members=f.members.filter(m=>m.userId!==target.userId);
+ f.members=f.members.filter(m=>m.userId!==target.userId);famAct439(f,q.user,'remove','أزال عضوًا');
  if(q.body.ban&&!f.banned.includes(target.userId))f.banned.push(target.userId);
  const t=byId(target.userId);
  if(t)notify(t.id,'انشلت من عائلة «'+f.name+'»'+(q.body.ban?' وانحظرت منها':''),'info');
@@ -2961,7 +2977,7 @@ app.post('/api/families/leave',auth,(q,r)=>{
  if(me.role==='leader'&&f.members.length>1)
   return r.status(400).json({error:'أنت القائد: انقل القيادة لعضو أو حلّ العائلة قبل المغادرة'});
  if(me.role==='leader'&&f.members.length===1){famDissolve(f);save();return r.json({ok:true,dissolved:true});}
- f.members=f.members.filter(m=>m.userId!==q.user.id);save();
+ f.members=f.members.filter(m=>m.userId!==q.user.id);famAct439(f,q.user,'leave','غادر العائلة');save();
  notify(f.leaderId,q.user.name+' غادر عائلة «'+f.name+'»','info');
  r.json({ok:true});
 });
@@ -4403,7 +4419,7 @@ function walletDelta(x){
  else if(x.kind==='shop'||x.kind==='vip-renew'){const pr=x.price||0;if(x.currency==='diamonds')d=-pr;else c=-pr;}
  else if(x.amount!==undefined){if(x.currency==='diamonds')d=x.amount;else c=x.amount;}
  return{coins:c,diamonds:d};}
-const WALLET_KIND_AR={purchase:'شحن 💳','manual-topup':'شحن يدوي 🏦',refund:'استرداد ↩️','gift-sent':'هدية مرسلة 🎁','gift-received':'هدية مستلمة 🎁','support-sent':'دعم مرسل 💎','support-received':'دعم مستلم 💎',admin:'تعديل إدارة','admin-edit':'تعديل إدارة','owner-grant':'منح المالك 👑','owner-revoke':'خصم المالك 👑','owner-adjust':'تعديل المالك 👑',shop:'شراء من المتجر 🛍️',convert:'تحويل عملات 🔄',daily:'مكافأة يومية 🎉','daily-event':'فعالية اليوم 🎉',task:'مهمة ✅',event:'فعالية 🎉','vip-renew':'تجديد VIP 👑'};
+const WALLET_KIND_AR={purchase:'شحن 💳','manual-topup':'شحن يدوي 🏦',refund:'استرداد ↩️','gift-sent':'هدية مرسلة 🎁','gift-received':'هدية مستلمة 🎁','support-sent':'دعم مرسل 💎','support-received':'دعم مستلم 💎',admin:'تعديل إدارة','admin-edit':'تعديل إدارة','owner-grant':'منح المالك 👑','owner-revoke':'خصم المالك 👑','owner-adjust':'تعديل المالك 👑',shop:'شراء من المتجر 🛍️',convert:'تحويل عملات 🔄',daily:'مكافأة يومية 🎉','daily-event':'فعالية اليوم 🎉',task:'مهمة ✅',event:'فعالية 🎉','vip-renew':'تجديد VIP 👑','withdraw-request':'طلب سحب 💸','withdraw-approved':'موافقة سحب 💸','withdraw-transferring':'سحب قيد التحويل 💸','withdraw-completed':'سحب مكتمل 💸','withdraw-rejected':'سحب مرفوض 💸','transfer-out':'تحويل لمستخدم ↪️','transfer-in':'تحويل من مستخدم ↩️','level-reward':'مكافأة مستوى ⭐','earn-rejected':'أرباح مرفوضة'};
 app.get('/api/wallet/pro',auth,(q,r)=>{
  const uid=q.user.id;
  const logs=(db.balanceLog||[]).filter(x=>x.userId===uid);
@@ -4460,7 +4476,7 @@ app.get('/api/wallet/pro',auth,(q,r)=>{
   tx:filtered.slice(offset,offset+limit),txTotal:filtered.length,txOffset:offset,txFilter:filter,
   orders:db.orders.filter(o=>o.userId===uid).sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).map(o=>orderPub(o)),
   manualTopup:(typeof manualTopupFor==='function'?manualTopupFor(q.user):null),
-  note:'العملات والماسات افتراضية داخل التطبيق، بلا قيمة نقدية ولا سحب نقدي. الإجماليات حسب سجل العمليات المحفوظ، والتحويل بين العملات لا يُحسب مكتسبًا ولا مستخدمًا.'});});
+  note:'العملات المشتراة للاستخدام داخل التطبيق وليست قابلة للسحب. أرباح الهدايا المعتمدة قابلة لطلب السحب حسب الشروط. الإجماليات حسب سجل العمليات المحفوظ.'});});
 app.get('/api/owner/packages',auth,ownerOnly,(q,r)=>r.json({packages:packagesList(true),paymentEnabled:MOY_ON}));
 app.post('/api/owner/package-save',auth,ownerOnly,(q,r)=>{
  if(idem(q,r))return;
@@ -4485,7 +4501,9 @@ app.post('/api/owner/package-save',auth,ownerOnly,(q,r)=>{
   diamonds:num(q.body.diamonds,1000000),bonusDiamonds:num(q.body.bonusDiamonds,1000000),
   vip:num(q.body.vip,10),
   durationDays:q.body.durationDays===undefined?30:num(q.body.durationDays,3650),
+  offerStartsAt:Math.max(0,Math.floor(+q.body.offerStartsAt||0)),offerEndsAt:Math.max(0,Math.floor(+q.body.offerEndsAt||0)),
   hidden:!!q.body.hidden};
+ if(pkg.offerEndsAt&&pkg.offerStartsAt&&pkg.offerEndsAt<pkg.offerStartsAt)return r.status(400).json({error:'نهاية العرض قبل بدايته'});
  if(!pkg.coins&&!pkg.bonusCoins&&!pkg.diamonds&&!pkg.bonusDiamonds&&!pkg.vip)
   return r.status(400).json({error:'الباقة لازم تعطي كوينز أو ماسات أو VIP'});
  if(PACKAGES.some(p=>p.id===id)){
@@ -4592,6 +4610,8 @@ app.post('/api/manual-topup/request',auth,(q,r)=>{
  if(mine.filter(x=>(x.created||0)>dayAgo).length>=10)
   return r.status(429).json({error:'طلبات شحن يدوي كثيرة اليوم، حاول بكرة'});
  const reference=clean(q.body.reference,300);
+ if(reference&&db.manualTopupRequests.some(x=>x.reference&&x.reference===reference&&['pending','approved'].includes(x.status)))
+  return r.status(409).json({error:'مرجع التحويل هذا مستخدم بطلب سابق — ما ينفع يتكرر'});
  const transferAmountText=clean(q.body.transferAmountText,60);
  let snap;
  const packageId=clean(q.body.packageId,40);
@@ -5673,7 +5693,7 @@ function finEarn438(from,to,amount,rec){const f=finSettings438();
   status:'pending',at:Date.now()});
  return{earn,commission,rate};}
 function finWalletPub438(u){finMature438(u);const w=finReconcile438(u);const f=finSettings438();
- const lvl=levelOf(u);const cur=100*(lvl-1)*(lvl-1),next=100*lvl*lvl;
+ const lvl=levelOf(u);const _d=(db.levelCfg439&&db.levelCfg439.xpDivisor)||100;const cur=_d*(lvl-1)*(lvl-1),next=_d*lvl*lvl;
  const sent=db.gifts.filter(g=>g.fromId===u.id);const recv=db.gifts.filter(g=>g.toId===u.id);
  return{uid:u.id,coins:u.coins||0,diamonds:u.diamonds||0,
   purchased:w.purchased,free:w.free,giftReceivedValue:w.giftReceivedValue,
@@ -5698,6 +5718,10 @@ app.post('/api/fin/withdraw438',auth,(q,r)=>{
  if(amount<f.minWithdrawCoins)return r.status(400).json({error:'الحد الأدنى للسحب '+f.minWithdrawCoins+' كوينز'});
  if(amount>w.earnApproved)return r.status(402).json({error:'رصيد أرباحك المعتمد ما يكفي'});
  if(!method||!beneficiary||!accountRef)return r.status(400).json({error:'أكمل طريقة السحب واسم المستفيد ورقم الحساب/المحفظة'});
+ if(!['تحويل بنكي','محفظة إلكترونية','حوالة','بنك','محفظة'].includes(method))return r.status(400).json({error:'طريقة السحب: تحويل بنكي أو محفظة إلكترونية أو حوالة'});
+ if(!/^[A-Za-z0-9+\- ]{4,60}$/.test(accountRef))return r.status(400).json({error:'صيغة رقم الحساب/المحفظة غير صحيحة'});
+ if(!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
+ if(f.requireKyc439&&!(q.user.kyc439&&q.user.kyc439.status==='approved'))return r.status(403).json({error:'لازم توثيق الهوية أولًا من قسم الأرباح والسحب'});
  const age=q.user.age||null;
  if(age!==null&&age<18)return r.status(403).json({error:'السحب للمؤهلين قانونيًا فقط (18+) — حسابك غير مؤهل'});
  if(q.body.confirmAdult!==true)return r.status(400).json({error:'أكّد أنك بالغ وأن بيانات المستفيد باسمك'});
@@ -5720,6 +5744,11 @@ app.post('/api/fin/admin/settings438',auth,ownerOnly,(q,r)=>{
  if(q.body.minWithdrawCoins!==undefined)f.minWithdrawCoins=Math.max(1,Math.floor(+q.body.minWithdrawCoins||1));
  if(q.body.holdDays!==undefined)f.holdDays=Math.max(0,Math.min(90,Math.floor(+q.body.holdDays||0)));
  if(q.body.withdrawEnabled!==undefined)f.withdrawEnabled=!!q.body.withdrawEnabled;
+ if(q.body.requireKyc439!==undefined)f.requireKyc439=!!q.body.requireKyc439;
+ if(q.body.transferEnabled439!==undefined)f.transferEnabled439=!!q.body.transferEnabled439;
+ if(q.body.transferMax439!==undefined)f.transferMax439=Math.max(1,Math.min(10000000,Math.floor(+q.body.transferMax439||1)));
+ if(q.body.diaToCoins!==undefined)f.diaToCoins=Math.max(1,Math.min(1000,Math.floor(+q.body.diaToCoins||10)));
+ if(q.body.coinsToDia!==undefined)f.coinsToDia=Math.max(1,Math.min(1000,Math.floor(+q.body.coinsToDia||12)));
  logAdmin(q.user,'fin-settings','rate '+f.earnRatePct+'% min '+f.minWithdrawCoins+' hold '+f.holdDays+'d wd '+(f.withdrawEnabled?'on':'off'));
  save();r.json({ok:true,settings:f});});
 app.post('/api/fin/admin/earnings-approve438',auth,ownerOnly,(q,r)=>{
@@ -5738,6 +5767,7 @@ app.post('/api/fin/admin/withdraw-decide438',auth,ownerOnly,(q,r)=>{
  if(!(flow[wd.status]||[]).includes(action))return r.status(409).json({error:'انتقال حالة غير مسموح من '+wd.status+' إلى '+action});
  if(action==='rejected'&&reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
  wd.status=action;wd.decidedAt=Date.now();wd.decisionReason=reason;
+ if(action==='completed'&&clean(q.body.transferRef,80).length<3)return r.status(400).json({error:'اكتب رقم/مرجع التحويل الفعلي قبل الإكمال'});
  if(action==='completed'){wd.transferRef=clean(q.body.transferRef,80);
   if(w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnPaidOut+=wd.amountCoins;}}
  if(action==='rejected'&&w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnApproved+=wd.amountCoins;}
@@ -5757,15 +5787,243 @@ app.get('/api/fin/admin/overview438',auth,ownerOnly,(q,r)=>{
   activeUsers:db.users.filter(u=>(u.lastSeen||0)>Date.now()-7*86400000).length,
   rooms:rooms.length,online:[...io.sockets.sockets.values()].filter(s=>s.data.userId).length,
   topupOrders:paidOrders.length,topupAmountSar:paidOrders.reduce((a,o)=>a+(o.amount||0),0)/100,
-  manualTopups:manualOk.length,
+  manualTopups:manualOk.length,manualTopupCoins:manualOk.reduce((a,x)=>a+(x.coins||x.amountCoins||0),0),manualTopupAmount:manualOk.reduce((a,x)=>a+(+x.amount||0),0),
   giftValue:db.platform438.giftValueCoins,platformCommission:db.platform438.commissionCoins,
   earnPending:sum('earnPending'),earnApproved:sum('earnApproved'),earnHeld:sum('earnHeld'),earnPaidOut:sum('earnPaidOut'),
   purchasedOutstanding:sum('purchased'),freeOutstanding:sum('free'),
   families:(db.families||[]).length,openReports:db.reports.filter(x=>!x.done).length,
-  withdrawals:db.withdrawals438.slice(0,100),
+  withdrawals:db.withdrawals438.slice(0,100).map(x=>Object.assign({},x,{accountRef:x.accountRef?('****'+String(x.accountRef).slice(-4)):''})),
   recentTx:(db.balanceLog||[]).slice(0,50),
   paymentEnabled:MOY_ON,
   note:'التحويل البنكي الفعلي يتم يدويًا من المالك ثم يُعلَّم الطلب مكتملًا برقم التحويل.'});});
+
+
+/* ===== 4.39.0: completing audited gaps of the financial-platform spec =====
+   User activity log, allowed user-to-user transfers, KYC request flow,
+   single-earning approve/reject, base-gift overrides (enable/level/effect),
+   admin-editable tasks/levels, pinned featured rooms, family activity +
+   level + multiple rooms, granular staff finance-view, financial report
+   with CSV, hash-chained balance log verification, relational schema text.
+   Still external: real payment gateway activation, real bank transfer,
+   relational DB migration, third-party identity verification. */
+function famAct439(f,user,action,detail){if(!f)return;f.activity439=Array.isArray(f.activity439)?f.activity439:[];
+ f.activity439.unshift({id:'fa_'+crypto.randomBytes(6).toString('hex'),userId:user?user.id:0,name:user?user.name:'',action,detail:clean(detail||'',160),at:Date.now()});
+ f.activity439=f.activity439.slice(0,300);}
+function staffPerm439(u,perm){if(!u)return false;if(u.id===db.firstAdminId)return true;
+ const p=(db.staffPerms439&&db.staffPerms439[u.id])||[];return p.includes(perm);}
+function finHash439(entry){const prev=(db.balanceLog&&db.balanceLog[0]&&db.balanceLog[0].hash439)||'genesis';
+ entry.prevHash439=prev;
+ entry.hash439=crypto.createHash('sha256').update(prev+'|'+entry.id+'|'+entry.userId+'|'+entry.kind+'|'+(entry.coinsDelta||0)+'|'+(entry.earnDelta||0)+'|'+entry.at).digest('hex');
+ return entry;}
+function balLog439(entry){db.balanceLog=db.balanceLog||[];finHash439(entry);db.balanceLog.unshift(entry);return entry;}
+/* --- user activity log (derived from real records) --- */
+app.get('/api/fin/activity439',auth,(q,r)=>{
+ const uid=q.user.id;const out=[];
+ for(const x of (db.balanceLog||[]))if(x.userId===uid)out.push({at:x.at||0,icon:'🧾',text:(WALLET_KIND_AR[x.kind]||x.title||x.kind||'عملية')+(x.amount?' • '+x.amount:'')});
+ for(const g of db.gifts){if(g.fromId===uid)out.push({at:g.at||0,icon:'🎁',text:'أرسلت '+(g.title||'هدية')+' إلى '+(g.toName||'')});
+  if(g.toId===uid)out.push({at:g.at||0,icon:'🎁',text:'استلمت '+(g.title||'هدية')+' من '+(g.fromName||'')});}
+ for(const e of (db.earnLog438||[]))if(e.userId===uid)out.push({at:e.at||0,icon:'💰',text:'أرباح هدية '+e.earn+' كوينز ('+e.status+')'});
+ for(const w of (db.withdrawals438||[]))if(w.userId===uid)out.push({at:w.at||0,icon:'💸',text:'طلب سحب '+w.amountCoins+' كوينز ('+w.status+')'});
+ for(const n of (q.user.notifs||[]).slice(0,50))out.push({at:n.at||0,icon:'🔔',text:n.text||n.title||'إشعار'});
+ out.sort((a,b)=>b.at-a.at);
+ r.json({activity:out.slice(0,100),visitors:q.user.profileViews||0});});
+/* --- allowed user-to-user coin transfers --- */
+app.post('/api/fin/transfer439',auth,(q,r)=>{
+ if(idem(q,r))return;const f=finSettings438();
+ if(f.transferEnabled439===false)return r.status(403).json({error:'التحويل بين المستخدمين موقوف من الإدارة'});
+ const to=byId(+q.body.toId);const amount=Math.floor(+q.body.amount||0);
+ if(!to||to.id===q.user.id)return r.status(400).json({error:'اختر مستخدمًا ثانيًا'});
+ if((to.blocked||[]).includes(q.user.id)||(q.user.blocked||[]).includes(to.id))return r.status(403).json({error:'لا يمكن التحويل مع الحظر'});
+ const max=f.transferMax439||100000;
+ if(!(amount>=1&&amount<=max))return r.status(400).json({error:'مبلغ التحويل من 1 إلى '+max+' كوينز'});
+ if(!checkWalletPin(q))return r.status(403).json({error:'رمز PIN للمحفظة مطلوب أو غلط'});
+ if((q.user.coins||0)<amount)return r.status(402).json({error:'رصيدك ما يكفي'});
+ q.user.coins-=amount;finDebit438(q.user,amount);
+ to.coins=(to.coins||0)+amount;finCredit438(to,amount,'free');
+ const ref='tr_'+crypto.randomBytes(8).toString('hex');
+ balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'transfer-out',title:'تحويل إلى '+to.name,coinsDelta:-amount,amount,currency:'coins',coins:q.user.coins,diamonds:q.user.diamonds||0,at:Date.now(),by:'self',ref,otherName:to.name});
+ balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:to.id,kind:'transfer-in',title:'تحويل من '+q.user.name,coinsDelta:amount,amount,currency:'coins',coins:to.coins,diamonds:to.diamonds||0,at:Date.now(),by:q.user.name,ref,otherName:q.user.name});
+ notify(to.id,'↩️ وصلك تحويل '+amount+' كوينز من '+q.user.name,'payment');
+ save();r.json({ok:true,ref,coins:q.user.coins});});
+/* --- KYC request flow (in-app review; third-party verification stays external) --- */
+app.post('/api/fin/kyc439',auth,(q,r)=>{
+ if(idem(q,r))return;
+ const fullName=clean(q.body.fullName,80),dob=clean(q.body.dob,20),idType=clean(q.body.idType,30),idLast4=clean(q.body.idLast4,10);
+ if(fullName.length<5||!/^\d{4}-\d{2}-\d{2}$/.test(dob)||!idType||!/^\d{4}$/.test(idLast4))
+  return r.status(400).json({error:'أكمل الاسم الكامل وتاريخ الميلاد ونوع الهوية وآخر 4 أرقام منها فقط'});
+ const age=Math.floor((Date.now()-new Date(dob+'T00:00:00Z').getTime())/(365.25*86400000));
+ if(!(age>=18&&age<=120))return r.status(403).json({error:'توثيق السحب للبالغين 18+ فقط'});
+ q.user.kyc439={status:'review',fullName,dob,idType,idLast4,at:Date.now(),decidedAt:null,reason:''};
+ const owner=byId(db.firstAdminId);if(owner&&owner.id!==q.user.id)notify(owner.id,'🪪 طلب توثيق هوية جديد من '+q.user.name,'payment');
+ save();r.json({ok:true,kyc:{status:'review',idType,idLast4}});});
+app.get('/api/fin/kyc439',auth,(q,r)=>{
+ const k=q.user.kyc439||null;
+ r.json({kyc:k?{status:k.status,idType:k.idType,idLast4:k.idLast4,reason:k.reason||''}:null,
+  requireKyc:!!finSettings438().requireKyc439});});
+app.post('/api/fin/admin/kyc-decide439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;const u=byId(+q.body.userId);
+ if(!u||!u.kyc439||u.kyc439.status!=='review')return r.status(404).json({error:'طلب توثيق غير موجود'});
+ const ok=q.body.approve===true;const reason=clean(q.body.reason,200);
+ if(!ok&&reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
+ u.kyc439.status=ok?'approved':'rejected';u.kyc439.decidedAt=Date.now();u.kyc439.reason=reason;
+ if(ok)u.age=u.age||Math.floor((Date.now()-new Date(u.kyc439.dob+'T00:00:00Z').getTime())/(365.25*86400000));
+ notify(u.id,ok?'🪪 تم توثيق هويتك ✅':'🪪 رُفض توثيق الهوية — '+reason,'payment');
+ logAdmin(q.user,'kyc-'+u.kyc439.status,u.name+' (#'+u.id+')');save();
+ r.json({ok:true,status:u.kyc439.status});});
+app.get('/api/fin/admin/kyc-list439',auth,ownerOnly,(q,r)=>{
+ r.json({requests:db.users.filter(u=>u.kyc439&&u.kyc439.status==='review')
+  .map(u=>({userId:u.id,name:u.name,username:u.username,fullName:u.kyc439.fullName,dob:u.kyc439.dob,idType:u.kyc439.idType,idLast4:u.kyc439.idLast4,at:u.kyc439.at}))});});
+/* --- single earning approve/reject --- */
+app.post('/api/fin/admin/earn-decide439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;finSettings438();
+ const e=db.earnLog438.find(x=>x.id===clean(q.body.id,60));
+ if(!e)return r.status(404).json({error:'عملية الأرباح غير موجودة'});
+ if(e.status!=='pending')return r.status(409).json({error:'العملية ليست معلقة ('+e.status+')'});
+ const u=byId(e.userId);const w=u?finWallet438(u):null;
+ if(q.body.approve===true){e.status='approved';e.approvedAt=Date.now();
+  if(w){w.earnPending=Math.max(0,w.earnPending-e.earn);w.earnApproved+=e.earn;}}
+ else{const reason=clean(q.body.reason,200);if(reason.length<2)return r.status(400).json({error:'اكتب سبب رفض الأرباح'});
+  e.status='rejected';e.decisionReason=reason;e.decidedAt=Date.now();
+  if(w)w.earnPending=Math.max(0,w.earnPending-e.earn);
+  if(u){balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'earn-rejected',title:'رفض أرباح هدية',coinsDelta:0,earnDelta:-e.earn,amount:e.earn,currency:'earnings',coins:u.coins||0,diamonds:u.diamonds||0,at:Date.now(),by:q.user.name,ref:e.id,reason});
+   notify(u.id,'💰 رُفضت أرباح هدية بقيمة '+e.earn+' كوينز — '+reason,'payment');}}
+ logAdmin(q.user,'earn-'+e.status,e.id+' '+e.earn);save();r.json({ok:true,earning:e});});
+/* --- base gift overrides: enable/disable, level, effect, price, title --- */
+app.post('/api/admin/gift-override439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;db.giftOverrides=db.giftOverrides||{};
+ const id=clean(q.body.id,40);if(!id)return r.status(400).json({error:'معرف الهدية مطلوب'});
+ const o=db.giftOverrides[id]||{};
+ if(q.body.enabled!==undefined)o.enabled=!!q.body.enabled;
+ if(q.body.hidden!==undefined)o.hidden=!!q.body.hidden;
+ if(q.body.minLevel!==undefined)o.minLevel=Math.max(0,Math.min(100,Math.floor(+q.body.minLevel||0)));
+ if(q.body.effect!==undefined)o.effect=clean(q.body.effect,30);
+ if(q.body.cost!==undefined){const c=Math.floor(+q.body.cost);if(!(c>=0&&c<=1000000))return r.status(400).json({error:'سعر غير صحيح'});o.cost=c;}
+ if(q.body.title!==undefined)o.title=clean(q.body.title,40);
+ db.giftOverrides[id]=o;logAdmin(q.user,'gift-override',id);save();
+ r.json({ok:true,gifts:allGifts()});});
+/* --- admin-editable tasks & levels --- */
+app.post('/api/admin/task-cfg439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;db.taskCfg439=db.taskCfg439||{};
+ const t=TASKS.find(x=>x.id===clean(q.body.id,30));if(!t)return r.status(404).json({error:'المهمة غير موجودة'});
+ const o=db.taskCfg439[t.id]||{};
+ if(q.body.rewardCoins!==undefined)o.rewardCoins=Math.max(0,Math.min(100000,Math.floor(+q.body.rewardCoins||0)));
+ if(q.body.rewardXp!==undefined)o.rewardXp=Math.max(0,Math.min(100000,Math.floor(+q.body.rewardXp||0)));
+ if(q.body.goal!==undefined)o.goal=Math.max(1,Math.min(10000,Math.floor(+q.body.goal||1)));
+ if(q.body.enabled!==undefined)o.enabled=!!q.body.enabled;
+ db.taskCfg439[t.id]=o;logAdmin(q.user,'task-cfg',t.id);save();
+ r.json({ok:true,tasks:taskState(q.user)});});
+app.post('/api/admin/level-cfg439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;db.levelCfg439=db.levelCfg439||{};
+ if(q.body.xpDivisor!==undefined)db.levelCfg439.xpDivisor=Math.max(10,Math.min(10000,Math.floor(+q.body.xpDivisor||100)));
+ logAdmin(q.user,'level-cfg','divisor '+db.levelCfg439.xpDivisor);save();
+ r.json({ok:true,levelCfg:db.levelCfg439});});
+app.get('/api/fin/perks439',auth,(q,r)=>{
+ const lvl=levelOf(q.user);
+ r.json({level:lvl,perks:[
+  {level:1,title:'إرسال الهدايا العادية والمميزة',unlocked:lvl>=1},
+  {level:3,title:'هدايا الغرف الخاصة',unlocked:lvl>=3},
+  {level:5,title:'الهدايا النادرة 🌟',unlocked:lvl>=5},
+  {level:10,title:'جوهرة نادرة 🔮 وإطارات متقدمة',unlocked:lvl>=10}],
+  levelRewardCoins:(lvl+1)*10});});
+/* --- pinned featured rooms (admin) --- */
+app.post('/api/admin/pin-room439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;db.pinnedRooms439=Array.isArray(db.pinnedRooms439)?db.pinnedRooms439:[];
+ const id=clean(q.body.roomId,60);if(!id)return r.status(400).json({error:'معرف الغرفة مطلوب'});
+ if(q.body.pin===false)db.pinnedRooms439=db.pinnedRooms439.filter(x=>x!==id);
+ else if(!db.pinnedRooms439.includes(id))db.pinnedRooms439.push(id);
+ logAdmin(q.user,'pin-room',id+' '+(q.body.pin===false?'unpin':'pin'));save();
+ r.json({ok:true,pinned:db.pinnedRooms439});});
+/* --- family activity + multiple rooms --- */
+app.get('/api/families/:id/activity439',auth,(q,r)=>{
+ const f=famById(q.params.id);if(!f)return r.status(404).json({error:'العائلة غير موجودة'});
+ if(f.privacy==='private'&&!f.members.some(m=>m.userId===q.user.id)&&!q.user.isAdmin)return r.status(403).json({error:'عائلة خاصة'});
+ const derived=(f.members||[]).map(m=>{const u=byId(m.userId);return{at:m.joinedAt||f.createdAt||0,name:u?u.name:'',action:'join',detail:'انضم للعائلة'};});
+ const all=(f.activity439||[]).concat(derived).sort((a,b)=>b.at-a.at).slice(0,100);
+ r.json({activity:all,level:Math.floor(Math.sqrt(Math.max(0,famScore(f))/500))+1,score:famScore(f),
+  roomIds:f.roomIds||(f.roomId?[f.roomId]:[])});});
+app.post('/api/families/room-add439',auth,(q,r)=>{
+ if(idem(q,r))return;const f=famById(q.body.familyId);
+ if(!f)return r.status(404).json({error:'العائلة غير موجودة'});
+ if(famRank(famRole(f,q.user.id))<3)return r.status(403).json({error:'غرف العائلة للقائد والنائب فقط'});
+ const room=rooms.find(x=>x.id===clean(q.body.roomId,60));
+ if(!room)return r.status(404).json({error:'الغرفة غير موجودة'});
+ f.roomIds=Array.isArray(f.roomIds)?f.roomIds:(f.roomId?[f.roomId]:[]);
+ if(q.body.mode==='unlink'){f.roomIds=f.roomIds.filter(x=>x!==room.id);
+  if(f.roomId===room.id)f.roomId=f.roomIds[0]||null;
+  if(room.familyId===f.id)room.familyId=null;}
+ else{if(room.familyId&&room.familyId!==f.id)return r.status(409).json({error:'الغرفة مرتبطة بعائلة ثانية'});
+  if(!f.roomIds.includes(room.id))f.roomIds.push(room.id);
+  if(!f.roomId)f.roomId=room.id;room.familyId=f.id;
+  const meta=db.rooms.find(x=>x.id===room.id);if(meta)meta.familyId=f.id;}
+ famAct439(f,q.user,'room','ربط/فك غرفة «'+room.name+'»');save();
+ r.json({ok:true,roomIds:f.roomIds,family:famDetail(f,q.user)});});
+/* --- admin family edit (points / leader) --- */
+app.post('/api/admin/family-edit439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;const f=famById(q.body.familyId);
+ if(!f)return r.status(404).json({error:'العائلة غير موجودة'});
+ if(q.body.bonusPoints!==undefined)f.bonusPoints439=Math.max(-1000000,Math.min(1000000,Math.floor(+q.body.bonusPoints||0)));
+ if(q.body.leaderId!==undefined){const t=famMember(f,+q.body.leaderId);
+  if(!t)return r.status(400).json({error:'القائد الجديد لازم يكون عضوًا بالعائلة'});
+  const old=famMember(f,f.leaderId);if(old&&old.userId!==t.userId)old.role='deputy';
+  t.role='leader';f.leaderId=t.userId;}
+ famAct439(f,q.user,'admin-edit','تعديل إداري');logAdmin(q.user,'family-edit',f.name);save();
+ r.json({ok:true,family:famPub(f,q.user.id)});});
+/* --- granular staff permissions + finance view delegate --- */
+app.post('/api/admin/staff-perms439',auth,ownerOnly,(q,r)=>{
+ if(idem(q,r))return;db.staffPerms439=db.staffPerms439||{};
+ const u=byId(+q.body.userId);if(!u)return r.status(404).json({error:'المستخدم غير موجود'});
+ const allowed=['finance-view','support','moderation','reports'];
+ const perms=(Array.isArray(q.body.perms)?q.body.perms:[]).filter(p=>allowed.includes(p));
+ db.staffPerms439[u.id]=perms;logAdmin(q.user,'staff-perms',u.name+': '+perms.join(','));save();
+ r.json({ok:true,userId:u.id,perms});});
+app.get('/api/fin/admin/overview-delegate439',auth,(q,r)=>{
+ if(!staffPerm439(q.user,'finance-view'))return r.status(403).json({error:'ما عندك صلاحية عرض المالية'});
+ const f=finSettings438();
+ r.json({readOnly:true,users:db.users.length,rooms:rooms.length,
+  giftValue:db.platform438.giftValueCoins,platformCommission:db.platform438.commissionCoins,
+  earnRatePct:f.earnRatePct,
+  withdrawalsPending:db.withdrawals438.filter(x=>x.status==='review').length});});
+/* --- financial report with range + CSV --- */
+app.get('/api/fin/admin/report439',auth,ownerOnly,(q,r)=>{
+ const from=+q.query.from||0,to=+q.query.to||Date.now();
+ const inR=at=>(at||0)>=from&&(at||0)<=to;
+ const earns=(db.earnLog438||[]).filter(e=>inR(e.at));
+ const wds=(db.withdrawals438||[]).filter(w=>inR(w.at));
+ const logs=(db.balanceLog||[]).filter(x=>inR(x.at));
+ const manual=(db.manualTopupRequests||[]).filter(x=>x.status==='approved'&&inR(x.decidedAt||x.created));
+ const paid=db.orders.filter(o=>o.status==='paid'&&inR(o.paidAt||o.createdAt||o.at));
+ const rep={from,to,
+  giftValue:earns.reduce((a,e)=>a+e.value,0),
+  platformCommission:earns.reduce((a,e)=>a+e.commission,0),
+  earningsPending:earns.filter(e=>e.status==='pending').reduce((a,e)=>a+e.earn,0),
+  earningsApproved:earns.filter(e=>e.status==='approved').reduce((a,e)=>a+e.earn,0),
+  earningsRejected:earns.filter(e=>e.status==='rejected').reduce((a,e)=>a+e.earn,0),
+  withdrawalsCompleted:wds.filter(w=>w.status==='completed').reduce((a,w)=>a+w.amountCoins,0),
+  withdrawalsCount:wds.length,
+  topupOrders:paid.length,topupAmountSar:paid.reduce((a,o)=>a+(o.amount||0),0)/100,
+  manualTopups:manual.length,manualCoins:manual.reduce((a,x)=>a+(x.coins||0),0),
+  transactions:logs.length};
+ if(q.query.format==='csv'){
+  const rows=[['metric','value']].concat(Object.entries(rep).map(([k,v])=>[k,v]));
+  r.setHeader('Content-Type','text/csv; charset=utf-8');
+  r.setHeader('Content-Disposition','attachment; filename="finance-report.csv"');
+  return r.send(rows.map(x=>x.join(',')).join('\n'));}
+ r.json({report:rep});});
+/* --- balance log hash-chain verification --- */
+app.get('/api/fin/admin/verify-log439',auth,ownerOnly,(q,r)=>{
+ const logs=db.balanceLog||[];let chained=0,broken=0;
+ for(let i=0;i<logs.length;i++){const e=logs[i];if(!e.hash439)continue;chained++;
+  const expect=crypto.createHash('sha256').update((e.prevHash439||'genesis')+'|'+e.id+'|'+e.userId+'|'+e.kind+'|'+(e.coinsDelta||0)+'|'+(e.earnDelta||0)+'|'+e.at).digest('hex');
+  if(expect!==e.hash439)broken++;}
+ r.json({total:logs.length,chained,broken,note:'القيود الجديدة من 4.39.0 مربوطة بسلسلة هاش؛ القيود الأقدم بلا هاش.'});});
+/* --- relational schema (prepared text; migration itself is external) --- */
+app.get('/api/fin/admin/schema439',auth,ownerOnly,(q,r)=>{
+ const tables=['Users','UserProfiles','Wallets','WalletTransactions','CoinPackages','PaymentOrders','Gifts','GiftTransactions','Earnings','Withdrawals','Rooms','RoomSeats','RoomMembers','RoomModerators','Messages','Notifications','UserLevels','Families','Tasks','AdminRoles','AuditLogs'];
+ const sql=tables.map(t=>'CREATE TABLE IF NOT EXISTS "'+t+'" (id TEXT PRIMARY KEY, user_id TEXT, data JSONB NOT NULL DEFAULT \'{}\', created_at TIMESTAMPTZ NOT NULL DEFAULT now());').join('\n')
+  +'\n-- علاقات مقترحة: Wallets.user_id -> Users.id, WalletTransactions.wallet_id -> Wallets.id,'
+  +'\n-- GiftTransactions.from_id/to_id -> Users.id, Earnings.user_id -> Users.id, Withdrawals.user_id -> Users.id,'
+  +'\n-- RoomSeats.room_id -> Rooms.id, RoomMembers.room_id/user_id, RoomModerators.room_id/user_id.';
+ r.json({tables,sql,note:'مخطط جاهز للترحيل؛ التخزين الحالي ما زال مستند JSON واحدًا في Supabase حتى يتم الترحيل فعليًا.'});});
 
 // Load from Supabase (if configured) before accepting any requests.
 supaLoad().then(
