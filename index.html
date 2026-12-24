@@ -287,7 +287,7 @@ function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image
  else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
 function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
  $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
- const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+((s.muted||s.selfMuted)?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
+ const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+((s.micLocked||String(s.micState||'').startsWith('locked'))?' 🔒':s.micState==='denied'?' 🚫':(s.muted||s.selfMuted)?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
@@ -1541,7 +1541,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.24.0';
+const APP_VERSION='4.25.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5673,12 +5673,21 @@ setInterval(()=>{
  function canRoomAdmin421(){
   if(!me||!lastSync)return false;
   return ['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.ownerId===me.id||!!me.isAdmin;}
+ window.adminMuteSet420=function(socketId,want){
+  socket.emit('adminMute',{socketId:socketId,muted:!!want},function(r){
+   toast(r&&r.ok?(want?'انكتم العضو 🔇':'انفك الكتم الإداري 🔓 يفتح مايكه بنفسه'):((r&&r.error)||'ما صار'));});
+  closePanel();};
+ /* 4.25: the old toggle muted a self-muted member instead of freeing her,
+    and unmute left lock/policy layers behind so 🔇 never cleared. Now the
+    button does what the state needs: unlock / unmute / ask her to open. */
  window.adminMute420=function(socketId){
   var u=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socketId;});
-  var want=!(u&&u.micState==='admin-muted');
-  socket.emit('adminMute',{socketId:socketId,muted:want},function(r){
-   toast(r&&r.ok?(want?'انكتم العضو 🔇':'انفك كتم العضو 🔓'):((r&&r.error)||'ما صار'));});
-  closePanel();};
+  var st=u&&u.micState;
+  if(u&&u.micLocked){window.micLock417(socketId,0);return;}
+  if(st==='admin-muted'||st==='denied'){window.adminMuteSet420(socketId,false);return;}
+  if(st==='self'){toast('مايكه مغلق منه 🔇 أرسلت له طلب فتح');
+   window.micAskOpen417(socketId);return;}
+  window.adminMuteSet420(socketId,true);};
  window.micLock417=function(socketId,locked){
   socket.emit('micLock',{socketId:socketId,locked:!!locked,reason:locked?(prompt('سبب قفل المايك (اختياري)')||''):''},
    function(r){toast(r&&r.ok?(locked?'انقفل المايك 🔒':'انفك القفل 🔓 (ما يفتح تلقائيًا)'):((r&&r.error)||'ما صار'));closePanel();});};
@@ -5696,9 +5705,12 @@ setInterval(()=>{
     var u=(lastSync.users||[]).find(function(x){return x.id===socketId;});
     var locked=u&&u.micLocked;
     var d=document.createElement('div');
+    var st425=u&&u.micState;
     d.innerHTML='<h4>🎙️ التحكم بالمايك</h4>'
-     +(locked?'<button class="btn" onclick="micLock417(\''+socketId+'\',0)">🔓 فك قفل المايك</button>'
-             :'<button class="btnR" onclick="micLock417(\''+socketId+'\',1)">🔒 قفل المايك إداريًا</button>')
+     +((locked||st425==='admin-muted'||st425==='denied')
+       ?'<button class="btn" onclick="adminMute420(\''+socketId+'\')">🔓 فك الكتم/القفل عنه</button>':'')
+     +(locked?'':'<button class="btnR" onclick="micLock417(\''+socketId+'\',1)">🔒 قفل المايك إداريًا</button>')
+     +(st425==='admin-muted'?'':'<button class="btn2" onclick="adminMuteSet420(\''+socketId+'\',1)">🔇 كتم إداري</button>')
      +'<button class="btn2" onclick="micAskOpen417(\''+socketId+'\')">🎙️ طلب فتح المايك (بموافقته)</button>'
      +((['owner','admin'].includes(myRoomRole())||(me&&lastSync.ownerId===me.id))&&u&&u.userId&&(lastSync.mods&&lastSync.mods[u.userId])
        ?'<button class="btn2" onclick="micManageGrant418('+u.userId+','+(!(lastSync.micManage&&lastSync.micManage[u.userId]))+')">'
@@ -5710,14 +5722,13 @@ setInterval(()=>{
  if(_micBtn417){var _oldMicClick=_micBtn417.onclick;
   _micBtn417.onclick=async function(){
    if(mySeat===null){claimFreeSeat();return;}
-   if(forceMuted){toast('مايكك مقفل إداريًا 🔒 ما تقدر تفتحه بنفسك');return;}
-   if(muted){
+   if(muted||forceMuted){
     var okMic=await startMic();if(!okMic)return;
     muted=true;applyMute();
     socket.emit('micSelf',{muted:false},function(r){
-     if(r&&r.ok){muted=false;applyMute();toast('فتحت مايكك 🎙️');
+     if(r&&r.ok){forceMuted=false;muted=false;applyMute();toast('فتحت مايكك 🎙️');
       try{attachMicTrack();Object.keys(peers).forEach(function(pid){requestReneg(pid);});}catch(e){}}
-     else{muted=true;applyMute();toast((r&&r.error)||'ما تقدر تفتح المايك');}});
+     else{muted=true;forceMuted=!!(r&&r.state&&r.state!=='self');applyMute();toast((r&&r.error)||'ما تقدر تفتح المايك');}});
    }else{
     muted=true;applyMute();toast('كتمت المايك 🔇');
     socket.emit('micSelf',{muted:true},function(){});}};}
@@ -5727,13 +5738,16 @@ setInterval(()=>{
    if(v&&(v.locked||v.denied||v.adminMuted)){forceMuted=true;muted=true;applyMute();
     toast(v.locked?('انقفل مايكك إداريًا 🔒'+(v.reason?' — '+v.reason:'')):(v.denied?'فتح المايك ممنوع حاليًا 🔇':'كتمك المضيف 🔇'));}
    else{forceMuted=false;muted=true;applyMute();toast('انفك القفل/الكتم 🔓 افتح مايكك بنفسك لما تجهز');}});
-  socket.on('micPolicy',function(v){toast(v.allowed?'سمحت الإدارة بفتح المايكات 🎙️':'منعت الإدارة فتح المايكات 🔇');});
+  socket.on('micPolicy',function(v){
+   if(v.allowed){var mine425=(lastSync&&lastSync.users||[]).find(function(x){return x.id===socket.id;});
+    if(!mine425||(!mine425.micLocked&&mine425.micState!=='admin-muted')){forceMuted=false;muted=true;applyMute();}}
+   toast(v.allowed?'سمحت الإدارة بفتح المايكات 🎙️ افتح مايكك بنفسك':'منعت الإدارة فتح المايكات 🔇');});
   socket.on('micOpenRequest',function(v){
    panel('<h3>🎙️ طلب فتح مايكك</h3><p>'+esc417(v.fromName||'المشرف')+' يطلب فتح مايكك. توافق؟</p>'
    +'<button class="btn" onclick="micOpenRespond417(1)">أوافق، افتح 🎙️</button>'
    +'<button class="btn2" onclick="micOpenRespond417(0)">لا، خله مغلق</button>');});
   socket.on('micOpenResult',function(v){toast(v.name+(v.accept?' وافق وفتح مايكه 🎙️':' رفض فتح المايك'));});
-  socket.on('micSessionRevoked',function(v){forceMuted=true;applyMute();toast(v.reason||'أُلغيت جلسة مايكك');});
+  socket.on('micSessionRevoked',function(v){toast(v.reason||'انسحبت صلاحية تحكمك بالمايك');});
   socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');localStorage.removeItem('token');
    setTimeout(function(){location.reload();},900);});}
  window.micOpenRespond417=function(accept){
