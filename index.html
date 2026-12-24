@@ -1575,7 +1575,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.33.0';
+const APP_VERSION='4.34.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -6429,6 +6429,78 @@ setInterval(()=>{
   if(cb&&cb.scrollHeight-cb.scrollTop-cb.clientHeight<90)cb.scrollTop=cb.scrollHeight;
  }
  setInterval(render433,500);render433();
+})();
+</script>
+
+<script>
+/* ===== 4.34.0: button rows removed, written chat shows =====
+   Najm marked the two button rows (request mic / quiz / invite / room
+   background + the room-tools row) and said remove them completely
+   and let the text chat show. Both rows are gone from the room
+   screen and the written chat now fills the freed space. No feature
+   is deleted: every one of those actions stays reachable from one
+   small menu button in the owner header, which triggers the very
+   same original buttons (still in the DOM, hidden), so permission
+   gating (4.32.0) and server checks are untouched. */
+(function(){
+ var st=document.createElement('style');st.id='v434style';
+ st.textContent=
+ /* the marked button rows: completely off the room screen */
+ '#roomView .actRow433{display:none!important}'
+ +'#roomTools{display:none!important}'
+ /* written chat fills the freed space, scrolls inside itself */
+ +'#roomView.on>#chatBox{flex:1 1 auto;min-height:90px;max-height:none;margin-top:6px;overflow-y:auto}'
+ +'#chatBox .bubble{font-size:13.5px;padding:7px 11px}'
+ /* one small menu button in the owner header */
+ +'#ownerHead433{gap:6px;padding:12px 10px 4px}'
+ +'#ownerHead433 .owAv{width:54px;height:54px;flex-basis:54px}'
+ +'#ownerHead433 .owCrown{padding:6px 9px;font-size:11px}'
+ +'#ownerHead433 .owFollow{padding:6px 12px;font-size:12px}'
+ +'#ownerHead433 #exitRoom,#ownerHead433 #shareBtn{width:34px;height:34px;flex-basis:34px;font-size:15px}'
+ +'#ownerHead433 #roomMenuBtn434{width:34px;height:34px;flex:0 0 34px;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:15px;display:flex;align-items:center;justify-content:center;padding:0}'
+ +'.menu434Grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}'
+ +'.menu434Grid .btn2{width:auto;margin:0;padding:11px 8px;font-size:13px}';
+ document.head.appendChild(st);
+
+ var head=document.getElementById('ownerHead433');
+ if(head&&!document.getElementById('roomMenuBtn434')){
+  var mb=document.createElement('button');mb.id='roomMenuBtn434';
+  mb.textContent='☰';mb.title='أدوات الروم';
+  mb.onclick=function(){window.roomMenu434();};
+  head.appendChild(mb);}
+
+ /* collect the original row buttons the actor may currently see
+    (permission intervals keep their hidden/display state current) */
+ function menuButtons434(){
+  var out=[];
+  var act=document.querySelector('#roomView .actRow433');
+  var tools=document.getElementById('roomTools');
+  [act,tools].forEach(function(row){
+   if(!row)return;
+   row.querySelectorAll('button').forEach(function(b){
+    if(b.hidden||b.style.display==='none')return;
+    var t=(b.textContent||'').trim();if(!t)return;
+    out.push(b);});});
+  return out;}
+ window.roomMenu434=function(){
+  var btns=menuButtons434();
+  window._menu434=btns;
+  panel('<h3>☰ أدوات الروم</h3><div class="menu434Grid">'
+   +btns.map(function(b,i){
+     return '<button class="btn2" onclick="menuPick434('+i+')">'
+      +esc((b.textContent||'').trim())+'</button>';}).join('')
+   +'</div>');
+ };
+ window.menuPick434=function(i){
+  var b=(window._menu434||[])[i];
+  closePanel();
+  if(b)setTimeout(function(){b.click();},40);
+ };
+ /* keep the newest written message in view in the taller chat */
+ var cb=document.getElementById('chatBox');
+ if(cb&&window.MutationObserver)
+  new MutationObserver(function(){cb.scrollTop=cb.scrollHeight;})
+   .observe(cb,{childList:true});
 })();
 </script>
 </body></html>
