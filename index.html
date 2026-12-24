@@ -257,9 +257,21 @@ function renderActive(){$('activeList').innerHTML=activeUsers.length?activeUsers
 $('plusBtn').onclick=()=>{if(!me)return toast('سجل دخولك لإنشاء روم');
  panel('<h3>إنشاء روم</h3><input id="nrName" class="field" placeholder="اسم الروم"><input id="nrPass" class="field" placeholder="كلمة سر (اختياري = روم خاص)"><button class="btn" onclick="createRoom()">إنشاء ودخول</button>');};
 window.createRoom=()=>{socket.emit('createRoom',{name:$('nrName').value,password:$('nrPass').value},r=>{if(!r.ok)return toast(r.error);closePanel();joinRoom(r.room.id);});};
-window.joinRoom=id=>{const pw='';socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:pw},r=>{
- if(r&&!r.ok){if(r.needPass){const p=prompt('هذا روم خاص، اكتب كلمة السر');if(p)socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:p},r2=>{if(r2&&!r2.ok)toast(r2.error);else enterRoom(id);});}
-  else toast(r.error);return;}enterRoom(id);});};
+window.joinRoom=id=>{
+ /* 4.23: never fail silently — wait for the socket, time out the ack */
+ const doJoin=pw=>new Promise(res=>{let done=false;
+  const t=setTimeout(()=>{if(!done){done=true;res({ok:false,error:'ما وصل رد من الخادم، تحقق من الإنترنت وحاول مرة ثانية'});}},9000);
+  socket.emit('join',{roomId:id,name:me?me.name:guestName(),password:pw},r=>{if(!done){done=true;clearTimeout(t);res(r||{ok:false,error:'ما صار الدخول، حاول مرة ثانية'});}});});
+ const attempt=async()=>{
+  if(!socket)return toast('الاتصال مو جاهز، حدّث الصفحة وحاول مرة ثانية');
+  if(!socket.connected){toast('جاري الاتصال…');try{socket.connect();}catch(e){}
+   const t0=Date.now();while(!socket.connected&&Date.now()-t0<7000)await new Promise(r=>setTimeout(r,250));
+   if(!socket.connected)return toast('تعذر الاتصال بالخادم، تحقق من الإنترنت وحدّث الصفحة');}
+  let r=await doJoin('');
+  if(r&&!r.ok&&r.needPass){const p=prompt('هذا روم خاص، اكتب كلمة السر');if(!p)return;r=await doJoin(p);}
+  if(r&&!r.ok)return toast(r.error||'ما صار الدخول');
+  enterRoom(id);};
+ attempt();};
 function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
@@ -1480,7 +1492,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.22.0';
+const APP_VERSION='4.23.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
