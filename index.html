@@ -235,7 +235,7 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('quizResult',r=>{toast(r.ok?'صح! +10 نقاط 🎉':'غلط');closePanel();});
  socket.on('quizEnd',r=>bubble('🎮 انتهت اللعبة، الجواب: <b>'+esc(r.answer)+'</b>'));
  socket.on('signal',onSignal);socket.on('disconnect',()=>closeAllPeers());loadIce();
- socket.on('connect',()=>{if(curRoom)socket.emit('join',{roomId:curRoom,name:me?me.name:guestName()},()=>{});});}
+ socket.on('connect',()=>{if(curRoom){const _wasSeat=mySeat!==null;muted=true;forceMuted=false;applyMute();socket.emit('join',{roomId:curRoom,name:me?me.name:guestName()},()=>{});if(_wasSeat)toast('رجع الاتصال، افتح مايكك من جديد 🎙️');}});}
 function guestName(){return localStorage.guestName||(localStorage.guestName='ضيف'+Math.floor(Math.random()*900+100));}
 /* nav + theme + install */
 document.querySelectorAll('.nav button[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
@@ -355,10 +355,34 @@ async function loadIce(){const _tk=localStorage.token||'';
  }catch(e){}finally{icePromise=null;}})();
  return icePromise;}
 loadIce();
-async function startMic(){await loadIce();if(stream){applyMute();attachMicTrack();return true;}
- try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
+/* 4.26: opening her own mic must never hang silently. ICE/TURN loading
+   no longer blocks getUserMedia (slow network = button did nothing),
+   a dead track is re-acquired, and permission failures say exactly why. */
+let _micStarting=null;
+function micErrText426(e){
+ if(!window.isSecureContext||!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)
+  return 'المتصفح ما يدعم المايك هنا، افتحي التطبيق من كروم 🎙️';
+ const n=e&&e.name;
+ if(n==='NotAllowedError'||n==='SecurityError')
+  return 'المايك محظور من المتصفح 🔇 اضغطي القفل جنب الرابط واسمحي بالمايك، بعدين حدّثي الصفحة';
+ if(n==='NotFoundError'||n==='OverconstrainedError')return 'ما لقينا مايك بالجهاز 🎙️';
+ if(n==='NotReadableError'||n==='AbortError')return 'المايك مشغول بتطبيق ثاني، سكّريه وحاولي 🎙️';
+ return 'ما اشتغل المايك، اسمحي بالمايك من المتصفح وحاولي 🎙️';}
+async function startMic(){
+ if(stream&&stream.getAudioTracks().some(t=>t.readyState==='live')){applyMute();attachMicTrack();return true;}
+ if(_micStarting)return _micStarting;
+ _micStarting=(async()=>{
+  try{await Promise.race([loadIce(),new Promise(r=>setTimeout(r,2500))]);}catch(e){}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){toast(micErrText426(null));return false;}
+  const cons={audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000}}};
+  try{stream=await navigator.mediaDevices.getUserMedia(cons);}
+  catch(e){if(e&&(e.name==='OverconstrainedError'||e.name==='NotReadableError')){
+    try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
+    catch(e2){toast(micErrText426(e2));return false;}}
+   else{toast(micErrText426(e));return false;}}
   stream.getAudioTracks().forEach(t=>{t.onended=()=>{muted=true;applyMute();toast('انقطع المايك، افتحه من جديد 🎙️');};});
-  applyMute();attachMicTrack();return true;}catch(e){toast('اسمح بالمايك عشان تتكلم');return false;}}
+  applyMute();attachMicTrack();return true;})();
+ try{return await _micStarting;}finally{_micStarting=null;}}
 function stopMic(){Object.entries(peers).forEach(([id,p])=>{try{p.getTransceivers().forEach(tr=>{
    if(tr.sender&&tr.sender.track){const rp=tr.sender.replaceTrack(null);if(rp&&rp.catch)rp.catch(()=>{});
     if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';}});}catch(e){}});
@@ -1541,7 +1565,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.25.0';
+const APP_VERSION='4.26.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5720,18 +5744,35 @@ setInterval(()=>{
     p.appendChild(d);}}catch(e){}};}
  var _micBtn417=document.getElementById('micBtn');
  if(_micBtn417){var _oldMicClick=_micBtn417.onclick;
+  var _micBusy426=false;
   _micBtn417.onclick=async function(){
    if(mySeat===null){claimFreeSeat();return;}
+   if(_micBusy426)return;_micBusy426=true;
+   try{
    if(muted||forceMuted){
+    if(!socket||!socket.connected){toast('الاتصال مقطوع، جاري إعادة الاتصال…');
+     try{if(socket)socket.connect();}catch(e){}
+     var _t0=Date.now();while(socket&&!socket.connected&&Date.now()-_t0<6000)
+      await new Promise(function(r){setTimeout(r,250);});
+     if(!socket||!socket.connected){toast('ما فيه اتصال بالخادم، تحققي من الإنترنت وحاولي 🎙️');return;}
+     await new Promise(function(r){setTimeout(r,600);});}
     var okMic=await startMic();if(!okMic)return;
-    muted=true;applyMute();
-    socket.emit('micSelf',{muted:false},function(r){
-     if(r&&r.ok){forceMuted=false;muted=false;applyMute();toast('فتحت مايكك 🎙️');
-      try{attachMicTrack();Object.keys(peers).forEach(function(pid){requestReneg(pid);});}catch(e){}}
-     else{muted=true;forceMuted=!!(r&&r.state&&r.state!=='self');applyMute();toast((r&&r.error)||'ما تقدر تفتح المايك');}});
+    muted=true;applyMute();toast('جاري فتح المايك… 🎙️');
+    var r=await new Promise(function(res){var done=false;
+     var t=setTimeout(function(){if(!done){done=true;res(null);}},6000);
+     socket.emit('micSelf',{muted:false},function(v){if(!done){done=true;clearTimeout(t);res(v);}});});
+    if(r&&r.ok){forceMuted=false;muted=false;applyMute();
+     var _live=stream&&stream.getAudioTracks().some(function(t){return t.readyState==='live'&&t.enabled;});
+     toast(_live?'فتحت مايكك 🎙️':'انفتح المايك لكن ما فيه صوت من الجهاز، حدّثي الصفحة 🎙️');
+     try{attachMicTrack();Object.keys(peers).forEach(function(pid){requestReneg(pid);});}catch(e){}}
+    else if(!r){muted=true;applyMute();
+     toast('ما وصل رد من الخادم، تحققي من الإنترنت واضغطي المايك مرة ثانية 🎙️');}
+    else{muted=true;forceMuted=!!(r.state&&r.state!=='self');applyMute();
+     toast(r.error||'ما تقدر تفتح المايك');}
    }else{
     muted=true;applyMute();toast('كتمت المايك 🔇');
-    socket.emit('micSelf',{muted:true},function(){});}};}
+    socket.emit('micSelf',{muted:true},function(){});}
+   }finally{_micBusy426=false;}};}
  function bindMicSocket417(){
   if(!socket||socket._mic417)return;socket._mic417=true;
   socket.on('micState',function(v){
