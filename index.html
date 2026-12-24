@@ -328,10 +328,20 @@ $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recor
  recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل... اضغط مرة ثانية للإرسال');}catch(e){toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
-let iceLoaded=false,iceForToken=null;
+let iceLoaded=false,iceForToken=null,icePromise=null;
 async function loadIce(){const _tk=localStorage.token||'';
- if(iceLoaded&&iceForToken===_tk)return;iceLoaded=true;iceForToken=_tk;
- try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+(localStorage.token||'')}});const j=await r.json();if(j&&Array.isArray(j.iceServers)&&j.iceServers.length)iceServers=j.iceServers;}catch(e){}}
+ if(iceLoaded&&iceForToken===_tk)return;
+ if(icePromise&&iceForToken===_tk)return icePromise;
+ iceForToken=_tk;
+ icePromise=(async()=>{try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+_tk}});const j=await r.json();
+  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=true;
+   if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
+     if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')return;
+     pc.setConfiguration({iceServers});pc.restartIce();
+     if(pc.signalingState==='stable')negotiate(id);else pc._needNeg=true;
+    }catch(e){}});}
+ }catch(e){}finally{icePromise=null;}})();
+ return icePromise;}
 loadIce();
 async function startMic(){await loadIce();if(stream){applyMute();attachMicTrack();return true;}
  try{stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:localStorage.echoCancel!=='0',noiseSuppression:localStorage.noiseSuppress!=='0',autoGainControl:localStorage.autoGain!=='0',channelCount:{ideal:1},sampleRate:{ideal:48000},sampleSize:{ideal:16}}});
@@ -357,7 +367,9 @@ function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{c
 function bindRemoteAudio(id,track,streamObj){let a=document.getElementById('au-'+id);
  if(!a){a=document.createElement('audio');a.id='au-'+id;a.autoplay=true;a.playsInline=true;a.setAttribute('playsinline','');document.body.appendChild(a);}
  a.muted=false;a.volume=(+(localStorage.vol||100))/100;
- const ms=streamObj||(!a.srcObject&&track?new MediaStream([track]):null);
+ let ms=streamObj||null;
+ if(!ms&&track){const cur=a.srcObject;
+  ms=(cur&&cur.getTracks&&cur.getTracks().includes(track))?cur:new MediaStream([track]);}
  if(ms&&a.srcObject!==ms)a.srcObject=ms;
  playRemote(a);return a;}
 /* Perfect negotiation: either side may offer (adding a mic track needs its
@@ -377,10 +389,17 @@ function ensurePeer(id){if(peers[id])return peers[id];
  p.ontrack=e=>bindRemoteAudio(id,e.track,(e.streams&&e.streams[0]));
  p.onnegotiationneeded=()=>{if(mySeat!==null||p.remoteDescription)negotiate(id);};
  p.oniceconnectionstatechange=()=>{if(p.iceConnectionState==='failed'){
-  try{p.restartIce();}catch(e){}negotiate(id);}};
+   try{p.restartIce();}catch(e){}negotiate(id);}
+  else if(p.iceConnectionState==='disconnected'){
+   clearTimeout(p._discTimer);p._discTimer=setTimeout(()=>{if(peers[id]===p&&p.iceConnectionState==='disconnected'){
+    try{p.restartIce();}catch(e){}negotiate(id);}},5000);}
+  else clearTimeout(p._discTimer);};
  return p;}
 async function negotiate(id){const p=peers[id];if(!p)return;
- if(p._makingOffer||p.signalingState!=='stable'){p._needNeg=true;return;}
+ if(p._makingOffer){p._needNeg=true;return;}
+ if(p.signalingState==='have-local-offer'&&p.localDescription){
+  socket.emit('signal',{to:id,data:{sdp:p.localDescription}});return;}
+ if(p.signalingState!=='stable'){p._needNeg=true;return;}
  p._makingOffer=true;
  try{const o=await p.createOffer();if(p.signalingState!=='stable'){p._needNeg=true;return;}
   await p.setLocalDescription(o);socket.emit('signal',{to:id,data:{sdp:p.localDescription}});
@@ -1461,7 +1480,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.21.0';
+const APP_VERSION='4.22.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5635,7 +5654,8 @@ setInterval(()=>{
     var okMic=await startMic();if(!okMic)return;
     muted=true;applyMute();
     socket.emit('micSelf',{muted:false},function(r){
-     if(r&&r.ok){muted=false;applyMute();toast('فتحت مايكك 🎙️');}
+     if(r&&r.ok){muted=false;applyMute();toast('فتحت مايكك 🎙️');
+      try{attachMicTrack();Object.keys(peers).forEach(function(pid){requestReneg(pid);});}catch(e){}}
      else{muted=true;applyMute();toast((r&&r.error)||'ما تقدر تفتح المايك');}});
    }else{
     muted=true;applyMute();toast('كتمت المايك 🔇');
@@ -5703,7 +5723,7 @@ setInterval(()=>{
 </script>
 
 <script>
-/* ===== 4.21.0: kick + blacklist buttons; marked room tools for room
+/* ===== 4.22.0: kick + blacklist buttons; marked room tools for room
    owner / approved mod / app admin only (hidden from members) ===== */
 (function(){
  function role421(){try{return myRoomRole();}catch(e){return 'member';}}
