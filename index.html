@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.46.0';
+const APP_VERSION='4.47.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.46.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.47.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7748,8 +7748,8 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw446'))return;
-   reloaded=true;sessionStorage.setItem('sw446','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw447'))return;
+   reloaded=true;sessionStorage.setItem('sw447','1');location.reload();});
  }
 })();
 </script>
@@ -8036,7 +8036,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.46.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.47.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8469,6 +8469,104 @@ setInterval(()=>{
     if(_again){_again=false;window.renderMe();}}
   };
  }
+})();
+</script>
+<script>
+/* ===== 4.47.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
+(function(){
+ var st=document.createElement('style');
+ st.textContent=
+ /* شبكة تملأ الشاشة الطويلة ولا تقصّ الزر في القصيرة */
+ '.accGrid443{height:min(860px,calc(100dvh - 178px - env(safe-area-inset-bottom)));min-height:0}'
+ +'.accArt443{height:clamp(66px,12dvh,104px)}'
+ +'@media(max-height:760px){.accHead443{height:58px}.accHead443 h2{font-size:23px}.accHead443 .crown443{height:20px}.accGrid443{height:calc(100dvh - 156px - env(safe-area-inset-bottom));min-height:0;gap:8px}.accArt443{height:clamp(40px,7.5dvh,56px)}.accCard443{padding:7px 8px 7px;gap:1px}.accCard443 h3{font-size:15px;line-height:1.2}.accCard443 p{font-size:10.5px;min-height:14px;line-height:1.3}.accMeta444{min-height:14px;font-size:10.5px;line-height:14px}.accBtn443{min-height:32px;padding-block:5px;font-size:13px}}'
+ +'@media(max-height:620px){.accGrid443{min-height:0}.accArt443{height:36px}.accCard443 p{display:none}.accMeta444{display:block}}'
+ /* روابط القسم تحت شريط الرجوع لا فوقه */
+ +'.accSec443 .accLink443{margin-top:0}'
+ +'#storeSearch447{width:100%;padding:12px 14px;border-radius:14px;border:1px solid rgba(245,197,24,.55);background:rgba(255,255,255,.96);color:#2a0a5e;font-size:15px;font-weight:800;margin:0 0 12px;box-sizing:border-box}';
+ document.head.appendChild(st);
+
+ window.goLogin447=function(){
+  var a=document.getElementById('authView'),app=document.getElementById('appView');
+  if(a)a.hidden=false; if(app)app.hidden=true;
+  window.scrollTo(0,0);
+  var u=document.getElementById('authUser'); if(u)u.focus();
+ };
+ /* الضيف: الأرباح/المحفظة تنقله للدخول لا تنبيه فقط */
+ var _fin447=window.goFin442,_wal447=window.goWallet442;
+ window.goFin442=function(){if(typeof me==='undefined'||!me){goLogin447();if(window.toast)toast('سجل دخولك عشان تشوف أرباحك 💰');return;}return _fin447&&_fin447();};
+ window.goWallet442=function(){if(typeof me==='undefined'||!me){goLogin447();if(window.toast)toast('سجل دخولك عشان تشوف محفظتك 👛');return;}return _wal447&&_wal447();};
+
+ /* أقسام المنصة: 18 للعضو فعلًا، وجهات مميزة */
+ window.hub440=function(){
+  var secs=[['🏠 الرئيسية',"showView('home')"],['🎙️ الغرف الصوتية',"showView('discover')"],
+  ['👥 المستخدمون',"showView('friends')"],['✉️ الرسائل الخاصة',"showView('messages')"],
+  ['🔔 الإشعارات',"showView('notifs')"],['👤 الملف الشخصي',"goAcc444('profile')"],
+  ['👛 المحفظة',"goWallet442()"],
+  ['💳 الشحن',"goWallet442();setTimeout(function(){var e=document.getElementById('manualTopup414');if(e)e.scrollIntoView({behavior:'smooth'});},900)"],
+  ['🎁 الهدايا',"goStore('gifts')"],['💰 الأرباح',"goFin442()"],
+  ['💸 السحب المالي',"goFin442();setTimeout(function(){var e=document.querySelector('#fin438 input,#fin438 select');if(e)e.scrollIntoView({behavior:'smooth',block:'center'});},900)"],
+  ['🎯 المهام والمكافآت',"goAcc444('tasks')"],['🛍️ المتجر',"goAcc444('store')"],
+  ['⭐ المستويات والأوسمة',"goAcc444('tasks');setTimeout(function(){if(window.accJump444)accJump444('مستواي');},700)"],
+  ['👨‍👩‍👧 العائلات',"showView('families')"],['🌟 اللحظات',"showView('moments')"],
+  ['⚙️ الإعدادات',"goAcc444('security')"],['🛟 مركز الدعم',"goAcc444('profile');setTimeout(function(){accJump444('الدعم الفني')},700)"]];
+  var isAdm=(typeof me!=='undefined'&&me&&(me.isAdmin||me.isOwner||me.staffRole));
+  if(isAdm)secs.push(['👑 لوحة الإدارة',"goAcc444('profile');setTimeout(function(){accJump444('لوحة ال')},700)"]);
+  panel('<h3>🧭 أقسام المنصة ('+secs.length+' قسمًا)</h3><div class="hub440">'+secs.map(function(x){
+   return '<button onclick="closePanel();'+x[1]+'">'+x[0]+'</button>';}).join('')+'</div>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+ };
+
+ function fix447(){
+  /* شارة الإصدار */
+  var chip=document.getElementById('verChip442');
+  if(chip&&chip.textContent!=='إصدار 4.47.0')chip.textContent='إصدار 4.47.0';
+  document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
+   if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
+    b.onclick=function(){goLogin447();};}});
+  /* روابط extraLinks تحت شريط الرجوع */
+  document.querySelectorAll('.accSec443').forEach(function(sec){
+   var back=sec.querySelector('.accBack443');if(!back)return;
+   sec.querySelectorAll(':scope > .accLink443').forEach(function(l){
+    if(l.previousElementSibling!==back&&back.nextElementSibling!==l)back.after(l);});
+  });
+  /* بحث داخل قسم المتجر */
+  var store=document.getElementById('accSec443-store');
+  if(store&&!document.getElementById('storeSearch447')){
+   var inp=document.createElement('input');inp.id='storeSearch447';
+   inp.placeholder='🔎 ابحث في المتجر والمظاهر...';inp.setAttribute('aria-label','بحث المتجر');
+   var back2=store.querySelector('.accBack443');
+   if(back2)back2.after(inp);else store.prepend(inp);
+   inp.oninput=function(){
+    var q=inp.value.trim();
+    store.querySelectorAll('.card').forEach(function(c){
+     if(c.contains(inp))return;
+     c.style.display=(!q||(c.textContent||'').includes(q))?'':'none';});
+   };
+  }
+  /* تاج الصورة لغير VIP يُخفى، والشارة تبقى مستوى */
+  if(typeof me!=='undefined'&&me&&!(me.vip>=1)){
+   document.querySelectorAll('.accCrown444').forEach(function(c){c.style.display='none';});}
+  /* أزرار غرفة مكررة (🔊/🧸 مرتين) تُخفى النسخة الثانية */
+  var rv=document.getElementById('roomView');
+  if(rv&&rv.classList.contains('on')){
+   var seen={};
+   rv.querySelectorAll('button').forEach(function(b){
+    var t=(b.textContent||'').trim();
+    if((t==='🔊'||t==='🧸')&&b.offsetParent!==null){
+     if(seen[t])b.style.display='none';else seen[t]=1;}});
+  }
+  /* زر فتح المحفظة داخل قسمها: اسم أوضح */
+  document.querySelectorAll('#accSec443-wallet button').forEach(function(b){
+   if((b.textContent||'').trim()==='👛 فتح المحفظة')b.textContent='👛 تفاصيل الأرصدة والباقات';});
+ }
+ setInterval(function(){try{fix447();}catch(e){}},800);fix447();
+ /* بناء المحفظة مسبقًا بعد الدخول حتى لا تنتظر عند أول فتح */
+ var pre447=false;
+ setInterval(function(){
+  if(!pre447&&typeof me!=='undefined'&&me&&window.ensureWallet446){
+   pre447=true;setTimeout(function(){try{ensureWallet446();}catch(e){}},2500);}
+ },1000);
 })();
 </script>
 </body></html>
