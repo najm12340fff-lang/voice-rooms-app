@@ -195,10 +195,10 @@ async function api(path,body,_retry418){
  catch(e){if(timer)clearTimeout(timer);const er=new Error(e&&e.name==='AbortError'?'انتهت مهلة الاتصال، تحقق من الشبكة وحاول مرة ثانية':'تعذر الاتصال بالشبكة، تحقق من الإنترنت وحاول مرة ثانية');er.status=0;throw er;}
  if(timer)clearTimeout(timer);
  const j=await r.json().catch(()=>({}));
- if(!r.ok&&j.needStepUp&&!_retry418&&body){
+ if(!r.ok&&j.needStepUp&&(_retry418||0)<2&&body){
   const v=prompt(j.needTotp?'عملية حساسة: اكتب رمز التحقق بخطوتين 🔐':'عملية حساسة: أكّد بكلمة سر حسابك 🔐');
   if(v){const b2=Object.assign({},body);if(j.needTotp)b2.totp=v.trim();else b2.confirmPassword=v;
-   return api(path,b2,true);}}
+   return api(path,b2,(_retry418||0)+1);}}
  if(!r.ok){const er=new Error(j.error||'صار خطأ');er.status=r.status;er.data=j;throw er;}
  if(!body&&path==='/api/home')_apiCache419.home={at:Date.now(),j};return j;}
 let _panelGen=0,_clickPanelGen=0;
@@ -581,14 +581,14 @@ async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أ�
  '<div class="emojiRow">'+['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'].map(c=>'<button style="background:'+c+';width:38px;height:38px;border-radius:50%" onclick="setColor(\''+c+'\')"></button>').join('')+'</div>'+
  '<button class="btn" onclick="saveProfile()">حفظ</button><button class="btn2" onclick="document.getElementById(\'coverFile\').click()">🖼️ تغيير خلفية حسابي</button>'+(me.cover?'<button class="btn2" onclick="removeCover()">حذف الخلفية</button>':'')+'</div>'+
  '<div class="card"><b>روماتي</b>'+(myRooms.length?myRooms.map(r=>'<div class="row" style="margin:8px 0"><span class="grow">'+esc(r.name)+(r.private?' 🔒':'')+'</span><button class="small" onclick="joinRoom(\''+r.id+'\')">دخول</button></div>').join(''):'<p class="mut">لا رومات بعد</p>')+'</div>'+
- '<div class="card"><b>الأمان</b><input id="oldPw" type="password" class="field" placeholder="كلمة السر الحالية"><input id="newPw" type="password" class="field" placeholder="كلمة سر جديدة"><button class="btn2" onclick="changePw()">تغيير كلمة السر</button>'+
+ '<div class="card"><b>الأمان</b><input id="oldPw" type="password" class="field" placeholder="كلمة السر الحالية"><input id="newPw" type="password" class="field" placeholder="كلمة سر جديدة (8+)"><input id="newPw2" type="password" class="field" placeholder="تأكيد كلمة السر الجديدة"><button class="btn2" onclick="changePw()">تغيير كلمة السر</button>'+
  '<button class="btn2" onclick="logout()">تسجيل خروج</button><button class="btnR" onclick="deleteAccount()">حذف الحساب</button></div>'+
  (me.isAdmin?'<div class="card"><b>لوحة الإدارة 👑</b><div id="adminBox"><button class="btn" onclick="loadAdmin()">فتح اللوحة</button></div></div>':'');}
 $('coverFile').onchange=()=>{const f=$('coverFile').files[0];if(!f)return;compressImg(f,1100,async url=>{try{const j=await api('/api/profile',{cover:url});me=j.user;toast('تغيرت خلفية حسابك 🖼️');renderMe();}catch(e){toast(e.message);}});$('coverFile').value='';};
 window.removeCover=async()=>{try{const j=await api('/api/profile',{cover:''});me=j.user;toast('انحذفت الخلفية');renderMe();}catch(e){toast(e.message);}};
 window.setColor=async c=>{const j=await api('/api/profile',{color:c});me=j.user;renderMe();};
 window.saveProfile=async()=>{try{const j=await api('/api/profile',{name:$('pfName').value,bio:$('pfBio').value});me=j.user;toast('انحفظ ✓');renderMe();}catch(e){toast(e.message);}};
-window.changePw=async()=>{try{const j=await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});if(j&&j.token){token=j.token;localStorage.setItem('token',token);}toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
+window.changePw=async()=>{if($('newPw2')&&$('newPw2').value!==$('newPw').value)return toast('تأكيد كلمة السر مو مطابق');try{const j=await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});if(j&&j.token){token=j.token;localStorage.setItem('token',token);}toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
 window.logout=async()=>{try{await api('/api/logout',{});}catch(e){}localStorage.removeItem('token');location.reload();};
 window.deleteAccount=async()=>{const pw=prompt('اكتب كلمة سرك لتأكيد حذف الحساب');if(!pw)return;
  try{await api('/api/delete-account',{password:pw});localStorage.removeItem('token');location.reload();}catch(e){toast(e.message);}};
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.67.0';
+const APP_VERSION='4.68.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1843,7 +1843,7 @@ window.chatActions=function(m){
  '<div class="emojiRow">'+['❤️','😂','🔥','👏','😍'].map(e=>'<button onclick="reactChat(\''+m.id+'\',\''+e+'\')">'+e+'</button>').join('')+'</div>'+
  '<button class="btn" onclick="replyChat(\''+m.id+'\')">↩️ رد</button>'+
  ((me&&m.userId===me.id)||true?'<button class="btn2" onclick="deleteChat(\''+m.id+'\')">🗑️ حذف (لصاحبها أو المشرف)</button>':'')+
- (m.userId?'<button class="btn2" onclick="reportRoomMsg420('+m.userId+',\''+m.id+'\')">🚩 إبلاغ عن الرسالة</button>':'')+
+ ('<button class="btn2" onclick="reportRoomMsg420('+(m.userId||0)+',\''+m.id+'\')">🚩 إبلاغ عن الرسالة</button>')+
  '<button class="btn2" onclick="closePanel()">إغلاق</button>');
 };
 window.reactChat=function(id,e){socket.emit('chatReact',{id,emoji:e});closePanel();};
@@ -3275,8 +3275,12 @@ function famMsgHtml(m){
  return '<div class="famMsg" id="fmsg-'+m.id+'"><b>'+esc(m.name)+':</b> '+esc(m.text)+
  ' <span class="mut" style="font-size:11px">'+new Date(m.at).toLocaleTimeString('ar')+'</span>'+
  (me&&(m.userId===me.id||(famCurrent&&['leader','deputy','mod'].includes(famCurrent.myRole)))
-  ?' <button class="small2" onclick="famChatDelete(\''+m.id+'\')">🗑️</button>':'')+'</div>';
+  ?' <button class="small2" onclick="famChatDelete(\''+m.id+'\')">🗑️</button>':'')
+ +(me&&m.userId!==me.id?' <button class="small2" onclick="famChatReport(\''+m.id+'\')">🚩</button>':'')+'</div>';
 }
+window.famChatReport=async function(id){const reason=prompt('سبب الإبلاغ عن الرسالة؟');if(reason===null||!famCurrent)return;
+ try{await api('/api/families/chat-report',{familyId:famCurrent.id,messageId:id,reason});toast('وصل البلاغ للمشرف 🚩');}
+ catch(e){toast(e.message);}};
 window.famChatSend=async function(){
  const inp=$id('famChatInput');if(!inp||!famCurrent)return;
  const text=inp.value.trim();if(!text)return;inp.value='';
@@ -4673,14 +4677,14 @@ setInterval(()=>{
   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j,null,2)],{type:'application/json'}));
   a.download='multaqa-my-data.json';a.click();toast('نزّلت بياناتك 📥');}catch(e){toast(e.message);}};
  window.backupCodes48=async()=>{const pw=prompt('اكتب كلمة سرك لتوليد رموز استعادة احتياطية:');if(!pw)return;
-  try{const j=await api('/api/me/backup-codes',{method:'POST',body:{password:pw}});
+  try{const j=await api('/api/me/backup-codes',{password:pw});
    panel('<h3>🔐 رموز الاستعادة</h3><p class="mut">احفظها بمكان آمن، ما تظهر مرة ثانية. كل رمز مرة واحدة.</p>'+
    j.codes.map(c=>'<p dir="ltr" style="font-family:monospace;font-size:18px;text-align:center">'+esc(c)+'</p>').join('')+
    '<button class="btn2" onclick="closePanel()">حفظتها، إغلاق</button>');}catch(e){toast(e.message);}};
  window.recoverCode48=async()=>{const idf=prompt('اسم المستخدم أو البريد أو الجوال أو ID:');if(!idf)return;
   const code=prompt('رمز الاستعادة الاحتياطي:');if(!code)return;
-  const np=prompt('كلمة السر الجديدة (6 أحرف على الأقل):');if(!np)return;
-  try{const j=await api('/api/recover/code',{method:'POST',body:{identifier:idf,code,newPassword:np}});
+  const np=prompt('كلمة السر الجديدة (8 أحرف على الأقل):');if(!np)return;
+  try{const j=await api('/api/recover/code',{identifier:idf,code:code,newPassword:np});
    toast('تمت الاستعادة ✅ باقي رموز: '+j.remaining+'. سجل دخولك بكلمة السر الجديدة');}catch(e){toast(e.message);}};
  /* inject into account panel when it opens */
  setInterval(()=>{const p=$id('panel');if(!p||p.hidden||$id('v48Box'))return;
@@ -5508,6 +5512,8 @@ setInterval(()=>{
    +'<p class="mut">التحقق بخطوتين: '+(j.totpEnabled?'مفعّل ✅':'غير مفعّل')+' • الجلسات: '+j.sessions+' • رموز الاستعادة: '+j.backupCodes+'</p>'
    +(j.totpEnabled?'<button class="btn2" onclick="sec2faDisable417()">إيقاف التحقق بخطوتين</button>'
      :'<button class="btn" onclick="sec2faSetup417()">تفعيل التحقق بخطوتين 🔐</button>')
+   +'<button class="btn2" onclick="secChangePw468()">🔑 تغيير كلمة السر</button>'
+   +'<button class="btn2" onclick="backupCodes48()">🧾 رموز الاستعادة الاحتياطية</button>'
    +'<button class="btn2" onclick="secDevices417()">📱 الأجهزة المتصلة</button>'
    +'<button class="btn2" onclick="secPrivacy417()">🔒 مركز الخصوصية</button>'
    +'<button class="btn2" onclick="secRequests417()">✉️ طلبات المراسلة والمتابعة</button>'
@@ -5515,6 +5521,13 @@ setInterval(()=>{
    +(j.isOwner?'<button class="btn" onclick="secCenter417()">🚨 مركز الأمان للمالك</button>':'')
    +'<p class="mut">البصمة وSMS والبريد وPush غير مفعّلة بعد — تحتاج إعدادًا خارجيًا.</p>');
   }catch(e){toast(e.message);}};
+ window.secChangePw468=async function(){
+  var old=prompt('كلمة السر الحالية');if(!old)return;
+  var np=prompt('كلمة السر الجديدة (8 أحرف على الأقل)');if(!np)return;
+  var cf=prompt('أعد كتابة كلمة السر الجديدة للتأكيد');if(cf!==np)return toast('التأكيد مو مطابق');
+  try{var j=await api('/api/password',{old:old,next:np});
+   if(j&&j.token){token=j.token;localStorage.setItem('token',token);}
+   toast('تغيرت كلمة السر ✓ وأُنهيت جلساتك الأخرى');secStatus417();}catch(e){toast(e.message);}};
  window.sec2faSetup417=async function(){
   var pw=prompt('اكتب كلمة سرك لتفعيل التحقق بخطوتين');if(!pw)return;
   try{var j=await api('/api/security/2fa/setup',{password:pw});
@@ -5562,6 +5575,9 @@ setInterval(()=>{
    +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
    +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
    +sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
+   +'<label style="display:block;padding:8px 0">من يتابعني <select id="pv_followFrom">'
+   +[['all','الكل'],['friends','الأصدقاء فقط'],['none','لا أحد']].map(function(o){
+     return '<option value="'+o[0]+'"'+(p.followFrom===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>'
    +sel('mentionFrom','من يشير لحسابي')+sel('commentFrom','من يعلّق على منشوراتي')
    +'<button class="btn" onclick="secPrivacySave417()">حفظ الخصوصية ✅</button>'
    +'<h4>المحظورون</h4>'+(j.blocked.length?j.blocked.map(function(b){
@@ -5590,7 +5606,7 @@ setInterval(()=>{
  window.secPrivacySave417=async function(){
   var p={};['accountPrivate','showProfile','showAvatar','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
-  ['dmFrom','roomInviteFrom','mentionFrom','commentFrom']
+  ['dmFrom','roomInviteFrom','mentionFrom','commentFrom','followFrom']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
   try{await api('/api/security/privacy',{privacy:p});toast('انحفظت الخصوصية ✅');}catch(e){toast(e.message);}};
  window.secExport417=async function(){
@@ -7743,7 +7759,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.67.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.68.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8053,7 +8069,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.67.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.68.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8537,7 +8553,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.67.0')chip.textContent='إصدار 4.67.0';
+  if(chip&&chip.textContent!=='إصدار 4.68.0')chip.textContent='إصدار 4.68.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8951,7 +8967,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.67.0')chip.textContent='إصدار 4.67.0';
+  if(chip&&chip.textContent!=='إصدار 4.68.0')chip.textContent='إصدار 4.68.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10088,7 +10104,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.67.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.68.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10119,7 +10135,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.67.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+/* ===== 4.68.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
    عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
    الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
 (function(){
