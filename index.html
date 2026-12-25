@@ -1578,7 +1578,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.72.0';
+const APP_VERSION='4.73.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7796,7 +7796,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.72.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.73.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8106,7 +8106,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.72.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.73.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8590,7 +8590,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.72.0')chip.textContent='إصدار 4.72.0';
+  if(chip&&chip.textContent!=='إصدار 4.73.0')chip.textContent='إصدار 4.73.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9004,7 +9004,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.72.0')chip.textContent='إصدار 4.72.0';
+  if(chip&&chip.textContent!=='إصدار 4.73.0')chip.textContent='إصدار 4.73.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9800,7 +9800,15 @@ setInterval(()=>{
   +'<h4>دخول الإدارة</h4>'+rows(j.adminLogins,function(e){return '<div class="card">'+esc417(e.detail)+' <span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
   +'<h4>عمليات مالية غير طبيعية (24س)</h4>'+rows(j.abnormalFinancial,function(x){return '<div class="card">'+esc417(x.kind||'')+' 🪙 '+(x.coinsDelta||0)+' <span class="mut">مستخدم '+x.userId+'</span></div>';})
   +'<h4>نتائج الفحص</h4>'+rows(j.findings,function(f){return '<div class="card"><b>'+esc417(f.sev)+'</b> — '+esc417(f.text)+'</div>';})
-  +'<h4>يحتاج خارجيًا</h4><p class="mut">'+j.external.map(esc417).join('<br>')+'</p>');
+  +'<h4>يحتاج خارجيًا</h4><p class="mut">'+j.external.map(esc417).join('<br>')+'</p>'
+  +(j.finalReport473?'<h4>🏁 التقرير الختامي — أمر الأمان والخصوصية</h4><p class="mut">'+esc417(j.finalReport473.points)+'</p>'
+   +'<h4>كان موجودًا</h4><p class="mut">'+j.finalReport473.existed.map(esc417).join('<br>')+'</p>'
+   +'<h4>أُضيف</h4><p class="mut">'+j.finalReport473.added.map(esc417).join('<br>')+'</p>'
+   +'<h4>الملفات المعدّلة</h4><p class="mut">'+j.finalReport473.files.map(esc417).join('<br>')+'</p>'
+   +'<h4>الاختبارات</h4><p class="mut">'+esc417(j.finalReport473.tests)+'</p>'
+   +'<h4>باقي بصدق</h4><p class="mut">'+j.finalReport473.remaining.map(esc417).join('<br>')+'</p>'
+   +'<h4>إعدادات الاستضافة</h4><p class="mut">'+j.finalReport473.hosting.map(esc417).join('<br>')+'</p>'
+   +'<p class="mut">'+esc417(j.finalReport473.disclaimer)+'</p>':''));
  }catch(e){toast(e.message);}};
  var iv=setInterval(function(){
   var btns=document.querySelectorAll('button');
