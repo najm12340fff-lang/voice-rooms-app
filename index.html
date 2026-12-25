@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.56.0';
+const APP_VERSION='4.57.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7724,7 +7724,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.56.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.57.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8034,7 +8034,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.56.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.57.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8518,7 +8518,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.56.0')chip.textContent='إصدار 4.56.0';
+  if(chip&&chip.textContent!=='إصدار 4.57.0')chip.textContent='إصدار 4.57.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8932,7 +8932,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.56.0')chip.textContent='إصدار 4.56.0';
+  if(chip&&chip.textContent!=='إصدار 4.57.0')chip.textContent='إصدار 4.57.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9914,6 +9914,157 @@ setInterval(()=>{
    else if(lastRoom456)stopBg456();
   }catch(e){}
  },2000);
+})();
+</script>
+
+<script>
+/* ===== 4.57.0: قفل محادثة التكست + قفل الروم برمز دخول =====
+   أزرار ظاهرة في ☰ أدوات الروم لصاحب الروم ومن له صلاحية
+   (الشات لقفل التكست، الدخول لرمز الروم)، والخادم يتحقق دائمًا.
+   الدخول يطلب الرمز ويعيد المحاولة، والرمز يُحفظ في ذاكرة الصفحة
+   فقط لإعادة الاتصال، لا في تخزين دائم. */
+(function(){
+ window._roomCodes457=window._roomCodes457||{};
+ function perms457(){
+  var out={chat:false,room:false};
+  try{
+   if(typeof me==='undefined'||!me||typeof lastSync==='undefined'||!lastSync)return out;
+   if(lastSync.ownerId===me.id||me.isOwner){out.chat=true;out.room=true;return out;}
+   var role=(typeof myRoomRole==='function')?myRoomRole():'member';
+   if(role==='manager'||role==='mod'){
+    var stored=lastSync.modPerms&&lastSync.modPerms[me.id];
+    /* قفل التكست للمشرف، ورمز الروم لصاحب الغرفة وحده */
+    out.chat=(stored&&typeof stored==='object')?!!stored.chat:true;
+    out.room=false;
+   }
+  }catch(e){}
+  return out;
+ }
+ window.perms457=perms457;
+ window.toggleChatLock457=function(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  var want=!d.chatLocked;
+  socket.emit('setChatLock457',{locked:want},function(r){
+   toast(r&&r.ok?(want?'انقفلت محادثة التكست 🔒':'انفتحت محادثة التكست 🔓'):((r&&r.error)||'صار خطأ'));
+  });
+  closePanel();
+ };
+ window.setRoomCode457=function(){
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  var code=prompt(d.private?'اكتب رمز دخول الروم الجديد (3 أرقام/حروف على الأقل) 🔐':'اكتب رمز دخول الروم (3 أرقام/حروف على الأقل) 🔐');
+  if(code===null)return;
+  code=String(code).trim();
+  if(code.length<3||code.length>50)return toast('رمز الروم من 3 إلى 50 رقم/حرف 🔐');
+  socket.emit('setRoomCode457',{code:code},function(r){
+   if(r&&r.ok){try{window._roomCodes457[curRoom]=code;}catch(e){}
+    toast('انقفل الروم بالرمز 🔐');}
+   else toast((r&&r.error)||'صار خطأ');
+  });
+  closePanel();
+ };
+ window.clearRoomCode457=function(){
+  if(!confirm('إلغاء رمز دخول الروم؟ بيصير الدخول مفتوح للكل 🔓'))return;
+  socket.emit('setRoomCode457',{clear:true},function(r){
+   if(r&&r.ok){try{delete window._roomCodes457[curRoom];}catch(e){}
+    toast('انلغى رمز الروم 🔓');}
+   else toast((r&&r.error)||'صار خطأ');
+  });
+  closePanel();
+ };
+ /* أزرار القفلين في أدوات الروم */
+ var prevMenu457=window.roomMenu434;
+ if(typeof prevMenu457==='function')window.roomMenu434=function(){
+  prevMenu457();
+  var grid=document.getElementById('toolsBasic437')||document.querySelector('.menu434Grid');
+  if(!grid||document.getElementById('lockBtns457'))return;
+  var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
+  var p=perms457();if(!p.chat&&!p.room)return;
+  var wrap=document.createElement('span');wrap.id='lockBtns457';wrap.style.display='contents';
+  function add(icon,label,fn){
+   var b=document.createElement('button');b.className='btn2';
+   b.innerHTML='<span class="ti437">'+icon+'</span><span>'+label+'</span>';
+   b.onclick=fn;wrap.appendChild(b);
+  }
+  if(p.chat)add(d.chatLocked?'🔓':'🔒',d.chatLocked?'فتح محادثة التكست':'قفل محادثة التكست',window.toggleChatLock457);
+  if(p.room)add('🔐',d.private?'تغيير رمز الروم':'قفل الروم برمز',window.setRoomCode457);
+  if(p.room&&d.private)add('🔓','إلغاء رمز الروم',window.clearRoomCode457);
+  grid.appendChild(wrap);
+ };
+ /* خانة الكتابة تنقفل على الشاشة لغير أصحاب صلاحية الشات */
+ setInterval(function(){
+  try{
+   var inp=document.getElementById('chatInput'),send=document.getElementById('sendBtn');
+   if(!inp)return;
+   var d=(typeof lastSync!=='undefined')?lastSync:null;
+   var locked=!!(d&&d.chatLocked&&typeof curRoom!=='undefined'&&curRoom&&!perms457().chat);
+   if(locked&&!inp.dataset.lock457){
+    inp.dataset.lock457='1';inp.dataset.ph457=inp.placeholder||'';
+    inp.disabled=true;inp.placeholder='🔒 محادثة التكست مقفلة';
+    if(send)send.disabled=true;
+   }else if(!locked&&inp.dataset.lock457){
+    delete inp.dataset.lock457;inp.disabled=false;
+    inp.placeholder=inp.dataset.ph457||'اكتب هنا...';
+    if(send)send.disabled=false;
+   }
+   var nr=document.getElementById('nrPass');
+   if(nr)nr.placeholder='رمز دخول الروم (اختياري، 3+ أرقام/حروف = روم مقفل برمز 🔐)';
+   var er=document.getElementById('erPass');
+   if(er)er.placeholder='رمز دخول جديد (فارغ = يبقى الحالي)';
+  }catch(e){}
+ },700);
+ /* الدخول برمز: طلب وإعادة محاولة + حفظ بذاكرة الصفحة لإعادة الاتصال */
+ function joinOnce457(id,pw){
+  return new Promise(function(res){
+   var done=false;
+   var t=setTimeout(function(){if(!done){done=true;
+    res({ok:false,error:'ما وصل رد من الخادم، تحقق من الإنترنت وحاول مرة ثانية'});}},9000);
+   socket.emit('join',{roomId:id,name:(typeof me!=='undefined'&&me)?me.name:guestName(),password:pw},
+    function(r){if(!done){done=true;clearTimeout(t);
+     res(r||{ok:false,error:'ما صار الدخول، حاول مرة ثانية'});}});
+  });
+ }
+ window.joinRoom=function(id){
+  (async function(){
+   if(typeof socket==='undefined'||!socket)return toast('الاتصال مو جاهز، حدّث الصفحة وحاول مرة ثانية');
+   if(!socket.connected){toast('جاري الاتصال…');try{socket.connect();}catch(e){}
+    var t0=Date.now();
+    while(!socket.connected&&Date.now()-t0<7000)await new Promise(function(r){setTimeout(r,250);});
+    if(!socket.connected)return toast('تعذر الاتصال بالخادم، تحقق من الإنترنت وحدّث الصفحة');}
+   var pw=window._roomCodes457[id]||'';
+   var r=await joinOnce457(id,pw);
+   while(r&&!r.ok&&r.needPass&&!r.locked){
+    var p=prompt('هذا الروم مقفل برمز 🔐 اكتب رمز الدخول');
+    if(p===null||p==='')return;
+    pw=String(p).trim();
+    r=await joinOnce457(id,pw);
+   }
+   if(r&&!r.ok)return toast(r.error||'ما صار الدخول');
+   if(pw)window._roomCodes457[id]=pw;
+   enterRoom(id);
+  })();
+ };
+ /* إعادة الاتصال: رجوع للروم بالرمز المحفوظ بذاكرة الصفحة */
+ setInterval(function(){
+  try{
+   if(typeof socket!=='undefined'&&socket&&!socket._code457){
+    socket._code457=true;
+    socket.on('connect',function(){
+     try{
+      if(typeof curRoom==='undefined'||!curRoom)return;
+      var pw=window._roomCodes457[curRoom]||'';
+      if(!pw)return;
+      joinOnce457(curRoom,pw).then(function(r){
+       if(r&&!r.ok&&r.needPass&&!r.locked){
+        var p=prompt('تغيّر رمز الروم 🔐 اكتب رمز الدخول الجديد');
+        if(p){window._roomCodes457[curRoom]=String(p).trim();
+         joinOnce457(curRoom,window._roomCodes457[curRoom]);}
+       }
+      });
+     }catch(e){}
+    });
+   }
+  }catch(e){}
+ },1000);
 })();
 </script>
 </body>
