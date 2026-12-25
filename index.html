@@ -593,7 +593,7 @@ window.deleteAccount=async()=>{const pw=prompt('اكتب كلمة سرك لتأ�
  try{await api('/api/delete-account',{password:pw});localStorage.removeItem('token');location.reload();}catch(e){toast(e.message);}};
 window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
- '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
+ '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReportDone448('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
  '<b>المستخدمون (VIP من 0 إلى 10)</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+'</span>'+(u.isAdmin?'<span class="vip vip10">👑 VIP10 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+(u.id!==me.id?'<button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
  '<b>الطلبات والمدفوعات 💳</b>'+(j.orders&&j.orders.length?j.orders.map(o=>'<div class="ordRow"><span>'+esc(o.userName)+' @'+esc(o.username)+'<br>'+esc(o.title)+'<br><span class="mut">رقم الطلب: '+esc(o.id)+' • '+new Date(o.created).toLocaleString('ar')+'</span></span><span>'+usdPrice429(o)+' <span class="mut">('+(o.amount/100).toFixed(2)+' ر.س)</span><br>'+orderStatusAr(o.status)+'</span></div>').join(''):'<p class="mut">لا مدفوعات بعد</p>')+
  '<b>الرومات</b>'+j.rooms.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.name)+' ('+r.count+')</span>'+(r.fixed?'':'<button class="small2" onclick="adminDelRoom(\''+r.id+'\')">حذف</button>')+'</div>').join('');
@@ -1037,7 +1037,7 @@ window.loadAdmin=async()=>{try{const q=($('adminSearch')?$('adminSearch').value:
  ' • متصل '+j.stats.online+'<br>الطلبات '+j.stats.orders+' (ناجحة '+j.stats.paidOrders+') • الإيراد '+j.stats.revenueSAR+' ر.س'+
  '<br>مدة استخدام الغرف '+j.stats.roomMinutes+' دقيقة • أخطاء مسجلة '+j.stats.errors+'</p>'+
  '<div class="row"><input id="adminSearch" class="field grow" placeholder="بحث بالاسم أو ID" value="'+esc(q)+'"><button class="small" onclick="loadAdmin()">بحث</button></div>'+
- '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReport('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
+ '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReportDone448('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
  '<b>المستخدمون</b>'+j.users.map(u=>'<div class="row" style="margin:6px 0;flex-wrap:wrap"><span class="grow">'+vipBadge(u.vip)+esc(u.name)+' @'+esc(u.username)+' • ID '+u.id+' • مستوى '+u.level+(u.suspended?' • موقوف ⛔':'')+'</span>'+
  (u.isAdmin?'<span class="vip vip10">👑 مالك</span>':'<select class="vipSel" onchange="adminSetVip('+u.id+',this.value)">'+[0,1,2,3,4,5,6,7,8,9,10].map(v=>'<option value="'+v+'"'+(v===(u.vip||0)?' selected':'')+'>VIP '+v+'</option>').join('')+'</select>')+
  (u.id!==me.id?'<button class="small2" onclick="adminEditUser('+u.id+')">تعديل</button><button class="small2" onclick="adminSuspend('+u.id+','+(!u.suspended)+')">'+(u.suspended?'فك الإيقاف':'إيقاف')+'</button><button class="small2" onclick="adminDelUser('+u.id+')">حذف</button>':'')+'</div>').join('')+
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.47.1';
+const APP_VERSION='4.48.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.47.1';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.48.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7748,8 +7748,8 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw447'))return;
-   reloaded=true;sessionStorage.setItem('sw447','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw448'))return;
+   reloaded=true;sessionStorage.setItem('sw448','1');location.reload();});
  }
 })();
 </script>
@@ -8036,7 +8036,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.47.1';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.48.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8472,7 +8472,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.47.1: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
+/* ===== 4.48.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
 (function(){
  var st=document.createElement('style');
  st.textContent=
@@ -8520,7 +8520,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.47.1')chip.textContent='إصدار 4.47.1';
+  if(chip&&chip.textContent!=='إصدار 4.48.0')chip.textContent='إصدار 4.48.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8567,6 +8567,381 @@ setInterval(()=>{
   if(!pre447&&typeof me!=='undefined'&&me&&window.ensureWallet446){
    pre447=true;setTimeout(function(){try{ensureWallet446();}catch(e){}},2500);}
  },1000);
+})();
+</script>
+<script>
+/* ===== 4.48.0: خانة «إدارة التطبيق» في «حسابي» — للمالك/الأدمن فقط =====
+   شريط ذهبي عريض فوق المربعات الستة (لا يغيّر تصميمها) يفتح قسم إدارة
+   كاملًا: ملخص عدّادات من الخادم، كل أدوات المالك الحالية مجمعة، وبطاقة
+   لوحة الإدارة الحقيقية منقولة كما هي داخل القسم. غير المالك/الأدمن لا
+   يرى الخانة أصلًا، وكل أداة محمية خادميًا كما كانت (ownerOnly/admin). */
+(function(){
+ var st=document.createElement('style');
+ st.textContent=
+  '#ownerBox448{max-width:640px;margin:0 auto 10px;display:flex;align-items:center;gap:12px;width:100%;text-align:right;cursor:pointer;border:2px solid rgba(245,197,24,.75);border-radius:22px;padding:12px 16px;color:#fff;background:linear-gradient(135deg,#7c2d12,#a16207 45%,#4c1d95);box-shadow:0 14px 28px rgba(10,2,40,.5)}'
+  +'#ownerBox448:active{transform:scale(.99)}'
+  +'#ownerBox448 .obIco448{font-size:34px;line-height:1;filter:drop-shadow(0 4px 8px rgba(0,0,0,.45))}'
+  +'#ownerBox448 .obTxt448{flex:1;min-width:0}'
+  +'#ownerBox448 .obTxt448 b{display:block;font-size:20px;font-weight:900}'
+  +'#ownerBox448 .obTxt448 span{display:block;font-size:12.5px;color:#ffe9a8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+  +'#ownerBox448 .obBadge448{background:#e11d48;color:#fff;font-size:13px;font-weight:900;min-width:26px;height:26px;border-radius:13px;line-height:26px;text-align:center;padding:0 7px}'
+  +'#ownerBox448 .obGo448{font-size:22px;font-weight:900;color:#ffd95e}'
+  /* الشبكة تقصر بمقدار الشريط حتى تبقى الشاشة واحدة بلا قصّ أزرار */
+  +'#acc443.owner448 .accGrid443{height:min(760px,calc(100dvh - 254px - env(safe-area-inset-bottom)))}'
+  +'@media(max-height:760px){#acc443.owner448 .accGrid443{height:calc(100dvh - 232px - env(safe-area-inset-bottom))}}'
+  +'@media(max-height:620px){#ownerBox448{padding:8px 14px}#ownerBox448 .obIco448{font-size:26px}#ownerBox448 .obTxt448 b{font-size:17px}}'
+  +'#accSec443-owner .ownGrp448{color:#ffd95e;font-size:17px;font-weight:900;margin:16px 2px 8px}'
+  +'.ownGrid448{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
+  +'.ownBtn448{border:1px solid rgba(245,197,24,.45);border-radius:16px;padding:14px 10px;background:linear-gradient(170deg,#3b1478,#24104f);color:#fff;font-size:15px;font-weight:900;cursor:pointer;text-align:center;line-height:1.5}'
+  +'.ownBtn448:active{transform:scale(.98)}'
+  +'.ownBtn448 small{display:block;font-size:11.5px;font-weight:700;color:#cdbcf5}'
+  +'.ownSum448{display:flex;flex-wrap:wrap;gap:8px}'
+  +'.ownChip448{flex:1 1 28%;background:rgba(255,255,255,.09);border:1px solid rgba(245,197,24,.4);border-radius:14px;padding:9px 6px;text-align:center;color:#fff}'
+  +'.ownChip448 b{display:block;font-size:19px;color:#ffd95e}'
+  +'.ownChip448 span{font-size:11.5px;color:#e7dbff}'
+  +'#ownerAdminSlot448>.card{margin-top:14px}'
+  +'.qg448{background:linear-gradient(170deg,#fff7e0,#ffe9a8);border:2px solid #f5c518;border-radius:20px;padding:14px;color:#2a0a5e}'
+  +'.qg448 h3{margin:0 0 8px;font-size:19px;font-weight:900}'
+  +'.qg448 input,.qg448 select{width:100%;margin:5px 0;padding:11px;border-radius:12px;border:1px solid #d9b23a;background:#fff;color:#2a0a5e;font-size:15px}'
+  +'.qgRow448{display:flex;gap:8px}.qgRow448>*{flex:1}'
+  +'.qgBtn448{border:0;border-radius:14px;padding:13px 8px;font-size:15px;font-weight:900;cursor:pointer;color:#fff;background:linear-gradient(180deg,#7c3aed,#4c1d95)}'
+  +'.qgGold448{background:linear-gradient(180deg,#f5c518,#b8860b);color:#3a2a00}'
+  +'.qgRed448{background:linear-gradient(180deg,#e11d48,#9f1239)}'
+  +'.qgRes448{display:block;width:100%;text-align:right;margin:5px 0;border:1px solid #d9b23a;border-radius:12px;padding:10px;background:#fff;color:#2a0a5e;font-weight:800;cursor:pointer}'
+  +'#qgTarget448{font-weight:900;margin:6px 0}';
+ document.head.appendChild(st);
+
+ function isAdm448(){return typeof me!=='undefined'&&me&&(me.isOwner||me.isAdmin);}
+ function isOwn448(){return typeof me!=='undefined'&&me&&me.isOwner;}
+ var open448=false;
+
+ function btn448(label,sub,fn,ownerOnly){
+  return '<button class="ownBtn448" '+(ownerOnly?'data-owneronly448="1" ':'')
+   +'onclick="'+fn+'">'+label+'<small>'+sub+'</small></button>';
+ }
+ function build448(){
+  var root=document.getElementById('acc443');
+  if(!root||!isAdm448())return;
+  root.classList.add('owner448');
+  if(!document.getElementById('ownerBox448')){
+   var bar=document.createElement('button');
+   bar.id='ownerBox448';bar.type='button';
+   bar.setAttribute('aria-label','إدارة التطبيق');
+   bar.innerHTML='<span class="obIco448">👑</span>'
+    +'<span class="obTxt448"><b>إدارة التطبيق</b>'
+    +'<span id="ownerSub448">لوحة التحكم • المالية • الشحن • السحب • المستخدمون • الغرف</span></span>'
+    +'<span class="obBadge448" id="ownerBadge448" hidden>0</span>'
+    +'<span class="obGo448">›</span>';
+   bar.onclick=function(){openOwner448();};
+   var grid=document.getElementById('accGrid443');
+   if(grid)root.insertBefore(bar,grid);else root.appendChild(bar);
+  }
+  if(!document.getElementById('accSec443-owner')){
+   var sec=document.createElement('div');
+   sec.className='accSec443';sec.id='accSec443-owner';sec.style.display='none';
+   sec.innerHTML='<div class="accBack443"><button onclick="openAcc443(null)">› رجوع</button><b>👑 إدارة التطبيق</b></div>'
+    +'<div class="qg448" data-owneronly448="1"><h3>👑 المنح السريع — VIP وكوينز</h3>'
+    +'<div class="qgRow448"><input id="qgQ448" placeholder="ابحث بالاسم أو @المستخدم أو ID" style="flex:2">'
+    +'<button class="qgBtn448" onclick="qgSearch448()">🔎 بحث</button></div>'
+    +'<div id="qgResults448"></div><div id="qgTarget448">اختر مستخدمًا أولًا</div>'
+    +'<div class="qgRow448"><input id="qgCoins448" type="number" step="1" min="0" placeholder="كمية الكوينز 🪙">'
+    +'<input id="qgDia448" type="number" step="1" min="0" placeholder="كمية الماسات 💎"></div>'
+    +'<input id="qgReason448" placeholder="سبب المنح/الخصم" value="منح من المالك">'
+    +'<div class="qgRow448"><button class="qgBtn448 qgGold448" onclick="qgBalance448(1,0)">🪙 منح كوينز</button>'
+    +'<button class="qgBtn448 qgRed448" onclick="qgBalance448(-1,0)">🪙 خصم كوينز</button></div>'
+    +'<div class="qgRow448" style="margin-top:8px"><button class="qgBtn448" onclick="qgBalance448(0,1)">💎 منح ماسات</button>'
+    +'<button class="qgBtn448 qgRed448" onclick="qgBalance448(0,-1)">💎 خصم ماسات</button></div>'
+    +'<div class="qgRow448" style="margin-top:10px"><select id="qgVip448">'
+    +[0,1,2,3,4,5,6,7,8,9,10].map(function(v){return '<option value="'+v+'"'+(v===1?' selected':'')+'>'+(v?'👑 VIP'+v:'بدون VIP (إزالة)')+'</option>';}).join('')
+    +'</select><input id="qgDays448" type="number" step="1" min="0" placeholder="المدة بالأيام (0 = دائم)"></div>'
+    +'<button class="qgBtn448 qgGold448" style="width:100%;margin-top:8px" onclick="qgVip448()">👑 منح VIP</button></div>'
+    +'<div class="ownGrp448">📊 ملخص سريع <button class="small" onclick="ownerSummary448(true)">تحديث</button></div>'
+    +'<div class="ownSum448" id="ownerSum448"><p class="mut" style="color:#e7dbff">جاري التحميل...</p></div>'
+    +'<div class="ownGrp448">💰 المالية والشحن والسحب</div><div class="ownGrid448">'
+    +btn448('👑 اللوحة المالية','إعدادات • أرباح • سحب',"ownerFin448('')",true)
+    +btn448('🏦 الشحن اليدوي','حساب التحويل وقبول/رفض الطلبات',"ownerJump448('ownerManual414')",true)
+    +btn448('💸 طلبات السحب','موافقة • تحويل • إكمال • رفض',"ownerFin448('طلبات السحب')",true)
+    +btn448('💰 اعتماد الأرباح','المعلقة فرديًا أو كلها',"ownerFin448('الأرباح المعلقة')",true)
+    +btn448('🪪 توثيق الهوية','اعتماد/رفض طلبات السحب',"ownerTools448('توثيق الهوية')",true)
+    +btn448('⚙️ الإعدادات المالية','نسبة الأرباح • الحد الأدنى • الحجز',"ownerFin448('الإعدادات')",true)
+    +btn448('📄 التقارير وCSV','تقرير مالي بفترة زمنية','finCsv439()',true)
+    +btn448('↩️ عكس شحن يدوي','استرجاع شحن معتمد','finManualReverse441()',true)
+    +'</div>'
+    +'<div class="ownGrp448">👥 المستخدمون والغرف والمحتوى</div><div class="ownGrid448">'
+    +btn448('👥 المستخدمون','بحث • VIP • إيقاف • حذف',"ownerJump448('adminBox')")
+    +btn448('🎙️ الغرف','إيقاف • تشغيل • حذف',"ownerJump448('adminBox','الرومات')")
+    +btn448('🚩 البلاغات','مراجعة وإنهاء',"ownerJump448('adminBox','البلاغات')")
+    +btn448('🎧 تذاكر الدعم','كل التذاكر والرد عليها','loadTickets()')
+    +btn448('🎁 الهدايا والأسعار','إضافة • تعديل سعر • حذف',"ownerJump448('adminBox','الهدايا')")
+    +btn448('🎁 ضبط هدية متقدم','مستوى • تأثير • تفعيل','finGiftOverride439()',true)
+    +btn448('🛍️ متجر المظاهر','منتجات وأسعار',"ownerJump448('adminBox','متجر المظاهر')")
+    +btn448('☑️ طلبات التوثيق','شارة التوثيق قبول/رفض',"ownerVerify448()")
+    +btn448('🪙 باقات الشحن وأسعارها','إضافة • تعديل • إخفاء باقة',"ownerJump448('ownerWallet410','إدارة باقات الشحن')",true)
+    +btn448('🎉 الفعاليات','إنشاء وحذف فعاليات',"ownerJump448('adminExtraV4','الفعاليات')")
+    +btn448('👨‍👩‍👧 إشراف العائلات','عرض • تنظيف • حلّ',"ownerJump448('adminS2Box','إدارة العائلات')")
+    +btn448('🌟 اللحظات والمنشورات','إشراف وإخفاء وحذف',"ownerJump448('adminS2Box','إدارة اللحظات')")
+    +btn448('🗑️ رومات بلا صاحب','حذفها (الثابتة محمية)','adminPruneOwnerless()')
+    +btn448('📊 تقارير النشاط','يومي • أسبوعي • شهري',"ownerJump448('adminExtraV4','تقارير')")
+    +'</div>'
+    +'<div class="ownGrp448">🛡️ الإشراف والصلاحيات والنظام</div><div class="ownGrid448">'
+    +btn448('👑 منح / سحب','عملات • VIP • عناصر • مضيف',"ownerJump448('ownerBoxV43')",true)
+    +btn448('🛡️ صلاحيات الطاقم','مالية • دعم • إشراف • بلاغات','finStaff439()',true)
+    +btn448('👁️ عرض مالية الموظف','ما يراه المفوَّض','finDelegate441()',true)
+    +btn448('👨‍👩‍👧 إدارة العائلات','نشاط • غرف • تعديل','finFamily441()',true)
+    +btn448('🌟 تثبيت غرفة مميزة','تظهر أولًا','finPinRoom439()',true)
+    +btn448('✅ المهام والمستويات','ضبط المكافآت والصعوبة',"ownerTools448('ضبط مهمة')",true)
+    +btn448('🚨 مركز الأمان','مفاتيح إيقاف • مراقبة • نسخ مشفرة','secCenter417()',true)
+    +btn448('👑 أدوات إكمال المنصة','كل أدوات المالك الإضافية','finOwner439()',true)
+    +btn448('📢 الإعلانات والمحتوى','نشر إعلان • تصنيفات غرف',"ownerJump448('adminBox','المحتوى والإعلانات')")
+    +btn448('⚙️ إعدادات التطبيق','الاسم • الشعار • الخلفية',"ownerJump448('asName')")
+    +btn448('🔐 نسخة احتياطية مشفرة','تنزيل مشفر (النصية معطلة)','secBackupEnc417()',true)
+    +btn448('↩️ عكس هدية','استرجاع هدية برقمها','ownerGiftReverse448()',true)
+    +btn448('🚪 إنهاء جلسات مستخدم','تسجيل خروج قسري برقم ID','ownerForceLogout448()',true)
+    +btn448('⚠️ دفعات مكررة/خاطئة','مراجعة واسترداد',"ownerJump448('payIssues413')",true)
+    +btn448('👑 تعيين/سحب أدمن','إدارة المديرين',"ownerJump448('setAdmin47')",true)
+    +btn448('🎮 الألعاب والمراجعة','ألعاب • كلمات ممنوعة • تسويات',"ownerJump448('admin46')")
+    +btn448('🧭 أقسام المنصة','كل أقسام التطبيق','hub440()')
+    +'</div>'
+    +'<div class="ownGrp448">🎛️ لوحة التحكم الكاملة</div>'
+    +'<div id="ownerAdminSlot448"></div>';
+   root.appendChild(sec);
+  }
+  /* أدوات المالك وحده لا تظهر لأدمن غير مالك (الخادم يرفضها أصلًا) */
+  document.querySelectorAll('#accSec443-owner [data-owneronly448]').forEach(function(b){
+   b.style.display=isOwn448()?'':'none';});
+  moveAdmin448();
+  if(open448){var s=document.getElementById('accSec443-owner');if(s)s.style.display='block';}
+ }
+ /* بطاقة لوحة الإدارة الحقيقية تنتقل كما هي داخل خانة الإدارة */
+ function moveAdmin448(){
+  var slot=document.getElementById('ownerAdminSlot448');
+  var box=document.getElementById('adminBox');
+  if(!slot||!box)return;
+  var card=box.closest?box.closest('.card'):box.parentElement;
+  if(card&&card.parentElement!==slot)slot.appendChild(card);
+ }
+ async function ensureAdmin448(){
+  moveAdmin448();
+  var box=document.getElementById('adminBox');
+  if(box&&window.loadAdmin&&!/المستخدمون \(VIP|بحث بالاسم/.test(box.textContent||'')){
+   try{await loadAdmin();}catch(e){}
+   moveAdmin448();
+  }
+ }
+ function scrollTo448(el){
+  if(!el)return;
+  el.scrollIntoView({behavior:'smooth',block:'start'});
+  el.classList.add('accFlash444');
+  setTimeout(function(){el.classList.remove('accFlash444');},2200);
+ }
+ window.ownerJump448=async function(id,text){
+  await ensureAdmin448();
+  var el=document.getElementById(id);
+  for(var w=0;!el&&w<10;w++){await new Promise(function(r){setTimeout(r,250);});
+   moveAdmin448();el=document.getElementById(id);}
+  if(text&&el){
+   var heads=el.querySelectorAll('b,h3,h4,button');
+   for(var i=0;i<heads.length;i++){
+    if((heads[i].textContent||'').includes(text)){scrollTo448(heads[i]);return;}
+   }
+  }
+  scrollTo448(el||document.getElementById('ownerAdminSlot448'));
+ };
+ function panelScroll448(text){
+  if(!text)return;
+  setTimeout(function(){
+   var p=document.getElementById('panel');if(!p)return;
+   var heads=p.querySelectorAll('h3,h4,b');
+   for(var i=0;i<heads.length;i++){
+    if((heads[i].textContent||'').includes(text)){
+     heads[i].scrollIntoView({behavior:'smooth',block:'start'});return;}
+   }
+  },450);
+ }
+ window.ownerFin448=function(text){if(window.finAdmin438)finAdmin438();panelScroll448(text);};
+ window.ownerTools448=function(text){if(window.finOwner439)finOwner439();panelScroll448(text);};
+ window.ownerVerify448=async function(){
+  await ensureAdmin448();
+  if(window.adminVerifyListV5)adminVerifyListV5();
+  setTimeout(function(){scrollTo448(document.getElementById('verifyReqBox'));},350);
+ };
+ /* المنح السريع: بحث مستخدم ثم منح VIP / كوينز / ماسات مباشرة */
+ window.qgSearch448=async function(){
+  var q=(document.getElementById('qgQ448')||{}).value||'';
+  try{
+   var j=await api('/api/owner/search?q='+encodeURIComponent(q.trim()));
+   window._qgList448=j.users||[];
+   var box=document.getElementById('qgResults448');
+   if(box)box.innerHTML=window._qgList448.length?window._qgList448.map(function(u,i){
+    return '<button class="qgRes448" onclick="qgPick448('+i+')">'+esc(u.name)+' @'+esc(u.username)
+     +' • ID '+u.id+(u.vip?' • 👑 VIP'+u.vip:'')+' • 🪙 '+(u.coins||0)+' • 💎 '+(u.diamonds||0)+'</button>';
+   }).join(''):'<p class="mut">لا نتائج</p>';
+  }catch(e){toast(e.message);}
+ };
+ window.qgPick448=function(i){
+  var u=(window._qgList448||[])[i];if(!u)return;
+  window._qg448=u;
+  var t=document.getElementById('qgTarget448');
+  if(t)t.textContent='المستهدف: '+u.name+' @'+u.username+' • ID '+u.id
+   +(u.vip?' • 👑 VIP'+u.vip:'')+' • رصيده 🪙 '+(u.coins||0)+' 💎 '+(u.diamonds||0);
+ };
+ function qgTarget448(){
+  if(!window._qg448){toast('ابحث واختر مستخدم أولًا');return null;}
+  return window._qg448;
+ }
+ window.qgBalance448=async function(cs,ds){
+  var u=qgTarget448();if(!u)return;
+  var coins=cs*Math.abs(Math.floor(+((document.getElementById('qgCoins448')||{}).value)||0));
+  var dia=ds*Math.abs(Math.floor(+((document.getElementById('qgDia448')||{}).value)||0));
+  if(!coins&&!dia)return toast(cs?'اكتب كمية الكوينز':'اكتب كمية الماسات');
+  var reason=(((document.getElementById('qgReason448')||{}).value)||'').trim();
+  if(reason.length<2)return toast('اكتب سبب المنح/الخصم');
+  var what=(coins?('🪙 كوينز '+(coins>0?'+':'')+coins):'')+(dia?(' 💎 ماسات '+(dia>0?'+':'')+dia):'');
+  if(!confirm(((coins>0||dia>0)?'منح ':'خصم ')+what+'\nلـ '+u.name+' (ID '+u.id+')\nالسبب: '+reason+'\nتأكيد؟'))return;
+  try{
+   var j=await api('/api/admin/balance',{id:u.id,coins:coins,diamonds:dia,reason:reason,confirm:true});
+   toast('تم ✓ '+u.name+' رصيده الآن 🪙 '+j.user.coins+' • 💎 '+j.user.diamonds);
+   u.coins=j.user.coins;u.diamonds=j.user.diamonds;
+   var t=document.getElementById('qgTarget448');
+   if(t)t.textContent='المستهدف: '+u.name+' • ID '+u.id+' • رصيده 🪙 '+u.coins+' 💎 '+u.diamonds;
+   ownerSummary448(false);
+  }catch(e){toast(e.message);}
+ };
+ window.qgVip448=async function(){
+  var u=qgTarget448();if(!u)return;
+  var v=+((document.getElementById('qgVip448')||{}).value)||0;
+  var days=Math.max(0,Math.floor(+((document.getElementById('qgDays448')||{}).value)||0));
+  if(!confirm((v?('منح 👑 VIP'+v+(days?' لمدة '+days+' يوم':' دائمًا')):'إزالة VIP')
+   +'\nلـ '+u.name+' (ID '+u.id+')\nتأكيد؟'))return;
+  try{
+   await api('/api/admin/vip-grant',{id:u.id,vip:v,days:days});
+   toast(v?('تم منح '+u.name+' 👑 VIP'+v+' ✅'):('انشال VIP عن '+u.name));
+   u.vip=v;
+  }catch(e){toast(e.message);}
+ };
+ /* إصلاح زر إنهاء البلاغ (تصادم اسم adminReport مع التقارير) */
+ window.adminReportDone448=async function(id){
+  try{await api('/api/admin/report-done',{id:id});toast('انتهى البلاغ ✓');
+   if(window.loadAdmin)loadAdmin();}catch(e){toast(e.message);}
+ };
+ window.ownerGiftReverse448=async function(){
+  var id=prompt('رقم/معرف عملية الهدية المراد عكسها:');if(!id)return;
+  var reason=prompt('سبب عكس الهدية:');if(!reason||reason.trim().length<2)return toast('اكتب السبب');
+  if(!confirm('عكس الهدية '+id+' وإرجاع قيمتها للمرسل؟'))return;
+  try{await api('/api/owner/gift-reverse',{giftId:id.trim(),reason:reason.trim(),confirm:true});
+   toast('انعكست الهدية ↩️');}catch(e){toast(e.message);}
+ };
+ window.ownerForceLogout448=async function(){
+  var id=prompt('ID المستخدم لإنهاء كل جلساته:');if(!id)return;
+  if(!confirm('إنهاء كل جلسات المستخدم '+id+'؟'))return;
+  try{var j=await api('/api/owner/security/force-logout-user',{id:+id});
+   toast('انتهت '+j.revoked+' جلسة 🚪');}catch(e){toast(e.message);}
+ };
+ window.ownerSummary448=async function(manual){
+  if(!isAdm448())return;
+  try{
+   var j=await api('/api/owner/console448');
+   var chips=[['المستخدمون',j.users],['الغرف',j.rooms],['متصل الآن',j.online],
+    ['شحن يدوي معلق',j.manualPending],['سحب معلق',j.withdrawPending],
+    ['أرباح معلقة',j.earnPending],['توثيق هوية',j.kycPending],
+    ['طلبات توثيق',j.verifyPending],['بلاغات مفتوحة',j.reportsOpen],
+    ['تذاكر مفتوحة',j.ticketsOpen],['طلبات مدفوعة',j.paidOrders]];
+   var sum=document.getElementById('ownerSum448');
+   if(sum)sum.innerHTML=chips.map(function(c){
+    return '<div class="ownChip448"><b>'+c[1]+'</b><span>'+c[0]+'</span></div>';}).join('');
+   var pending=(j.manualPending||0)+(j.withdrawPending||0)+(j.kycPending||0)
+    +(j.verifyPending||0)+(j.reportsOpen||0)+(j.ticketsOpen||0);
+   var badge=document.getElementById('ownerBadge448');
+   if(badge){badge.hidden=!pending;badge.textContent=pending;}
+   var sub=document.getElementById('ownerSub448');
+   if(sub)sub.textContent=pending?('عندك '+pending+' طلب/بلاغ يحتاج مراجعة')
+    :'لوحة التحكم • المالية • الشحن • السحب • المستخدمون • الغرف';
+   if(manual&&window.toast)toast('تحدّث الملخص ✅');
+  }catch(e){if(manual&&window.toast)toast(e.message);}
+ };
+ window.openOwner448=function(){
+  if(!isAdm448()){if(window.toast)toast('إدارة التطبيق للمالك فقط 👑');return;}
+  if(window.showView)showView('me');
+  build448();
+  open448=true;
+  var grid=document.getElementById('accGrid443');
+  if(grid)grid.style.display='none';
+  var bar=document.getElementById('ownerBox448');
+  if(bar)bar.style.display='none';
+  document.querySelectorAll('#acc443 .accSec443').forEach(function(s){
+   s.style.display=(s.id==='accSec443-owner')?'block':'none';});
+  window.scrollTo(0,0);
+  try{history.pushState({acc448:'owner'},'','#account-owner');}catch(e){}
+  ownerSummary448(false);
+  ensureAdmin448();
+ };
+ /* الرجوع لأي مربع/الشبكة يخفي قسم الإدارة ويعيد الشريط */
+ var _openAcc448=window.openAcc443;
+ if(_openAcc448)window.openAcc443=function(key){
+  open448=false;
+  var sec=document.getElementById('accSec443-owner');
+  if(sec)sec.style.display='none';
+  var bar=document.getElementById('ownerBox448');
+  if(bar)bar.style.display=key?'none':'flex';
+  _openAcc448(key);
+ };
+ var _goAcc448=window.goAcc444;
+ if(_goAcc448)window.goAcc444=function(key){
+  if(key==='owner'){openOwner448();return;}
+  _goAcc448(key);
+ };
+ window.addEventListener('popstate',function(e){
+  if(e.state&&e.state.acc448==='owner')openOwner448();
+ });
+ /* روابط الإدارة القديمة تقود للخانة الجديدة بدل دفنها في الملف */
+ var _hub448=window.hub440;
+ if(_hub448)window.hub440=function(){
+  _hub448();
+  if(!isAdm448())return;
+  document.querySelectorAll('#panel button').forEach(function(b){
+   if((b.textContent||'').includes('لوحة الإدارة')){
+    b.textContent='👑 إدارة التطبيق';
+    b.setAttribute('onclick','closePanel();openOwner448()');
+   }
+  });
+ };
+ function fix448(){
+  var chip=document.getElementById('verChip442');
+  if(chip&&chip.textContent!=='إصدار 4.48.0')chip.textContent='إصدار 4.48.0';
+  if(!isAdm448()){
+   var bar=document.getElementById('ownerBox448');
+   if(bar)bar.remove();
+   var sec=document.getElementById('accSec443-owner');
+   if(sec)sec.remove();
+   var root=document.getElementById('acc443');
+   if(root)root.classList.remove('owner448');
+   return;
+  }
+  var v=document.getElementById('v-me');
+  if(v&&v.classList.contains('on'))build448();
+  document.querySelectorAll('#accJump444 button').forEach(function(b){
+   if((b.textContent||'').includes('الإدارة والإشراف')){
+    b.textContent='👑 إدارة التطبيق';
+    b.setAttribute('onclick','openOwner448()');
+   }
+  });
+ }
+ setInterval(function(){try{fix448();}catch(e){}},800);
+ fix448();
+ /* عدّاد الطلبات المعلقة على الشريط يتحدث كل دقيقة وأنت في حسابي */
+ setInterval(function(){
+  var v=document.getElementById('v-me');
+  if(isAdm448()&&v&&v.classList.contains('on'))ownerSummary448(false);
+ },60000);
+ setTimeout(function(){if(isAdm448())ownerSummary448(false);},3000);
+ /* رابط مباشر #account-owner */
+ if(location.hash==='#account-owner'){
+  var tries448=0,t448=setInterval(function(){
+   tries448++;
+   if(isAdm448()&&document.getElementById('acc443')){clearInterval(t448);openOwner448();}
+   else if(tries448>30)clearInterval(t448);
+  },400);
+ }
 })();
 </script>
 </body></html>
