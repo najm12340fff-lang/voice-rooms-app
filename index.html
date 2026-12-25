@@ -1576,7 +1576,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.53.1';
+const APP_VERSION='4.53.2';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7725,7 +7725,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.53.1';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.53.2';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8035,7 +8035,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.53.1';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.53.2';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8519,7 +8519,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.53.1')chip.textContent='إصدار 4.53.1';
+  if(chip&&chip.textContent!=='إصدار 4.53.2')chip.textContent='إصدار 4.53.2';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8933,7 +8933,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.53.1')chip.textContent='إصدار 4.53.1';
+  if(chip&&chip.textContent!=='إصدار 4.53.2')chip.textContent='إصدار 4.53.2';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9450,7 +9450,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.1: إكمال نقاط الهدايا — منع تكرار كل المسارات، جماعية باللوح الجديد، إخفاء إدارة قديمة عن غير المالك ===== */
+/* ===== 4.53.2: إكمال نقاط الهدايا — منع تكرار كل المسارات، جماعية باللوح الجديد، إخفاء إدارة قديمة عن غير المالك ===== */
 (function(){
  function guard451(name){var f=window[name];if(typeof f!=='function'||f._g451)return;
   var busy=false;var w=function(){if(busy)return;busy=true;
@@ -9469,7 +9469,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.1: قسم الإيموجيات مثل فيديو نجم — لوح داكن أسفل الغرفة،
+/* ===== 4.53.2: قسم الإيموجيات مثل فيديو نجم — لوح داكن أسفل الغرفة،
    تبويبات فئات فوق (المختار بالذهبي)، شبكة كبيرة 5 أعمدة × 3 صفوف،
    صفحات بنقاط وسحب، والإيموجي يظهر كبيرًا متحركًا فوق مقعد المرسل
    يراه الجميع ثم يختفي. إيموجياتنا وتصميمنا، لا رسوم تطبيق آخر.
@@ -9506,7 +9506,7 @@ setInterval(()=>{
  +'.emMode452{display:block;margin:4px auto 0;background:rgba(255,255,255,.10);color:#e9e2ff;border:0;border-radius:999px;padding:5px 14px;font-size:12.5px;font-weight:700;cursor:pointer}'
  +'.emMode452.on{background:rgba(245,197,24,.28);color:#ffe9a8}'
  +'#seats .seat,#hostSeat .seat{position:relative}'
- +'.seatEmoji452{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:28px;line-height:1;'
+ +'.seatEmoji452{position:absolute;top:-22px;left:50%;transform:translateX(-50%);font-size:38px;line-height:1;'
  +'pointer-events:none;z-index:40;filter:drop-shadow(0 6px 14px rgba(0,0,0,.55));animation:seatEm452 2.3s cubic-bezier(.2,1.4,.4,1) both}'
  +'@keyframes seatEm452{0%{transform:translateX(-50%) scale(0) rotate(-14deg);opacity:0}'
  +'16%{transform:translateX(-50%) scale(1.25) rotate(7deg);opacity:1}'
@@ -9515,7 +9515,7 @@ setInterval(()=>{
  +'62%{transform:translateX(-50%) translateY(0) scale(1) rotate(3deg)}'
  +'80%{transform:translateX(-50%) translateY(-5px) scale(1.03);opacity:1}'
  +'100%{transform:translateX(-50%) translateY(-16px) scale(.85);opacity:0}}'
- +'@media(max-width:360px){.emPage452 button{font-size:36px}.seatEmoji452{font-size:24px;top:-18px}}';
+ +'@media(max-width:360px){.emPage452 button{font-size:36px}.seatEmoji452{font-size:33px;top:-18px}}';
  document.head.appendChild(sty);
 
  function pages452(list){var out=[];for(var i=0;i<list.length;i+=15)out.push(list.slice(i,i+15));return out;}
@@ -9594,7 +9594,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.1: إصلاح إيموجيات 4.52.0 بعد فيديو نجم — كان غير جالس
+/* ===== 4.53.2: إصلاح إيموجيات 4.52.0 بعد فيديو نجم — كان غير جالس
    (المقاعد مقفلة وهو صاحب الغرفة) فالإيموجي يطير كبيرًا لوسط
    الشاشة فوق التكست، وحتى الجالس يُمسح إيموجيه عند أي مزامنة
    تعيد رسم المقاعد ويُقصّ أعلى الصف الأول بحاوية التمرير.
@@ -9667,7 +9667,7 @@ setInterval(()=>{
   recent453=recent453.filter(function(x){return Date.now()-x.at<1500;});
   var d=document.createElement('span');
   d.className='seatEmoji453';d.textContent=m.emoji;
-  d.style.fontSize=(a.kind==='seat'?'38px':'34px');
+  d.style.fontSize=(a.kind==='seat'?'52px':'46px');
   document.body.appendChild(d);
   place453(d,a);
   var iv=setInterval(function(){place453(d,a);},120);
