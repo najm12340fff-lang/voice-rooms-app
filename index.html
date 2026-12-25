@@ -1204,8 +1204,7 @@ let giftCatFilter='all';
 window.setGiftCat=function(c){giftCatFilter=c;loadStore();};
 const _giftsHtml=giftsSectionHtml;
 giftsSectionHtml=async function(){const html=await _giftsHtml();if(!html)return html;
- const cats=[['all','الكل'],['simple','بسيطة'],['medium','متوسطة'],['premium','مميزة'],
- ['seasonal','موسمية'],['animated','متحركة'],['group','جماعية'],['rare','نادرة 🌟'],['room','خاصة بالغرف 🏰']];
+ const cats=[['all','الكل'],['daily','اليومية'],['simple','العادية'],['premium','المميزة'],['rare','النادرة 🌟'],['legendary','الأسطورية 🐉'],['vip','VIP 👑'],['seasonal','المناسبات 🎉'],['medium','متوسطة'],['animated','متحركة'],['group','جماعية'],['room','خاصة بالغرف 🏰']];
  const chips='<div class="chips">'+cats.map(([k,t])=>'<button class="'+(giftCatFilter===k?'on':'')+
  '" onclick="setGiftCat(\''+k+'\')">'+t+'</button>').join('')+'</div>';
  const list=giftCatalog.filter(g=>giftCatFilter==='all'||g.cat===giftCatFilter||
@@ -1577,7 +1576,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.49.0';
+const APP_VERSION='4.50.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7725,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.49.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.50.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8036,7 +8035,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.49.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.50.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8472,7 +8471,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.49.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
+/* ===== 4.50.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
 (function(){
  var st=document.createElement('style');
  st.textContent=
@@ -8520,7 +8519,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.49.0')chip.textContent='إصدار 4.49.0';
+  if(chip&&chip.textContent!=='إصدار 4.50.0')chip.textContent='إصدار 4.50.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8570,7 +8569,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.49.0: خانة «إدارة التطبيق» في «حسابي» — للمالك/الأدمن فقط =====
+/* ===== 4.50.0: خانة «إدارة التطبيق» في «حسابي» — للمالك/الأدمن فقط =====
    شريط ذهبي عريض فوق المربعات الستة (لا يغيّر تصميمها) يفتح قسم إدارة
    كاملًا: ملخص عدّادات من الخادم، كل أدوات المالك الحالية مجمعة، وبطاقة
    لوحة الإدارة الحقيقية منقولة كما هي داخل القسم. غير المالك/الأدمن لا
@@ -8934,7 +8933,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.49.0')chip.textContent='إصدار 4.49.0';
+  if(chip&&chip.textContent!=='إصدار 4.50.0')chip.textContent='إصدار 4.50.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -8974,6 +8973,435 @@ setInterval(()=>{
    else if(tries448>30)clearInterval(t448);
   },400);
  }
+})();
+</script>
+<script>
+/* ===== 4.50.0: قسم الهدايا — تصميم لوح الصورة (أسود، شريط برتقالي،
+   صور دائرية متداخلة + «الكل»، تبويبات بخط برتقالي، شبكة 4 أعمدة
+   بإطار ذهبي للمختارة، رصيد كبسولي وزر إرسال متدرج) + أمر تطوير
+   الهدايا كاملًا: فئات اليومية/العادية/المميزة/النادرة/الأسطورية/
+   VIP/المناسبات، ندرة على البطاقة، معاينة وتأكيد وإجمالي وتحقق
+   رصيد، منع ضغط متكرر، سجل، وإدارة مالك كاملة. الوظائف الحقيقية
+   نفسها: نفس الكتالوج والأسعار والإرسال الخادمي. ===== */
+(function(){
+ var _close450=window.closePanel;
+ if(typeof _close450==='function')window.closePanel=function(){
+  var p=document.getElementById('panel');if(p)p.classList.remove('giftSheet450');
+  return _close450.apply(this,arguments);};
+ var CATS450=[['all','الكل'],['daily','اليومية'],['simple','العادية'],['premium','المميزة'],
+  ['rare','النادرة'],['legendary','الأسطورية'],['vip','VIP'],['seasonal','المناسبات'],
+  ['medium','متوسطة'],['animated','متحركة ✨'],['group','جماعية'],['room','خاصة بالغرف 🏰']];
+ var RAR450={daily:'يومية ☀️',normal:'عادية',premium:'مميزة 💎',rare:'نادرة 🌟',
+  legendary:'أسطورية 🐉',vip:'VIP 👑',occasion:'مناسبات 🎉'};
+ var st450={cat:'all',sel:null,qty:1,toId:0,toName:'',all:false,sending:false,people:[]};
+ function fmt450(n){n=+n||0;return n>=1000000?(n/1000000).toFixed(1).replace(/\.0$/,'')+'M':
+  n>=1000?(n/1000).toFixed(1).replace(/\.0$/,'')+'K':String(n);}
+ function coin450(){return '<span class="coin450">🪙</span>';}
+ var css=document.createElement('style');css.id='v450gifts';
+ css.textContent=
+ '#panel.giftSheet450{left:0;right:0;bottom:0;border-radius:24px 24px 0 0;background:#101012;color:#fff;'
+ +'max-height:88vh;padding:0 0 calc(10px + env(safe-area-inset-bottom));overflow-y:auto;'
+ +'animation:sheetUp436 .32s cubic-bezier(.2,1.2,.4,1) both;box-shadow:0 -12px 44px rgba(0,0,0,.65)}'
+ +'.giftTop450{display:flex;align-items:center;justify-content:space-between;gap:10px;'
+ +'background:linear-gradient(90deg,#f97316,#ef4444,#ec4899);padding:13px 16px;border-radius:24px 24px 0 0}'
+ +'.giftTop450 b{font-size:19px;font-weight:900;color:#fff;text-shadow:0 1px 6px rgba(0,0,0,.35)}'
+ +'.giftTop450 .arr450{width:38px;height:38px;border-radius:50%;background:rgba(255,255,255,.22);'
+ +'color:#fff;font-size:19px;font-weight:900;flex:0 0 auto}'
+ +'.giftTop450 .hist450{background:rgba(0,0,0,.28);color:#fff;border-radius:18px;padding:8px 12px;font-weight:800;font-size:12.5px}'
+ +'.giftLvl450{padding:8px 16px 0;color:#fbbf24;font-size:12px;font-weight:800}'
+ +'.giftLvl450 .lvlBar436{margin:5px 0 2px}'
+ +'.giftPeople450{display:flex;align-items:center;gap:10px;padding:12px 16px 4px}'
+ +'.giftAvs450{display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;padding:4px 2px;flex:1}'
+ +'.giftAv450{width:46px;height:46px;border-radius:50%;flex:0 0 auto;margin-inline-start:-12px;'
+ +'border:2.5px solid #101012;background:#3b0764;color:#fff;font-size:19px;font-weight:900;'
+ +'display:flex;align-items:center;justify-content:center;overflow:hidden;padding:0;position:relative}'
+ +'.giftAv450:first-child{margin-inline-start:0}'
+ +'.giftAv450 img{width:100%;height:100%;object-fit:cover}'
+ +'.giftAv450.on{border-color:#f5c518;box-shadow:0 0 0 2px #f5c518;z-index:2}'
+ +'.giftAll450{flex:0 0 auto;background:#26262b;color:#fff;border:1.5px solid rgba(255,255,255,.25);'
+ +'border-radius:24px;padding:11px 18px;font-weight:900;font-size:14px}'
+ +'.giftAll450.on{background:linear-gradient(90deg,#f97316,#ec4899);border-color:transparent}'
+ +'.giftToName450{padding:2px 16px 0;color:#d4d4d8;font-size:12.5px;font-weight:700}'
+ +'.giftTabs450{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;padding:10px 12px 0;'
+ +'border-bottom:1px solid rgba(255,255,255,.10)}'
+ +'.giftTabs450 button{flex:0 0 auto;background:none;color:#a1a1aa;font-weight:800;font-size:14.5px;'
+ +'padding:8px 11px;border-bottom:3px solid transparent;border-radius:0}'
+ +'.giftTabs450 button.on{color:#fff;border-bottom-color:#f97316}'
+ +'.giftGrid450{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;padding:13px 14px 4px}'
+ +'@media(max-width:360px){.giftGrid450{grid-template-columns:repeat(3,1fr)}}'
+ +'.giftCard450{background:#1c1c20;border:1.5px solid rgba(255,255,255,.07);border-radius:17px;'
+ +'padding:11px 4px 9px;text-align:center;color:#fff;position:relative;min-height:118px;'
+ +'display:flex;flex-direction:column;align-items:center;gap:2px}'
+ +'.giftCard450.sel{border-color:#f5c518;box-shadow:0 0 0 1.5px #f5c518,0 6px 20px rgba(245,197,24,.25);background:#26221a}'
+ +'.giftCard450 .gi{font-size:40px;line-height:1.15;height:48px;display:flex;align-items:center}'
+ +'.giftCard450 .gi img{width:48px;height:48px;object-fit:contain}'
+ +'.giftCard450 .gi.anim450{animation:giftBounce450 1.15s ease-in-out infinite}'
+ +'@keyframes giftBounce450{0%,100%{transform:translateY(0) scale(1)}50%{transform:translateY(-6px) scale(1.09)}}'
+ +'.giftCard450 b{font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}'
+ +'.giftCard450 .pr450{color:#fbbf24;font-size:12px;font-weight:900}'
+ +'.giftCard450 .rar450{color:#a1a1aa;font-size:10px;font-weight:700}'
+ +'.giftCard450 .feat450{position:absolute;top:6px;inset-inline-start:6px;background:linear-gradient(90deg,#f97316,#ec4899);'
+ +'color:#fff;font-size:9.5px;font-weight:900;border-radius:9px;padding:2px 7px}'
+ +'.giftCard450 .send450{margin-top:5px;background:rgba(255,255,255,.10);color:#fff;border-radius:13px;'
+ +'padding:5px 16px;font-size:11.5px;font-weight:900}'
+ +'.giftCard450.sel .send450{background:linear-gradient(90deg,#ec4899,#f97316)}'
+ +'.giftPrev450{margin:10px 14px 0;background:#1c1c20;border:1px solid rgba(245,197,24,.35);'
+ +'border-radius:17px;padding:10px 14px;display:flex;align-items:center;gap:12px}'
+ +'.giftPrev450 .pi{font-size:42px}.giftPrev450 .pi img{width:48px;height:48px;object-fit:contain}'
+ +'.giftPrev450 .pi.anim450{animation:giftBounce450 1.15s ease-in-out infinite}'
+ +'.giftPrev450 .pt{flex:1;font-size:13px;line-height:1.65}.giftPrev450 .pt b{font-size:15px}'
+ +'.giftPrev450 .warn450{color:#f87171;font-weight:900}'
+ +'.giftBar450{display:flex;align-items:center;gap:10px;padding:13px 14px 4px}'
+ +'.giftBal450{display:flex;align-items:center;gap:6px;background:#26262b;color:#fbbf24;'
+ +'border-radius:24px;padding:11px 15px;font-weight:900;font-size:15px;flex:0 0 auto}'
+ +'.giftQty450{display:flex;align-items:center;gap:7px;background:#26262b;border-radius:24px;padding:5px 9px}'
+ +'.giftQty450 button{width:31px;height:31px;border-radius:50%;background:rgba(255,255,255,.14);'
+ +'color:#fff;font-size:17px;font-weight:900}'
+ +'.giftQty450 b{min-width:24px;text-align:center;font-size:15px}'
+ +'.giftQuick450{display:flex;gap:4px}.giftQuick450 button{background:#26262b;color:#d4d4d8;'
+ +'border-radius:13px;padding:7px 8px;font-size:11px;font-weight:900}'
+ +'@media(max-width:430px){.giftQuick450{display:none}}'
+ +'.giftSend450{flex:1;background:linear-gradient(90deg,#ec4899,#f97316);color:#fff;font-weight:900;'
+ +'font-size:17px;border-radius:26px;padding:14px 10px;box-shadow:0 8px 24px rgba(236,72,153,.4)}'
+ +'.giftSend450:disabled{opacity:.55}'
+ +'.giftFx450{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;'
+ +'justify-content:center;pointer-events:none;z-index:9999}'
+ +'.giftFx450 .fxI{font-size:110px;animation:giftFxPop450 2.6s ease both;filter:drop-shadow(0 14px 34px rgba(245,197,24,.55))}'
+ +'.giftFx450 .fxI img{width:130px;height:130px;object-fit:contain}'
+ +'@keyframes giftFxPop450{0%{transform:scale(.3) translateY(70px);opacity:0}'
+ +'22%{transform:scale(1.18) translateY(0);opacity:1}38%{transform:scale(1)}'
+ +'78%{transform:scale(1) translateY(-12px);opacity:1}100%{transform:scale(.92) translateY(-46px);opacity:0}}'
+ +'.giftFx450 .fxT{background:linear-gradient(90deg,#7c2d12,#db2777,#f5c518);color:#fff;font-weight:900;'
+ +'font-size:17px;padding:11px 26px;border-radius:32px;margin-top:12px;animation:giftFxPop450 2.6s ease both}'
+ +'.gm450 .row450{display:flex;gap:8px;flex-wrap:wrap;align-items:center}'
+ +'.gm450 input,.gm450 select{background:rgba(255,255,255,.09);color:#fff;border:1px solid rgba(255,255,255,.18);'
+ +'border-radius:12px;padding:9px 11px;font-size:14px}'
+ +'.gm450 .giftRow450{display:flex;align-items:center;gap:10px;background:rgba(255,255,255,.05);'
+ +'border:1px solid rgba(255,255,255,.09);border-radius:15px;padding:9px 11px;margin:7px 0}'
+ +'.gm450 .giftRow450 .gi{font-size:30px}.gm450 .giftRow450 img{width:38px;height:38px;object-fit:contain}'
+ +'.gm450 button{background:rgba(255,255,255,.12);color:#fff;border-radius:12px;padding:8px 12px;font-weight:800;font-size:12.5px}'
+ +'.gm450 .main450{background:linear-gradient(90deg,#ec4899,#f97316);font-size:14px;padding:11px 18px}'
+ +'.gm450 label{font-size:12px;color:#d4d4d8;font-weight:700;display:flex;flex-direction:column;gap:4px}';
+ document.head.appendChild(css);
+
+ function people450(toId,toName){
+  var list=[];
+  if(typeof lastSync!=='undefined'&&lastSync&&lastSync.users)
+   list=lastSync.users.filter(function(u){return u.userId&&me&&u.userId!==me.id;})
+    .map(function(u){return{id:u.userId,name:u.name,avatar:u.avatar||'',emoji:u.avatarEmoji||'',color:u.color||'#7c3aed'};});
+  if(!list.length&&typeof peopleCache!=='undefined')
+   list=(peopleCache||[]).map(function(u){return{id:u.id,name:u.name,avatar:u.avatar||'',emoji:u.avatarEmoji||'',color:u.color||'#7c3aed'};});
+  if(toId&&!list.some(function(u){return u.id===toId;}))
+   list.unshift({id:toId,name:toName||'العضو',avatar:'',emoji:'',color:'#7c3aed'});
+  var seen={};return list.filter(function(u){if(seen[u.id])return false;seen[u.id]=1;return true;}).slice(0,30);
+ }
+ window.openGiftPanel=async function(toId,toName){
+  if(!me)return toast('سجل دخولك أول');
+  try{await loadGiftData();}catch(e){return toast(e.message);}
+  st450={cat:'all',sel:null,qty:1,toId:toId||0,toName:toName||'',all:false,sending:false,
+   people:people450(toId,toName)};
+  if(!st450.toId&&st450.people.length){st450.toId=st450.people[0].id;st450.toName=st450.people[0].name;}
+  var d=(typeof lastSync!=='undefined'&&lastSync)||{},pts=d.roomPoints||0,
+   prev=d.roomLevelPrev||0,next=d.roomLevelNext;
+  var pct=next?Math.min(100,Math.round((pts-prev)/Math.max(1,next-prev)*100)):100;
+  var inRoom=!!(typeof curRoom!=='undefined'&&curRoom&&d.roomId===curRoom);
+  panel('<div class="giftTop450"><b>'+coin450()+' عملات الهدايا</b>'
+   +'<span style="display:flex;gap:8px;align-items:center">'
+   +(me.isOwner?'<button class="hist450" onclick="giftMgr450()">⚙️ إدارة الهدايا</button>':'')
+   +'<button class="hist450" onclick="giftHistory450()">🕘 سجلّي</button>'
+   +'<button class="arr450" title="شحن عملات" onclick="giftTopup450()">‹</button></span></div>'
+   +(inRoom?'<div class="giftLvl450">⭐ مستوى الغرفة LV.'+(d.roomLevel||1)+' • 🏆 '+fmt450(pts)+' نقطة'
+     +(next?' • باقي '+fmt450(next-pts)+' للمستوى الجاي':' • أعلى مستوى 👑')
+     +'<div class="lvlBar436"><i style="width:'+pct+'%"></i></div></div>':'')
+   +'<div class="giftPeople450"><div class="giftAvs450" id="giftAvs450"></div>'
+   +'<button class="giftAll450" id="giftAll450" onclick="giftAllToggle450()">🎙️ الكل</button></div>'
+   +'<div class="giftToName450" id="giftToName450"></div>'
+   +'<div class="giftTabs450" id="giftTabs450"></div>'
+   +'<div class="giftGrid450" id="giftGrid450"></div>'
+   +'<div id="giftPrev450"></div>'
+   +'<div class="giftBar450">'
+   +'<button class="giftBal450" title="شحن عملات" onclick="giftTopup450()">'+coin450()
+   +'<span id="giftBal450">'+fmt450(me.coins||0)+'</span> ‹</button>'
+   +'<span class="giftQty450"><button onclick="giftQty450(-1)">−</button>'
+   +'<b id="giftQtyVal450">1</b><button onclick="giftQty450(1)">+</button></span>'
+   +'<span class="giftQuick450">'+[1,5,10,50,99].map(function(n){
+      return '<button onclick="giftQtySet450('+n+')">×'+n+'</button>';}).join('')+'</span>'
+   +'<button class="giftSend450" id="giftSendBtn450" onclick="giftSend450()">إرسال</button></div>');
+  var p=document.getElementById('panel');
+  if(p){p.classList.add('giftSheet450');p.classList.remove('giftSheet436');}
+  render450();
+ };
+ function render450(){
+  var avs=document.getElementById('giftAvs450');if(!avs)return;
+  avs.innerHTML=st450.people.map(function(u){
+   return '<button class="giftAv450'+(!st450.all&&st450.toId===u.id?' on':'')+'" title="'+esc(u.name)+'"'
+    +' onclick="giftTo450('+u.id+')" style="background:'+esc(u.color)+'">'
+    +(u.avatar?'<img src="'+esc(u.avatar)+'" alt="">':esc(u.emoji||(u.name||'⭐')[0]))+'</button>';}).join('')
+   ||'<span style="color:#a1a1aa;font-size:13px">لا أعضاء بعد</span>';
+  var all=document.getElementById('giftAll450');
+  if(all)all.className='giftAll450'+(st450.all?' on':'');
+  var tn=document.getElementById('giftToName450');
+  if(tn)tn.textContent=st450.all?'🎙️ الإرسال: لكل أعضاء الغرفة (هدية جماعية)'
+   :(st450.toName?'🎁 الإرسال إلى: '+st450.toName:'اختر العضو من الصور فوق');
+  var cats=CATS450.slice();
+  (giftCatalog||[]).forEach(function(g){
+   if(g.cat&&!cats.some(function(c){return c[0]===g.cat;}))cats.push([g.cat,g.cat]);});
+  document.getElementById('giftTabs450').innerHTML=cats.map(function(c){
+   return '<button class="'+(st450.cat===c[0]?'on':'')+'" onclick="giftCat450(\''+c[0]+'\')">'
+    +esc(c[1])+'</button>';}).join('');
+  var list=(giftCatalog||[]).filter(function(g){
+   return st450.cat==='all'||g.cat===st450.cat||(st450.cat==='animated'&&g.animated);});
+  document.getElementById('giftGrid450').innerHTML=list.map(function(g){
+   return '<div class="giftCard450'+(st450.sel===g.id?' sel':'')+'" onclick="giftSel450(\''+g.id+'\')">'
+    +(g.featured?'<span class="feat450">مميزة ⭐</span>':'')
+    +'<div class="gi'+(g.animated?' anim450':'')+'">'
+    +(g.image?'<img src="'+esc(g.image)+'" alt="">':esc(g.icon))+'</div>'
+    +'<b>'+esc(g.title)+'</b>'
+    +'<span class="pr450">'+coin450()+' '+(g.cost?fmt450(g.cost):'مجانية')+'</span>'
+    +'<span class="rar450">'+esc(RAR450[g.rarity]||'')+(g.minVip?' • VIP'+g.minVip+' 👑':'')
+    +(g.minLevel?' • مستوى '+g.minLevel:'')+'</span>'
+    +'<button class="send450" onclick="event.stopPropagation();giftSel450(\''+g.id+'\',true)">إرسال</button>'
+    +'</div>';}).join('')
+   ||'<p style="color:#a1a1aa;grid-column:1/-1;text-align:center">لا هدايا بهذا التصنيف</p>';
+  var q=document.getElementById('giftQtyVal450');if(q)q.textContent=st450.qty;
+  var bal=document.getElementById('giftBal450');if(bal)bal.textContent=fmt450(me?me.coins||0:0);
+  renderPrev450();
+ }
+ function selGift450(){return (giftCatalog||[]).find(function(g){return g.id===st450.sel;});}
+ function renderPrev450(){
+  var box=document.getElementById('giftPrev450');if(!box)return;
+  var g=selGift450();
+  if(!g){box.innerHTML='';return;}
+  var total=g.cost*st450.qty,balance=me?me.coins||0:0;
+  var enough=st450.all||balance>=total;
+  box.innerHTML='<div class="giftPrev450"><div class="pi'+(g.animated?' anim450':'')+'">'
+   +(g.image?'<img src="'+esc(g.image)+'" alt="">':esc(g.icon))+'</div>'
+   +'<div class="pt"><b>'+esc(g.title)+'</b> ×'+st450.qty+'<br>'
+   +'إلى: <b>'+esc(st450.all?'كل أعضاء الغرفة 🎙️':(st450.toName||'—'))+'</b><br>'
+   +'الإجمالي: '+coin450()+' <b>'+fmt450(total)+'</b> كوينز • رصيدك '+fmt450(balance)
+   +(enough?'':'<br><span class="warn450">رصيدك ما يكفي — اشحن من زر العملات تحت</span>')
+   +'</div></div>';
+ }
+ window.giftCat450=function(c){st450.cat=c;render450();};
+ window.giftSel450=function(id,scroll){st450.sel=id;render450();
+  if(scroll){var b=document.getElementById('giftSendBtn450');
+   if(b)b.scrollIntoView({behavior:'smooth',block:'center'});}};
+ window.giftTo450=function(id){var u=st450.people.find(function(x){return x.id===id;});
+  st450.all=false;st450.toId=id;st450.toName=u?u.name:'';render450();};
+ window.giftAllToggle450=function(){
+  if(!(typeof curRoom!=='undefined'&&curRoom))return toast('الهدية الجماعية من داخل الغرفة 🎙️');
+  st450.all=!st450.all;render450();};
+ window.giftQty450=function(d){st450.qty=Math.max(1,Math.min(99,st450.qty+d));render450();};
+ window.giftQtySet450=function(n){st450.qty=Math.max(1,Math.min(99,n));render450();};
+ window.giftTopup450=function(){closePanel();
+  if(window.goWallet442)goWallet442();else if(window.goStore)goStore();};
+ window.giftSend450=async function(){
+  if(st450.sending)return; /* منع تكرار الإرسال بالضغط المتكرر */
+  var g=selGift450();if(!g)return toast('اختر هدية أول 🎁');
+  if(!st450.all&&!st450.toId)return toast('اختر العضو أول');
+  var total=g.cost*st450.qty;
+  if(!st450.all&&(me.coins||0)<total)return toast('رصيدك ما يكفي، اشحن كوينز من المتجر');
+  if(total>0&&typeof askPin==='function'&&!askPin(total))return;
+  if(!confirm('تأكيد إرسال '+g.icon+' '+g.title+' ×'+st450.qty+' إلى '
+   +(st450.all?'كل أعضاء الغرفة':st450.toName)
+   +(total?' وخصم '+total+' كوينز':' مجانًا')+'؟'))return;
+  st450.sending=true;
+  var btn=document.getElementById('giftSendBtn450');
+  if(btn){btn.disabled=true;btn.textContent='جاري الإرسال…';}
+  try{
+   var j=(st450.all||g.cat==='group')
+    ?await api('/api/gifts/group',{giftId:g.id,roomId:(typeof curRoom!=='undefined'?curRoom:'')||''})
+    :await api('/api/gifts/send',{toId:st450.toId,giftId:g.id,qty:st450.qty,
+      roomId:(typeof curRoom!=='undefined'?curRoom:'')||''});
+   if(me)me.coins=j.coins;
+   toast('انرسلت الهدية 🎁 رصيدك '+j.coins+' كوينز');
+   closePanel();if(window.refreshTop)refreshTop();
+  }catch(e){toast(e.message);}
+  st450.sending=false;
+  if(btn){btn.disabled=false;btn.textContent='إرسال';}
+ };
+ /* سجل الهدايا: مرسلة/مستلمة، مرسل/مستلم، تاريخ، اسم وكمية */
+ window.giftHistory450=async function(){
+  var j;try{j=await api('/api/gifts');}catch(e){return toast(e.message);}
+  function rows(list,dir){return list&&list.length?list.map(function(g){
+   return '<div class="ordRow"><span>'+esc(g.icon||'🎁')+' <b>'+esc(g.title)+'</b>'
+    +(g.qty&&g.qty>1?' ×'+g.qty:'')+'<br><span class="mut">'
+    +(dir==='sent'?'إلى '+esc(g.toName):'من '+esc(g.fromName))+' • '
+    +new Date(g.at).toLocaleString('ar')+'</span></span><span>'
+    +(g.cost?fmt450(g.cost)+' كوينز':'مجانية')+'</span></div>';}).join('')
+   :'<p class="mut">لا شيء بعد</p>';}
+  panel('<h3>🕘 سجل الهدايا</h3><b>📤 أرسلتها</b>'+rows(j.sent,'sent')
+   +'<b>📥 وصلتني</b>'+rows(j.received,'recv')
+   +'<button class="btn2" onclick="openGiftPanel()">🎁 رجوع للهدايا</button>');
+  var p=document.getElementById('panel');
+  if(p)p.classList.remove('giftSheet450','giftSheet436');
+ };
+ /* مؤثر داخل الغرفة: حركة كبيرة + اسم المرسل والمستلم، بلا حجب صوت/محادثة */
+ function attachFx450(){
+  if(typeof socket==='undefined'||!socket||socket._giftFx450)return;
+  socket._giftFx450=true;
+  socket.on('gift',function(m){
+   if(!m||!(m.animated||(m.cost||0)>=500))return;
+   var d=document.createElement('div');d.className='giftFx450';
+   d.innerHTML='<div class="fxI">'+(m.image?'<img src="'+esc(m.image)+'" alt="">':esc(m.icon||'🎁'))+'</div>'
+    +'<div class="fxT">'+esc(m.fromName||'')+' أهدى '+esc(m.toName||'')+' '+esc(m.title||'')+'</div>';
+   document.body.appendChild(d);setTimeout(function(){d.remove();},2700);
+  });
+ }
+ setInterval(attachFx450,1500);attachFx450();
+
+ /* ===== إدارة الهدايا للمالك فقط ===== */
+ var mgr450={gifts:[],stats:{},editId:null,image:''};
+ window.giftMgr450=async function(){
+  if(!me||!me.isOwner)return toast('إدارة الهدايا للمالك فقط 👑');
+  var j;try{j=await api('/api/owner/gift-stats450');}catch(e){return toast(e.message);}
+  mgr450.gifts=j.gifts||[];mgr450.stats={};
+  (j.stats||[]).forEach(function(s){mgr450.stats[s.giftId]=s;});
+  mgr450.editId=null;mgr450.image='';
+  var t=j.totals||{};
+  panel('<div class="gm450"><h3>🎁 إدارة الهدايا — للمالك 👑</h3>'
+   +'<p class="mut">📤 مرسلة '+fmt450(t.sent)+' • 📥 مستلمة '+fmt450(t.received)
+   +' • الكمية '+fmt450(t.qty)+' • القيمة '+fmt450(t.value)+' كوينز</p>'
+   +'<p class="mut">🏆 أكثر المرسلين: '+((j.topSenders||[]).slice(0,3).map(function(u){
+      return esc(u.name)+' ('+fmt450(u.value)+')';}).join('، ')||'—')
+   +'<br>🎁 أكثر المستلمين: '+((j.topReceivers||[]).slice(0,3).map(function(u){
+      return esc(u.name)+' ('+fmt450(u.value)+')';}).join('، ')||'—')+'</p>'
+   +'<button class="main450" onclick="giftEdit450(null)">➕ إضافة هدية</button> '
+   +'<button onclick="openGiftPanel()">رجوع للهدايا</button>'
+   +'<div id="giftEditBox450"></div><div id="giftMgrList450"></div></div>');
+  var p=document.getElementById('panel');
+  if(p)p.classList.remove('giftSheet450','giftSheet436');
+  renderMgr450();
+ };
+ function catName450(c){var f=CATS450.find(function(x){return x[0]===c;});return f?f[1]:c;}
+ function renderMgr450(){
+  var box=document.getElementById('giftMgrList450');if(!box)return;
+  box.innerHTML=mgr450.gifts.map(function(g,i){
+   var s=mgr450.stats[g.id]||{sent:0,qty:0,value:0};
+   return '<div class="giftRow450"><span class="gi">'
+    +(g.image?'<img src="'+esc(g.image)+'" alt="">':esc(g.icon))+'</span>'
+    +'<span style="flex:1"><b>'+esc(g.title)+'</b> '+(g.enabled===false?'⏸️ موقوفة':'')
+    +(g.featured?' ⭐':'')+'<br><span class="mut">'+esc(catName450(g.cat))+' • '
+    +esc(RAR450[g.rarity]||'')+' • 🪙 '+fmt450(g.cost)+' • ترتيب '+g.sortOrder
+    +'<br>📤 أُرسلت '+fmt450(s.sent)+' (كمية '+fmt450(s.qty)+') • 📥 استُلمت '+fmt450(s.sent)
+    +' • قيمة '+fmt450(s.value)+'</span></span>'
+    +'<span class="row450"><button onclick="giftMove450(\''+g.id+'\',-1)">⬆️</button>'
+    +'<button onclick="giftMove450(\''+g.id+'\',1)">⬇️</button>'
+    +'<button onclick="giftEdit450(\''+g.id+'\')">✏️ تعديل</button>'
+    +'<button onclick="giftToggle450(\''+g.id+'\')">'+(g.enabled===false?'▶️ تفعيل':'⏸️ إيقاف')+'</button>'
+    +'<button onclick="giftDel450(\''+g.id+'\')">🗑️ حذف</button></span></div>';}).join('');
+ }
+ window.giftEdit450=function(id){
+  var g=id?mgr450.gifts.find(function(x){return x.id===id;}):null;
+  mgr450.editId=id;mgr450.image=g?(g.image||''):'';
+  var box=document.getElementById('giftEditBox450');if(!box)return;
+  function selOpts(list,val){return list.map(function(o){
+   return '<option value="'+o[0]+'"'+(o[0]===val?' selected':'')+'>'+esc(o[1])+'</option>';}).join('');}
+  box.innerHTML='<div class="card"><b>'+(g?'✏️ تعديل '+esc(g.title):'➕ هدية جديدة')+'</b>'
+   +'<div class="row450" style="margin-top:9px">'
+   +'<label>الاسم<input id="gmTitle450" value="'+esc(g?g.title:'')+'" maxlength="30"></label>'
+   +'<label>الأيقونة<input id="gmIcon450" value="'+esc(g?g.icon:'🎁')+'" maxlength="8" style="width:70px"></label>'
+   +'<label>السعر كوينز<input id="gmCost450" type="number" min="0" step="1" value="'+(g?g.cost:0)+'" style="width:110px"></label>'
+   +'<label>الفئة<select id="gmCat450">'+selOpts(CATS450.filter(function(c){return c[0]!=='all';}),g?g.cat:'premium')+'</select></label>'
+   +'<label>الندرة<select id="gmRar450">'+selOpts(Object.keys(RAR450).map(function(k){return[k,RAR450[k]];}),g?g.rarity:'normal')+'</select></label>'
+   +'<label>الترتيب<input id="gmOrd450" type="number" step="1" value="'+(g?g.sortOrder:999)+'" style="width:90px"></label>'
+   +'<label>أدنى مستوى<input id="gmLvl450" type="number" min="0" step="1" value="'+(g?g.minLevel||0:0)+'" style="width:90px"></label>'
+   +'<label>أدنى VIP<input id="gmVip450" type="number" min="0" max="10" step="1" value="'+(g?g.minVip||0:0)+'" style="width:80px"></label>'
+   +'</div><div class="row450" style="margin-top:9px">'
+   +'<label style="flex-direction:row;align-items:center"><input type="checkbox" id="gmAnim450"'+(g&&g.animated?' checked':'')+'> متحركة ✨</label>'
+   +'<label style="flex-direction:row;align-items:center"><input type="checkbox" id="gmFeat450"'+(g&&g.featured?' checked':'')+'> مميزة ⭐</label>'
+   +'<label style="flex-direction:row;align-items:center"><input type="checkbox" id="gmEn450"'+(!g||g.enabled!==false?' checked':'')+'> مفعّلة</label>'
+   +'<label>صورة/حركة (GIF/PNG/WebP)<input type="file" id="gmFile450" accept="image/gif,image/png,image/webp,image/jpeg" onchange="giftImg450(this)"></label>'
+   +(mgr450.image?'<img src="'+esc(mgr450.image)+'" style="width:46px;height:46px;object-fit:contain" alt="">'
+     +'<button onclick="giftImgClear450()">حذف الصورة</button>':'')
+   +'</div><div class="row450" style="margin-top:11px">'
+   +'<button class="main450" onclick="giftSave450()">💾 حفظ الهدية</button>'
+   +'<button onclick="document.getElementById(\'giftEditBox450\').innerHTML=\'\'">إلغاء</button>'
+   +'</div></div>';
+  box.scrollIntoView({behavior:'smooth'});
+ };
+ window.giftImg450=function(inp){
+  var f=inp.files&&inp.files[0];if(!f)return;
+  if(f.size>650000)return toast('الصورة كبيرة — اختر ملفًا أصغر من 650KB');
+  var r=new FileReader();
+  r.onload=function(){mgr450.image=String(r.result||'');toast('انرفعت الصورة، اضغط حفظ 💾');};
+  r.readAsDataURL(f);
+ };
+ window.giftImgClear450=function(){mgr450.image='';giftEdit450(mgr450.editId);};
+ function form450(){
+  return{title:document.getElementById('gmTitle450').value.trim(),
+   icon:document.getElementById('gmIcon450').value.trim()||'🎁',
+   cost:Math.floor(+document.getElementById('gmCost450').value||0),
+   cat:document.getElementById('gmCat450').value,
+   rarity:document.getElementById('gmRar450').value,
+   sortOrder:Math.floor(+document.getElementById('gmOrd450').value||0),
+   minLevel:Math.floor(+document.getElementById('gmLvl450').value||0),
+   minVip:Math.floor(+document.getElementById('gmVip450').value||0),
+   animated:document.getElementById('gmAnim450').checked,
+   featured:document.getElementById('gmFeat450').checked,
+   enabled:document.getElementById('gmEn450').checked,
+   image:mgr450.image};
+ }
+ async function saveGift450(g,body){
+  if(g&&g.custom)await api('/api/admin/gift-save',Object.assign({id:g.id},body));
+  else if(g)await api('/api/admin/gift-override439',Object.assign({id:g.id},body));
+  else await api('/api/admin/gift-save',body);
+ }
+ window.giftSave450=async function(){
+  var body=form450();
+  if(!body.title)return toast('اكتب اسم الهدية');
+  if(!(body.cost>=0))return toast('السعر غير صحيح');
+  var g=mgr450.editId?mgr450.gifts.find(function(x){return x.id===mgr450.editId;}):null;
+  try{await saveGift450(g,body);toast('انحفظت الهدية 🎁');giftMgr450();}
+  catch(e){toast(e.message);}
+ };
+ window.giftToggle450=async function(id){
+  var g=mgr450.gifts.find(function(x){return x.id===id;});if(!g)return;
+  try{
+   if(g.custom)await api('/api/admin/gift-save',{id:g.id,title:g.title,icon:g.icon,
+    cost:g.cost,cat:g.cat,rarity:g.rarity,featured:g.featured,sortOrder:g.sortOrder,
+    minLevel:g.minLevel||0,minVip:g.minVip||0,animated:g.animated,image:g.image||'',
+    enabled:g.enabled===false});
+   else await api('/api/admin/gift-override439',{id:g.id,enabled:g.enabled===false});
+   toast(g.enabled===false?'تفعّلت الهدية ▶️':'توقفت الهدية ⏸️');giftMgr450();
+  }catch(e){toast(e.message);}
+ };
+ window.giftDel450=async function(id){
+  var g=mgr450.gifts.find(function(x){return x.id===id;});if(!g)return;
+  if(!confirm('حذف هدية '+g.title+' من العرض؟'))return;
+  try{
+   if(g.custom)await api('/api/admin/gift-delete',{id:g.id});
+   else await api('/api/admin/gift-override439',{id:g.id,enabled:false,hidden:true});
+   toast('انحذفت الهدية 🗑️');giftMgr450();
+  }catch(e){toast(e.message);}
+ };
+ window.giftMove450=async function(id,dir){
+  var i=mgr450.gifts.findIndex(function(x){return x.id===id;});
+  var j=i+dir;if(i<0||j<0||j>=mgr450.gifts.length)return;
+  var a=mgr450.gifts[i],b=mgr450.gifts[j];
+  var oa=a.sortOrder,ob=b.sortOrder;
+  if(oa===ob){oa=i*10;ob=j*10;}
+  try{
+   await saveGift450(a,{title:a.title,icon:a.icon,cost:a.cost,cat:a.cat,rarity:a.rarity,
+    featured:a.featured,sortOrder:ob,minLevel:a.minLevel||0,minVip:a.minVip||0,
+    animated:a.animated,image:a.image||'',enabled:a.enabled!==false});
+   await saveGift450(b,{title:b.title,icon:b.icon,cost:b.cost,cat:b.cat,rarity:b.rarity,
+    featured:b.featured,sortOrder:oa,minLevel:b.minLevel||0,minVip:b.minVip||0,
+    animated:b.animated,image:b.image||'',enabled:b.enabled!==false});
+   giftMgr450();
+  }catch(e){toast(e.message);}
+ };
+ /* زر إدارة الهدايا داخل خانة «إدارة التطبيق» للمالك */
+ setInterval(function(){
+  if(!me||!me.isOwner)return;
+  var sec=document.getElementById('accSec443-owner');
+  if(sec&&!document.getElementById('giftMgrBtn450')){
+   var b=document.createElement('button');b.id='giftMgrBtn450';b.className='btn2';
+   b.textContent='🎁 إدارة الهدايا (إضافة • تعديل • ترتيب • إحصائيات)';
+   b.onclick=function(){giftMgr450();};
+   sec.insertBefore(b,sec.firstChild);
+  }
+ },1200);
 })();
 </script>
 </body></html>
