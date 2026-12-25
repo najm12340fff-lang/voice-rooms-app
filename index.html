@@ -178,7 +178,7 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
-const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role'];
+const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/event-save','/api/admin/task-cfg439','/api/admin/level-cfg439'];
 const _apiCache419={};
 async function api(path,body,_retry418){
  if(!body&&path==='/api/home'&&_apiCache419.home&&Date.now()-_apiCache419.home.at<2500)return _apiCache419.home.j;
@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.63.0';
+const APP_VERSION='4.64.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -4857,6 +4857,7 @@ setInterval(()=>{
   let out=list.map(t=>{
    const parts=[];if(t.coinsDelta)parts.push((t.coinsDelta>0?'+':'')+fmt(t.coinsDelta)+' 🪙');
    if(t.diamondsDelta)parts.push((t.diamondsDelta>0?'+':'')+fmt(t.diamondsDelta)+' 💎');
+   if(t.earnDelta)parts.push((t.earnDelta>0?'+':'')+fmt(t.earnDelta)+' أرباح 💰'); /* 4.64 */
    if(t.amount)parts.push(usdPrice429(t.amount)+' ('+(t.amount/100).toFixed(2)+' ر.س)');
    const mixed=(t.coinsDelta>0&&t.diamondsDelta<0)||(t.coinsDelta<0&&t.diamondsDelta>0);
    const plus=!mixed&&(t.coinsDelta>0||t.diamondsDelta>0);
@@ -7738,7 +7739,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.63.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.64.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8048,7 +8049,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.63.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.64.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8532,7 +8533,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.63.0')chip.textContent='إصدار 4.63.0';
+  if(chip&&chip.textContent!=='إصدار 4.64.0')chip.textContent='إصدار 4.64.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8946,7 +8947,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.63.0')chip.textContent='إصدار 4.63.0';
+  if(chip&&chip.textContent!=='إصدار 4.64.0')chip.textContent='إصدار 4.64.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10083,7 +10084,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.63.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.64.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10114,7 +10115,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.63.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+/* ===== 4.64.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
    عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
    الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
 (function(){
