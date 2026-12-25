@@ -311,7 +311,7 @@ window.micDec=(id,ok)=>socket.emit('micDecision',{socketId:id,accept:ok});
 window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
  if(s&&!s.empty&&lastSync.seatIds[i]&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
  if(mySeat===i){socket.emit('seat',null);stopMic();toast('نزلت من المايك');return;}
- muted=true;forceMuted=false;socket.emit('seat',i);toast('طلعت على المقعد '+(i+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');};
+ muted=true;forceMuted=false;applyMute();try{socket.emit('micSelf',{muted:true},function(){});}catch(e){}socket.emit('seat',i);toast('طلعت على المقعد '+(i+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');};
 function myRoomRole(){const d=lastSync;if(!d||!me)return 'member';
  return (d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member');}
 function claimFreeSeat(){const d=lastSync;if(!d)return false;
@@ -320,7 +320,7 @@ function claimFreeSeat(){const d=lastSync;if(!d)return false;
  if(d.speakMode==='request'&&!mgr){socket.emit('micRequest');socket.emit('raiseHand');toast('رفعت يدك، انتظر قبول المشرف ✋');return false;}
  const free=d.seats.findIndex(x=>x&&x.empty&&!x.locked);
  if(free<0){toast('ما فيه مايك فاضي الحين');return false;}
- muted=true;forceMuted=false;socket.emit('seat',free);toast('طلعت على المقعد '+(free+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');return true;}
+ muted=true;forceMuted=false;applyMute();try{socket.emit('micSelf',{muted:true},function(){});}catch(e){}socket.emit('seat',free);toast('طلعت على المقعد '+(free+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');return true;}
 $('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
@@ -337,15 +337,15 @@ $('imgBtn').onclick=()=>$('imgFile').click();
 $('imgFile').onchange=()=>{const f=$('imgFile').files[0];if(!f)return;const img=new Image();img.onload=()=>{const c=document.createElement('canvas');const sc=Math.min(1,800/img.width);c.width=img.width*sc;c.height=img.height*sc;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
  const url=c.toDataURL('image/jpeg',.72);if(dmTarget&&dmTarget.id&&$('dmBox')&&!$('panel').hidden){const sid='dmst'+Date.now()+Math.floor(Math.random()*1e6);dmBubble('<img src="'+url+'"><div class="mut" style="font-size:10px">'+new Date().toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+' • <span id="'+sid+'">⏳ جاري الإرسال</span></div>',true);socket.emit('dm',{toUserId:dmTarget.id,image:url},res=>{const el=document.getElementById(sid);if(!el)return;el.textContent=(res&&res.ok)?(res.delivered?'✓✓ مستلمة':'✓ مرسلة'):('❌ لم تُرسل'+(res&&res.error?' — '+res.error:''));if(res&&res.id)el.dataset.dmid=res.id;});}else if(dmTarget&&$('panel')&&!$('panel').hidden){toast('سجّل دخولك للرسائل الخاصة');}else socket.emit('image',url);};img.src=URL.createObjectURL(f);$('imgFile').value='';};
 let recorder=null,chunks=[];
-$('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';return;}
+$('voiceBtn').onclick=async()=>{if(window._voiceBusy463)return;if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';return;}
  if(mySeat===null)return toast('اطلع على مقعد أول عشان ترسل صوتية 🎙️');
  if(forceMuted)return toast('مايكك مقفل إداريًا 🔒 ما تقدر ترسل صوتية');
  if(lastSync&&lastSync.micOpenAllowed===false&&!['owner','manager','mod','admin'].includes(myRoomRole()))
   return toast('فتح المايك ممنوع حاليًا من إدارة الروم 🔇');
- try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}}});recorder=new MediaRecorder(st);chunks=[];
- recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{st.getTracks().forEach(t=>t.stop());
+ window._voiceBusy463=true;let _vst463=null;try{const st=_vst463=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}}});if(document.hidden||mySeat===null||forceMuted){st.getTracks().forEach(t=>t.stop());window._voiceBusy463=false;return;}recorder=new MediaRecorder(st);chunks=[];window._rec463=true;
+ recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{window._rec463=false;st.getTracks().forEach(t=>t.stop());if(window._voiceCancel463){window._voiceCancel463=false;chunks=[];toast('ألغينا الصوتية، ما انرسلت 🎤');return;}
   const rd=new FileReader();rd.onload=()=>socket.emit('voice',rd.result);rd.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));};
- recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل صوتية (حد أقصى دقيقة)... اضغط مرة ثانية للإرسال');setTimeout(()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';toast('وصلت الصوتية لحد الدقيقة، انرسلت 🎤');}},60000);}catch(e){toast('اسمح بالمايك أول');}};
+ recorder.start();window._voiceBusy463=false;$('voiceBtn').textContent='⏹️';toast('يسجل صوتية (حد أقصى دقيقة)... اضغط مرة ثانية للإرسال');setTimeout(()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';toast('وصلت الصوتية لحد الدقيقة، انرسلت 🎤');}},60000);}catch(e){if(_vst463)_vst463.getTracks().forEach(t=>t.stop());window._voiceBusy463=false;window._rec463=false;toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
 let iceLoaded=false,iceForToken=null,icePromise=null;
@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.62.0';
+const APP_VERSION='4.63.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -3323,15 +3323,20 @@ function momPreview(){
   (momAudio?'<audio controls src="'+momAudio+'" style="width:100%"></audio><p class="mut">لحظة صوتية '+momAudioDur+' ثانية 🎤</p>':'');
 }
 window.momClearMedia=function(){momImage='';momAudio='';momAudioDur=0;momPreview();};
+window._momCancelFn463=function(){if(momRec&&momRec.state==='recording'){window._momCancel463=true;momRec.stop();return true;}return false;}; /* 4.63: إلغاء اللحظة من خارج نطاق IIFE */
 window.momRecord=async function(){
  const btn=$id('momRecBtn');
+ if(window._momBusy463)return;
  if(momRec&&momRec.state==='recording'){momRec.stop();return;}
+ window._momBusy463=true;let _mst463=null;
  try{
-  const stream=await navigator.mediaDevices.getUserMedia({audio:true});
-  momRec=new MediaRecorder(stream);momRecChunks=[];momRecStart=Date.now();
+  const stream=_mst463=await navigator.mediaDevices.getUserMedia({audio:true});
+  if(document.hidden){stream.getTracks().forEach(t=>t.stop());window._momBusy463=false;return;}
+  momRec=new MediaRecorder(stream);window._momRec463=true;momRecChunks=[];momRecStart=Date.now();
   momRec.ondataavailable=e=>{if(e.data.size)momRecChunks.push(e.data);};
-  momRec.onstop=()=>{
+  momRec.onstop=()=>{window._momRec463=false;
    stream.getTracks().forEach(t=>t.stop());clearTimeout(momRecTimer);
+   if(window._momCancel463){window._momCancel463=false;momAudio='';momAudioDur=0;if(btn)btn.textContent='🎤 لحظة صوتية (60 ثانية)';toast('ألغينا تسجيل اللحظة، ما انحفظ 🎤');return;}
    momAudioDur=Math.max(1,Math.min(60,Math.round((Date.now()-momRecStart)/1000)));
    const blob=new Blob(momRecChunks,{type:momRec.mimeType||'audio/webm'});
    if(blob.size>650000){toast('الصوت كبير، سجل أقصر');momAudio='';momAudioDur=0;return;}
@@ -3340,11 +3345,11 @@ window.momRecord=async function(){
    rd.readAsDataURL(blob);
    if(btn)btn.textContent='🎤 لحظة صوتية (60 ثانية)';
   };
-  momRec.start();
+  momRec.start();window._momBusy463=false;
   if(btn)btn.textContent='⏹️ إيقاف التسجيل...';
   toast('يسجل الحين 🎤 اضغط إيقاف لما تخلص (حد 60 ثانية)');
   momRecTimer=setTimeout(()=>{if(momRec&&momRec.state==='recording')momRec.stop();},60000);
- }catch(e){toast('ما قدرنا نوصل للمايك 🎤');}
+ }catch(e){if(_mst463)_mst463.getTracks().forEach(t=>t.stop());window._momBusy463=false;window._momRec463=false;toast('ما قدرنا نوصل للمايك 🎤');}
 };
 window.momPublish=async function(){
  try{await api('/api/moments/create',{text:$id('momText').value,image:momImage,
@@ -5771,7 +5776,7 @@ setInterval(()=>{
      await new Promise(function(r){setTimeout(r,600);});}
     var okMic=await startMic();if(!okMic)return;
     muted=true;applyMute();toast('جاري فتح المايك… 🎙️');
-    var r=await new Promise(function(res){var done=false;
+  var r=await new Promise(function(res){var done=false;
      var t=setTimeout(function(){if(!done){done=true;res(null);}},6000);
      socket.emit('micSelf',{muted:false},function(v){if(!done){done=true;clearTimeout(t);res(v);}});});
     if(r&&r.ok){forceMuted=false;muted=false;applyMute();
@@ -6097,7 +6102,7 @@ setInterval(()=>{
     if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';
     p._camSender=tr.sender;}
   }catch(e){}});}
- function stopCam432(notifyServer){window._stopCam462=stopCam432;
+ function stopCam432(notifyServer){window._camGen463=(window._camGen463||0)+1;
   camOn=false;
   if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
   attachCamTrack432();
@@ -6107,9 +6112,14 @@ setInterval(()=>{
   if(b){b.classList.remove('on');b.textContent='📷';}
   if(notifyServer&&typeof socket!=='undefined'&&socket)
    socket.emit('cameraSelf',{on:false},function(){});}
+ window._stopCam462=stopCam432; /* 4.63: معرّفة من التحميل، لا بعد أول إيقاف */
+ var _camBusy463=false;
  window.toggleCam432=async function(){
+  if(_camBusy463){window._camGen463=(window._camGen463||0)+1;toast('ألغينا فتح الكاميرا 📷');return;}
   if(camOn){stopCam432(true);toast('سكّرت الكاميرا 📷');return;}
   if(typeof mySeat==='undefined'||mySeat===null)return toast('اطلع على مقعد أول عشان تفتح الكاميرا 📷');
+  _camBusy463=true;window._camStarting463=true;var _gen463=(window._camGen463=(window._camGen463||0)+1);var _room463=curRoom;
+  try{
   if(lastSync&&lastSync.cameraAllowed===false&&!isOwner432())
    return toast('الكاميرا ممنوعة في هذا الروم من صاحب الروم 📷');
   if(lastSync&&me&&lastSync.cameraBanned&&lastSync.cameraBanned[me.id]&&!isOwner432())
@@ -6118,9 +6128,12 @@ setInterval(()=>{
    return toast('المتصفح ما يدعم الكاميرا هنا، افتح التطبيق من كروم 📷');
   var st2;
   try{st2=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:320},height:{ideal:240},facingMode:'user'},audio:false});}
-  catch(e){return toast(e&&e.name==='NotAllowedError'
+  catch(e){var _en=e&&e.name;return toast(_en==='NotAllowedError'||_en==='SecurityError'
    ?'الكاميرا محظورة من المتصفح 📷 اضغط القفل جنب الرابط واسمح بالكاميرا'
-   :'ما اشتغلت الكاميرا، اسمح بالكاميرا من المتصفح وحاول 📷');}
+   :(_en==='NotFoundError'||_en==='OverconstrainedError'?'ما لقينا كاميرا بالجهاز 📷'
+   :(_en==='NotReadableError'||_en==='AbortError'?'الكاميرا مشغولة بتطبيق ثاني، سكّره وحاول 📷'
+   :'ما اشتغلت الكاميرا، اسمح بالكاميرا من المتصفح وحاول 📷')));}
+  if(_gen463!==window._camGen463||document.hidden||curRoom!==_room463||mySeat===null){st2.getTracks().forEach(function(t){t.stop();});return toast('ألغينا فتح الكاميرا 📷');} /* 4.63: فحص قبل إعلان الفتح للخادم */
   var r=await new Promise(function(res){var done=false;
    var t=setTimeout(function(){if(!done){done=true;res(null);}},6000);
    socket.emit('cameraSelf',{on:true},function(v){if(!done){done=true;clearTimeout(t);res(v);}});});
@@ -6134,7 +6147,8 @@ setInterval(()=>{
   if(b){b.classList.add('on');b.textContent='📹';}
   attachCamTrack432();
   Object.keys(peers).forEach(function(id){try{requestReneg(id);}catch(e){}});
-  toast('فتحت كاميرتك 📹');};
+  if(_gen463!==window._camGen463||document.hidden||curRoom!==_room463||mySeat===null){stopCam432(true);return;}
+  toast('فتحت كاميرتك 📹');}finally{_camBusy463=false;window._camStarting463=false;}};
  /* camera button beside the mic button */
  var micBtn=document.getElementById('micBtn');
  if(micBtn&&!document.getElementById('camBtn432')){
@@ -7724,7 +7738,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.62.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.63.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8034,7 +8048,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.62.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.63.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8518,7 +8532,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.62.0')chip.textContent='إصدار 4.62.0';
+  if(chip&&chip.textContent!=='إصدار 4.63.0')chip.textContent='إصدار 4.63.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8932,7 +8946,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.62.0')chip.textContent='إصدار 4.62.0';
+  if(chip&&chip.textContent!=='إصدار 4.63.0')chip.textContent='إصدار 4.63.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10069,7 +10083,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.62.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.63.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10099,5 +10113,70 @@ setInterval(()=>{
  addEventListener('pagehide',function(){if(window._stopCam462)window._stopCam462(true);});
 })();
 </script>
+<script>
+/* ===== 4.63.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+   عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
+   الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
+(function(){
+ var pill=null,cancelBtn=null;
+ function ensure463(){
+  if(!pill||!document.body.contains(pill)){
+   pill=document.createElement('div');pill.id='recPill463';
+   pill.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 44px);inset-inline-start:8px;z-index:9999;background:rgba(90,10,20,.92);color:#fff;border:1px solid #ff5a5a;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;display:none;pointer-events:none';
+   document.body.appendChild(pill);}
+  if(!cancelBtn||!document.body.contains(cancelBtn)){
+   cancelBtn=document.createElement('button');cancelBtn.id='recCancel463';cancelBtn.textContent='إلغاء التسجيل ✕';
+   cancelBtn.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 44px);inset-inline-end:8px;z-index:9999;background:#7f1d1d;color:#fff;border:1px solid #ff5a5a;border-radius:999px;padding:6px 12px;font-size:13px;font-weight:700;display:none';
+   cancelBtn.onclick=function(){
+    try{if(window._rec463&&typeof recorder!=='undefined'&&recorder&&recorder.state==='recording'){window._voiceCancel463=true;recorder.stop();var vb=document.getElementById('voiceBtn');if(vb)vb.textContent='🎤';}
+     else if(window._momRec463&&window._momCancelFn463){window._momCancelFn463();}}catch(e){}};
+   document.body.appendChild(cancelBtn);}
+ }
+ function tick463(){
+  try{
+   ensure463();
+   var recording=!!(window._rec463||window._momRec463);
+   var starting=!!window._camStarting463;
+   if(recording||starting){
+    pill.textContent=window._rec463?'🔴 يسجل صوتية الحين':(window._momRec463?'🔴 يسجل لحظة صوتية الحين':'📷 جارٍ فتح الكاميرا…');
+    pill.style.display='block';cancelBtn.style.display=recording?'block':'none';
+   }else{pill.style.display='none';cancelBtn.style.display='none';}
+   if(window._rec463&&(document.hidden||typeof curRoom==='undefined'||!curRoom||typeof mySeat==='undefined'||mySeat===null||(typeof forceMuted!=='undefined'&&forceMuted))){
+    window._voiceCancel463=true;
+    if(typeof recorder!=='undefined'&&recorder&&recorder.state==='recording')recorder.stop();
+    var vb=document.getElementById('voiceBtn');if(vb)vb.textContent='🎤';}
+   if(window._momRec463&&document.hidden&&window._momCancelFn463)window._momCancelFn463();
+   var disconnected=(typeof socket!=='undefined'&&socket&&!socket.connected);
+   if(((typeof forceMuted!=='undefined'&&forceMuted)||disconnected)&&typeof stream!=='undefined'&&stream&&stream.getAudioTracks().some(function(t){return t.readyState==='live';})){
+    if(typeof stopMic==='function')stopMic();}
+   if(disconnected&&window._stopCam462){
+    var cb=document.getElementById('camBtn432');
+    if(cb&&cb.classList.contains('on'))window._stopCam462(true);}
+   if(typeof peers!=='undefined'&&typeof lastSync!=='undefined'&&lastSync&&lastSync.users){
+    Object.entries(peers).forEach(function(en){
+     var id=en[0],pc=en[1];
+     var u=lastSync.users.find(function(x){return x.id===id;});
+     var hear=!!(u&&u.seat!==null&&u.seat!==undefined&&!u.selfMuted&&!u.muted&&!u.micLocked&&u.micState==='open');
+     var see=!!(u&&u.cameraOn&&u.seat!==null&&u.seat!==undefined);
+     try{pc.getTransceivers().forEach(function(tr){
+      var t=tr.receiver&&tr.receiver.track;if(!t)return;
+      if(t.kind==='audio')t.enabled=hear;
+      if(t.kind==='video')t.enabled=see;});}catch(e){}
+     var a=document.getElementById('au-'+id);
+     if(a)a.muted=!hear;
+     var tile=document.getElementById('cam-'+id);
+     if(tile)tile.style.display=see?'':'none';
+    });}
+  }catch(e){}
+ }
+ setInterval(tick463,400);
+ document.addEventListener('visibilitychange',tick463);
+ addEventListener('pagehide',function(){
+  try{if(window._rec463){window._voiceCancel463=true;if(typeof recorder!=='undefined'&&recorder&&recorder.state==='recording')recorder.stop();}
+   if(window._momRec463&&window._momCancelFn463)window._momCancelFn463();
+   if(window._stopCam462)window._stopCam462(true);}catch(e){}});
+})();
+</script>
+
 </body>
 </html>
