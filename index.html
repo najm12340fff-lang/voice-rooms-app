@@ -180,7 +180,7 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
  const b=document.createElement('div');b.className='bubble gold';b.textContent=m.text;$('chatBox').appendChild(b);}
  else bubble(esc(m.text));$('roomView').scrollTop=$('roomView').scrollHeight;}
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
-const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim'];
+const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role'];
 const _apiCache419={};
 async function api(path,body,_retry418){
  if(!body&&path==='/api/home'&&_apiCache419.home&&Date.now()-_apiCache419.home.at<2500)return _apiCache419.home.j;
@@ -1205,7 +1205,7 @@ window.setGiftCat=function(c){giftCatFilter=c;loadStore();};
 const _giftsHtml=giftsSectionHtml;
 giftsSectionHtml=async function(){const html=await _giftsHtml();if(!html)return html;
  const cats=[['all','الكل'],['simple','بسيطة'],['medium','متوسطة'],['premium','مميزة'],
- ['seasonal','موسمية'],['animated','متحركة'],['group','جماعية']];
+ ['seasonal','موسمية'],['animated','متحركة'],['group','جماعية'],['rare','نادرة 🌟'],['room','خاصة بالغرف 🏰']];
  const chips='<div class="chips">'+cats.map(([k,t])=>'<button class="'+(giftCatFilter===k?'on':'')+
  '" onclick="setGiftCat(\''+k+'\')">'+t+'</button>').join('')+'</div>';
  const list=giftCatalog.filter(g=>giftCatFilter==='all'||g.cat===giftCatFilter||
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.45.0';
+const APP_VERSION='4.46.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.45.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.46.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7740,10 +7740,7 @@ setInterval(()=>{
   var ob=document.getElementById('homeOwner442');
   if(ob){var _own=(typeof me!=='undefined'&&me&&me.isOwner),_del=(typeof me!=='undefined'&&me&&(me.staffPerms||[]).includes('finance-view'));
    ob.style.display=(_own||_del)?'':'none';ob.textContent=_own?'👑 لوحة مالية للمالك':'👁️ عرض المالية';}
-  /* move earnings section to TOP of store, out of the buried wallet card */
-  var fin=document.getElementById('fin438'),store=document.getElementById('storeBox'),
-      wal=document.getElementById('walletPro410');
-  if(fin&&store&&wal&&fin.parentElement!==store)store.insertBefore(fin,wal);
+  /* 4.46: fin438 stays inside account wallet box; do not move it to store */
  }
  setInterval(build,700);build();
  /* PWA update: check for new SW, reload once when it takes control */
@@ -7751,13 +7748,13 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw445'))return;
-   reloaded=true;sessionStorage.setItem('sw445','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw446'))return;
+   reloaded=true;sessionStorage.setItem('sw446','1');location.reload();});
  }
 })();
 </script>
 <script>
-/* ===== 4.45.0: «حسابي» — 6 مربعات فقط (عمودان × 3 صفوف) =====
+/* ===== 4.46.0: «حسابي» — 6 مربعات فقط (عمودان × 3 صفوف) =====
    كل بطاقات حسابي الحالية تُنقل كما هي داخل المربعات الستة حسب تصنيفها؛
    لا وظيفة تُحذف ولا بيانات تُمس. الضغط على مربع يفتح قسمه الحقيقي. */
 (function(){
@@ -7809,6 +7806,7 @@ setInterval(()=>{
   var h=el.querySelector?el.querySelector('b,h3,h4'):null;
   if(h)head=(h.textContent||'').trim();
   var t=head||(el.textContent||'').trim().slice(0,80);
+  if(el.querySelector&&el.querySelector('#pfName'))return 'profile';
   if(id==='walletMe415'||/محفظة|محفظتي|الأرباح|السحب|الشحن/.test(t))return 'wallet';
   if(id==='secMe417'||id==='verifyCard47'||/الأمان|حماية المحفظة|جلساتي|توثيق الحساب|التحقق/.test(t))return 'security';
   if(id==='notifPrefsCardV45'||/الخصوصية والإشعارات|إعدادات الإشعارات|آخر ظهور/.test(t))return 'notifs';
@@ -7818,6 +7816,7 @@ setInterval(()=>{
  }
  var openKey443=null;
  window.openAcc443=function(key){
+  if(key&&!BOXES.some(function(b){return b[0]===key;}))key=null;
   var changed443=(openKey443!==key);
   openKey443=key;
   var grid=document.getElementById('accGrid443');
@@ -7934,7 +7933,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.45.0: «حسابي» — مطابقة الصورة وإكمال النقاط =====
+/* ===== 4.46.0: «حسابي» — مطابقة الصورة وإكمال النقاط =====
    رسوم SVG بدل الإيموجي، ترتيب فيزيائي صحيح للهيدر والشريط، بطاقات
    موحّدة تناسب شاشة واحدة، تحديث حي، وتصنيف وظيفي أدق. */
 (function(){
@@ -8037,7 +8036,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.45.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.46.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8107,7 +8106,6 @@ setInterval(()=>{
      والمحظورون/الجلسات للأمان، وسجل الامتيازات للمحفظة. */
   var titleInput=document.getElementById('pfTitle');
   if(titleInput)move444(titleInput.closest('.card'),'profile');
-  move444(document.getElementById('account46'),'notifs');
   ['blocked46','sessions46'].forEach(function(id){
    var el=document.getElementById(id);
    if(el){el.classList.add('card');move444(el,'security');}
@@ -8248,7 +8246,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.45.0: إصلاح ظهور «حسابي» — نص النقاط كان يختفي =====
+/* ===== 4.46.0: إصلاح ظهور «حسابي» — نص النقاط كان يختفي =====
    السبب الرئيسي: renderMe العامة استخدمت esc443 غير المعرّفة عالميًا،
    فأي حساب له صورة كان يرمي خطأ ولا تُبنى أي بطاقة. أُصلح في الأصل،
    وهذه الطبقة تُظهر الباقي: المحفظة داخل مربعها، تصنيف أدق، تحديث
@@ -8363,6 +8361,114 @@ setInterval(()=>{
  /* فتح قسم من الرابط عند التحميل */
  var m=/^#account-(\w+)$/.exec(location.hash||'');
  if(m&&window.goAcc444)setTimeout(function(){goAcc444(m[1]);},600);
+})();
+</script>
+
+<script>
+/* ===== 4.46.0: إكمال الناقص — المحفظة تُبنى وتظهر، بلا تنقّل ولا أزرار ميتة ===== */
+(function(){
+ function moveAll446(){
+  var sec=document.getElementById('accSec443-wallet');if(!sec)return false;
+  ['walletPro410','manualTopup414','fin438','walletHist410'].forEach(function(id){
+   var el=document.getElementById(id);
+   if(el&&el.parentElement!==sec)sec.appendChild(el);
+  });
+  return !!document.getElementById('walletPro410');
+ }
+ var building446=false;
+ async function ensureWallet446(){
+  if(typeof me==='undefined'||!me)return false;
+  if(document.getElementById('walletPro410')){moveAll446();return true;}
+  if(building446){for(var i=0;i<40&&building446;i++)await new Promise(function(r){setTimeout(r,250);});
+   moveAll446();return !!document.getElementById('walletPro410');}
+  building446=true;
+  try{ if(window.loadStore)await loadStore(); }catch(e){}
+  try{ if(window.renderManual414)await renderManual414(); }catch(e){}
+  building446=false;
+  /* fin438 يبنيه مؤقّت 4.38 عند وجود walletPro410؛ انتظر قليلًا */
+  for(var j=0;j<20&&!document.getElementById('fin438');j++)await new Promise(function(r){setTimeout(r,250);});
+  moveAll446();
+  return !!document.getElementById('walletPro410');
+ }
+ window.ensureWallet446=ensureWallet446;
+ function flash446(el){if(!el)return;el.scrollIntoView({behavior:'smooth',block:'start'});
+  el.classList.add('finFlash442');setTimeout(function(){el.classList.remove('finFlash442');},2200);}
+ window.goWallet442=async function(){
+  if(typeof me==='undefined'||!me){if(window.toast)toast('سجل دخولك أول عشان تشوف المحفظة');return;}
+  if(window.goAcc444)goAcc444('wallet');
+  await ensureWallet446();moveAll446();
+  flash446(document.getElementById('walletPro410'));
+ };
+ window.goFin442=async function(){
+  if(typeof me==='undefined'||!me){if(window.toast)toast('سجل دخولك أول عشان تشوف أرباحك');return;}
+  if(window.goAcc444)goAcc444('wallet');
+  await ensureWallet446();moveAll446();
+  flash446(document.getElementById('fin438')||document.getElementById('walletPro410'));
+ };
+ window.openWallet415=function(){window.goWallet442();};
+ /* عند فتح مربع المحفظة بأي طريق: ابنِها إن لم تُبنَ */
+ var _openAcc446=window.openAcc443;
+ if(_openAcc446)window.openAcc443=function(key){
+  _openAcc446(key);
+  if(key==='wallet')ensureWallet446().then(moveAll446);
+ };
+ /* أقسام المنصة: الهدايا لكتالوجها، الدعم/الإدارة لبطاقتهما */
+ window.hub440=function(){
+  var secs=[['🏠 الرئيسية',"showView('home')"],['🎙️ الغرف الصوتية',"showView('home')"],
+  ['🧭 استكشاف الغرف',"showView('discover')"],['👥 المستخدمون',"showView('friends')"],
+  ['✉️ الرسائل الخاصة',"showView('messages')"],['🔔 الإشعارات',"showView('notifs')"],
+  ['👤 الملف الشخصي',"goAcc444('profile')"],['👛 المحفظة',"goWallet442()"],
+  ['💳 الشحن',"goWallet442()"],['🎁 الهدايا',"goStore('gifts')"],
+  ['💰 الأرباح',"goFin442()"],['💸 السحب المالي',"goFin442()"],
+  ['🎯 المهام والمكافآت',"goAcc444('tasks')"],['🛍️ المتجر',"goAcc444('store')"],
+  ['⭐ المستويات والأوسمة',"goAcc444('tasks')"],['⚙️ الإعدادات',"goAcc444('security')"],
+  ['🛟 مركز الدعم',"goAcc444('profile');setTimeout(function(){accJump444('الدعم الفني')},700)"]];
+  if(typeof me!=='undefined'&&me&&(me.isAdmin||me.isOwner||me.staffRole))
+   secs.push(['👑 لوحة الإدارة',"goAcc444('profile');setTimeout(function(){accJump444('لوحة ال')},700)"]);
+  panel('<h3>🧭 أقسام المنصة</h3><div class="hub440">'+secs.map(function(x){
+   return '<button onclick="closePanel();'+x[1]+'">'+x[0]+'</button>';}).join('')+'</div>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+ };
+ /* زر الخروج من الأجهزة الأخرى ينفّذ فعلًا */
+ function fixRevoke446(){
+  var b=document.getElementById('accRevokeOthers445');
+  if(b&&!b.dataset.fix446){b.dataset.fix446='1';
+   b.onclick=async function(){
+    var pw=prompt('اكتب كلمة سرك لتأكيد الخروج من الأجهزة الأخرى 🔐');if(!pw)return;
+    try{var j=await api('/api/sessions/revoke-others',{password:pw});
+     toast('انتهت '+j.revoked+' جلسة أخرى ✓');if(window.loadSessions)loadSessions();
+    }catch(e){toast(e.message);}
+   };}
+ }
+ /* جرس الضيف يفتح الدخول لا يعيد التحميل */
+ function fixGuest446(){
+  if(typeof me!=='undefined'&&me)return;
+  document.querySelectorAll('.accBell443,#accBell443').forEach(function(b){
+   if(!b.dataset.fix446){b.dataset.fix446='1';b.onclick=function(){location.hash='';showView('home');toast('سجل دخولك عشان تشوف إشعاراتك 🔔');};}});
+ }
+ /* تصنيف: آخر ظهور/المؤثرات -> المؤثرات للمتجر لا يكسر البطاقة؛ مستوى/شارات ظاهرة في المهام برابط */
+ function fixClassify446(){
+  document.querySelectorAll('#acc443 .card').forEach(function(c){
+   var h=c.querySelector('b,h3,h4');var t=h?(h.textContent||''):'';
+   if(/آخر ظهور والمؤثرات/.test(t)){var sec=document.getElementById('accSec443-notifs');
+    if(sec&&c.parentElement!==sec)sec.appendChild(c);}
+  });
+ }
+ setInterval(function(){try{fixRevoke446();fixGuest446();fixClassify446();
+  var v=document.getElementById('v-me');
+  if(v&&v.classList.contains('on'))moveAll446();
+ }catch(e){}},900);
+ /* renderMe: منع التزامن المكرر */
+ if(window.renderMe&&!window._renderMeGuard446){
+  window._renderMeGuard446=true;
+  var _rm=window.renderMe,_busy=false,_again=false;
+  window.renderMe=async function(){
+   if(_busy){_again=true;return;}
+   _busy=true;
+   try{await _rm();}finally{_busy=false;
+    if(_again){_again=false;window.renderMe();}}
+  };
+ }
 })();
 </script>
 </body></html>
