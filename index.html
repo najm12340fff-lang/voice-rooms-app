@@ -243,7 +243,7 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('quizResult',r=>{toast(r.ok?'صح! +10 نقاط 🎉':'غلط');closePanel();});
  socket.on('quizEnd',r=>bubble('🎮 انتهت اللعبة، الجواب: <b>'+esc(r.answer)+'</b>'));
  socket.on('signal',onSignal);socket.on('disconnect',()=>closeAllPeers());loadIce();
- socket.on('connect',()=>{if(curRoom){const _wasSeat=mySeat!==null;muted=true;forceMuted=false;applyMute();socket.emit('join',{roomId:curRoom,name:me?me.name:guestName()},()=>{try{loadIce();}catch(e){}});if(_wasSeat)toast('رجع الاتصال، افتح مايكك من جديد 🎙️');}});}
+ socket.on('connect',()=>{if(curRoom){const _wasSeat=mySeat!==null;muted=true;forceMuted=false;applyMute();socket.emit('join',{roomId:curRoom,name:me?me.name:guestName()},()=>{try{loadIce(true);}catch(e){}});if(_wasSeat)toast('رجع الاتصال، افتح مايكك من جديد 🎙️');}});}
 function guestName(){return localStorage.guestName||(localStorage.guestName='ضيف'+Math.floor(Math.random()*900+100));}
 /* nav + theme + install */
 document.querySelectorAll('.nav button[data-v]').forEach(b=>b.onclick=()=>{document.querySelectorAll('.nav button').forEach(x=>x.classList.remove('on'));b.classList.add('on');
@@ -280,7 +280,8 @@ window.joinRoom=id=>{
   if(r&&!r.ok)return toast(r.error||'ما صار الدخول');
   enterRoom(id);};
  attempt();};
-function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{try{loadIce();}catch(e){}}); /* 4.74: TURN للمستمع أيضًا، لا للمتكلم فقط */
+function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{try{loadIce(true);}catch(e){}}); /* 4.75: جلب قسري بعد الدخول — وعد ما قبل الغرفة لا يحجب TURN */
+ try{(window._pendingSig475||[]).splice(0).forEach(m=>onSignal(m));}catch(e){}
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
 function exitRoomUI(){curRoom=null;mySeat=null;muted=true;forceMuted=false;window._histFor=null;window._chatBuf=[];stopMic();if(window._stopCam462)window._stopCam462(true);closeAllPeers();$('roomView').classList.remove('on');closePanel();}
@@ -349,15 +350,17 @@ $('voiceBtn').onclick=async()=>{if(window._voiceBusy463)return;if(recorder&&reco
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
 let iceLoaded=false,iceForToken=null,icePromise=null,iceRelay465=false,iceLoadedAt474=0;
-async function loadIce(){const _tk=localStorage.token||'';
+async function loadIce(force475){const _tk=localStorage.token||'';
  if(iceLoaded&&iceForToken===_tk&&Date.now()-iceLoadedAt474<50*60*1000)return; /* 4.74: بيانات TURN المؤقتة تنتهي بساعة */
- if(icePromise&&iceForToken===_tk)return icePromise;
+ if(icePromise&&iceForToken===_tk){if(force475&&!iceLoaded)return icePromise.then(()=>loadIce(true));return icePromise;} /* 4.75: طلب ما قبل الغرفة (turn:false) لا يُعاد استخدامه بعد الدخول */
  iceForToken=_tk;
  icePromise=(async()=>{try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+_tk}});const j=await r.json();
   if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;iceLoadedAt474=Date.now();iceRelay465=!!j.turn; /* 4.65: تمرير عبر TURN يخفي IP عن أعضاء الروم */
+   window._iceDiag475={turn:!!j.turn,broken:!!j.turnBroken,protos:j.turnProtos||[],at:Date.now()};
    if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
      if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')return;
-     pc.setConfiguration({iceServers,iceTransportPolicy:iceRelay465?'relay':'all'});pc.restartIce();
+     if(pc._relayFallback465)return; /* 4.75: تجديد TURN لا يلغي رجوعًا مباشرًا ناجحًا */
+     pc.setConfiguration({iceServers,iceTransportPolicy:iceRelay465?'relay':'all'});pc.restartIce();pc._restart474=true;
      if(pc.signalingState==='stable')negotiate(id);else pc._needNeg=true;
     }catch(e){}});}
  }catch(e){}finally{icePromise=null;}})();
@@ -388,7 +391,7 @@ async function startMic(){
     try{stream=await navigator.mediaDevices.getUserMedia({audio:true});}
     catch(e2){toast(micErrText426(e2));return false;}}
    else{toast(micErrText426(e));return false;}}
-  if(mySeat===null||!curRoom||forceMuted){stream.getTracks().forEach(t=>t.stop());stream=null;return false;} /* 4.74: نزل/خرج/كُتم أثناء إذن المتصفح */
+  if(mySeat===null||!curRoom){stream.getTracks().forEach(t=>t.stop());stream=null;return false;} /* 4.75: forceMuted عالق لا يمنع سؤال الخادم — التراك معطّل حتى ack */
   stream.getAudioTracks().forEach(t=>{t.onended=()=>{muted=true;applyMute();toast('انقطع المايك، افتحه من جديد 🎙️');};});
   applyMute();attachMicTrack();return true;})();
  try{return await _micStarting;}finally{_micStarting=null;}}
@@ -420,7 +423,7 @@ function attachMicTrack(){const track=(mySeat!==null&&stream)?stream.getAudioTra
   else if(tr&&tr.sender.track){const rp=tr.sender.replaceTrack(null);if(rp&&rp.catch)rp.catch(()=>{});
    if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';p._sender=tr.sender;}
  }catch(e){}});}
-function playRemote(a){const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(()=>{});}
+function playRemote(a){try{const pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(e=>{a._playErr475=(e&&e.name)||'play-failed';});}catch(e){a._playErr475=(e&&e.name)||'play-failed';}} /* 4.75: خطأ التشغيل يُسجَّل للتشخيص لا يُبتلع */
 function unlockRemoteAudio(){document.querySelectorAll('audio[id^="au-"]').forEach(x=>{
  x.muted=false;if(x.paused)playRemote(x);});}
 document.addEventListener('pointerdown',unlockRemoteAudio);
@@ -463,7 +466,7 @@ setInterval(()=>{try{if(!curRoom||!socket||!socket.connected)return;
    first: a recvonly offer gets an inactive answer in Chrome. */
 function isPolite(id){return socket.id>id;}
 function ensurePeer(id){if(peers[id])return peers[id];
- const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4,iceTransportPolicy:iceRelay465?'relay':'all'});peers[id]=p;
+ const _dead475=window._turnDead475&&Date.now()-window._turnDead475<10*60*1000;const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4,iceTransportPolicy:(iceRelay465&&!_dead475)?'relay':'all'});peers[id]=p;if(_dead475)p._relayFallback465=true;p._born475=Date.now(); /* 4.75: داخل جديد لا يعيد دورة TURN الميت */
  p._makingOffer=false;p._iceQueue=[];
  const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
  if(track){p._sender=p.addTrack(track,stream);
@@ -476,25 +479,21 @@ function ensurePeer(id){if(peers[id])return peers[id];
      track lands on the wrong one — a second m-line that carried her voice
      back and could stay silent. Let the offer create the one transceiver;
      ontrack binds its receiver track to the audio element. */}
- p.onicecandidate=e=>{if(e.candidate)socket.emit('signal',{to:id,data:{ice:e.candidate.toJSON?e.candidate.toJSON():e.candidate}});};
+ p.onicecandidate=e=>{if(e.candidate){const _t475=(/ typ (\w+)/.exec(e.candidate.candidate||'')||[])[1];if(_t475){p._cand475=p._cand475||{};p._cand475[_t475]=(p._cand475[_t475]||0)+1;}socket.emit('signal',{to:id,data:{ice:e.candidate.toJSON?e.candidate.toJSON():e.candidate}});}};
+ p.onicecandidateerror=e=>{p._iceErr475=(e&&e.errorCode)||'ice-error';}; /* 4.75: رمز الخطأ فقط، بلا عناوين */
  p.ontrack=e=>bindRemoteAudio(id,e.track,(e.streams&&e.streams[0]));
  /* 4.24: a listener must never offer. Offering recvonly (the old
     remoteDescription branch) added a second, inactive m-line that later
     became the return-voice path and could stay silent on mobile. */
  p.onnegotiationneeded=()=>{if(mySeat!==null)negotiate(id);};
  p.oniceconnectionstatechange=()=>{if(p.iceConnectionState==='failed'){
-   /* 4.65: إن فشل التمرير (حصة/بيانات TURN) نرجع مباشرًا حتى لا يموت الصوت */
-   if(iceRelay465&&!p._relayFallback465){p._relayFallback465=true;
-    try{p.setConfiguration({iceServers,iceTransportPolicy:'all'});}catch(e){}}
-   p._restart474=true;try{p.restartIce();}catch(e){}negotiate(id);}
+   if(window._relayFallback475)window._relayFallback475(id,true);else{p._restart474=true;try{p.restartIce();}catch(e){}negotiate(id);}}
   else if(p.iceConnectionState==='disconnected'){
-   clearTimeout(p._discTimer);p._discTimer=setTimeout(()=>{if(peers[id]===p&&p.iceConnectionState==='disconnected'){
-    if(iceRelay465&&!p._relayFallback465){p._relayFallback465=true; /* 4.74: لا انتظار failed الطويل إن مات TURN/الحصة */
-     try{p.setConfiguration({iceServers,iceTransportPolicy:'all'});}catch(e){}}
-    p._restart474=true;try{p.restartIce();}catch(e){}negotiate(id);}},5000);}
+   clearTimeout(p._discTimer);p._discTimer=setTimeout(()=>{if(peers[id]===p&&p.iceConnectionState==='disconnected'&&window._relayFallback475)window._relayFallback475(id,true);},5000);}
   else clearTimeout(p._discTimer);};
  return p;}
 async function negotiate(id){const p=peers[id];if(!p)return;
+ if(!p.getTransceivers().length){p._needNeg=true;return;} /* 4.75: مستمع بلا transceiver لا يعرض عرضًا فارغًا يعلّق التفاوض ويُسقط عرض المتكلم */
  if(p._makingOffer){p._needNeg=true;return;}
  if(p.signalingState==='have-local-offer'&&p.localDescription&&!p._restart474){
   socket.emit('signal',{to:id,data:{sdp:p.localDescription}});return;}
@@ -510,7 +509,10 @@ async function negotiate(id){const p=peers[id];if(!p)return;
 function closePeer(id){const p=peers[id];if(p){try{p.close();}catch(e){}delete peers[id];}
  const a=document.getElementById('au-'+id);if(a){a.srcObject=null;a.remove();}}
 function closeAllPeers(){Object.keys(peers).forEach(closePeer);}
-async function onSignal({from,data}){if(!curRoom||!data)return;const p=ensurePeer(from);
+async function onSignal({from,data}){if(!data)return;if(!curRoom){window._pendingSig475=window._pendingSig475||[];if(window._pendingSig475.length<50)window._pendingSig475.push({from,data});return;} /* 4.75: إشارة مبكرة تُحفظ لا تُسقط */
+ const p=ensurePeer(from);
+ if(data.relayFallback){const _u475=lastSync&&lastSync.users?lastSync.users.find(x=>x.id===from):null;
+  if(_u475&&_u475.seat!==null&&_u475.seat!==undefined&&_u475.micState==='open'&&p.iceConnectionState!=='connected'&&p.iceConnectionState!=='completed'&&window._relayFallback475)window._relayFallback475(from,false);return;} /* 4.75: رجوع منسّق للطرفين، من جالس مفتوح المايك فقط */
  try{
   if(data.renegotiate){negotiate(from);return;}
   if(data.sdp){
@@ -1582,7 +1584,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.74.0';
+const APP_VERSION='4.75.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7800,7 +7802,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.74.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.75.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8110,7 +8112,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.74.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.75.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8594,7 +8596,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.74.0')chip.textContent='إصدار 4.74.0';
+  if(chip&&chip.textContent!=='إصدار 4.75.0')chip.textContent='إصدار 4.75.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9008,7 +9010,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.74.0')chip.textContent='إصدار 4.74.0';
+  if(chip&&chip.textContent!=='إصدار 4.75.0')chip.textContent='إصدار 4.75.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10170,7 +10172,8 @@ setInterval(()=>{
    var camLive=!!(cb&&cb.classList.contains('on'));
    var el=ensurePill462();
    if(typeof curRoom==='undefined'||!curRoom||(!micLive&&!camLive)){el.style.display='none';return;}
-   el.textContent=(micLive?'🔴 مايكك مفتوح':'')+(micLive&&camLive?' • ':'')+(camLive?'📹 كاميرتك شغالة':'');
+   var _ps475=(typeof peers!=='undefined')?Object.values(peers):[];var _conn475=_ps475.some(function(p){return p.iceConnectionState==='connected'||p.iceConnectionState==='completed';});
+   el.textContent=(micLive?('🔴 مايكك مفتوح'+(_ps475.length?(_conn475?' • متصل':' • يبحث عن اتصال'):'')):'')+(micLive&&camLive?' • ':'')+(camLive?'📹 كاميرتك شغالة':''); /* 4.75: المؤشر يطابق الاتصال لا التراك وحده */
    el.style.display='block';
   }catch(e){}}
  setInterval(upd462,500);
@@ -10217,8 +10220,8 @@ setInterval(()=>{
     var vb=document.getElementById('voiceBtn');if(vb)vb.textContent='🎤';}
    if(window._momRec463&&document.hidden&&window._momCancelFn463)window._momCancelFn463();
    var disconnected=(typeof socket!=='undefined'&&socket&&!socket.connected);
-   if(((typeof forceMuted!=='undefined'&&forceMuted)||disconnected)&&typeof stream!=='undefined'&&stream&&stream.getAudioTracks().some(function(t){return t.readyState==='live';})){
-    if(typeof stopMic==='function')stopMic();}
+   if(disconnected&&typeof stream!=='undefined'&&stream&&stream.getAudioTracks().some(function(t){return t.readyState==='live';})){
+    if(typeof stopMic==='function')stopMic();} /* 4.75: forceMuted يعطّل التراك فقط، لا يقتل المسار فيمنع الفتح لاحقًا */
    if(disconnected&&window._stopCam462){
     var cb=document.getElementById('camBtn432');
     if(cb&&cb.classList.contains('on'))window._stopCam462(true);}
@@ -10245,6 +10248,146 @@ setInterval(()=>{
   try{if(window._rec463){window._voiceCancel463=true;if(typeof recorder!=='undefined'&&recorder&&recorder.state==='recording')recorder.stop();}
    if(window._momRec463&&window._momCancelFn463)window._momCancelFn463();
    if(window._stopCam462)window._stopCam462(true);}catch(e){}});
+})();
+</script>
+
+<script>
+/* ===== 4.75.0: تشخيص صوت داخل التطبيق + رجوع مباشر منسّق =====
+   يبيّن لكل طرف: TURN وصل؟ بأي بروتوكول؟ حالة ICE/التفاوض، نوع
+   المسار المختار، بايتات الصوت وارد/صادر وهل تزيد، كتم المستقبِل،
+   وحالة عنصر التشغيل — بلا عناوين IP وبلا أي بيانات اعتماد. */
+(function(){
+ function esc475(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'’'}[c];});}
+ /* رجوع مباشر منسّق: من يفشل عنده relay يخبر الطرف الآخر فيرجعان معًا،
+    وإلا بقي أحدهما relay-only أمام TURN ميت فلا يكتمل أي زوج. */
+ window._relayFallback475=function(id,notify){
+  try{
+   var p=(typeof peers!=='undefined')?peers[id]:null;if(!p)return;
+   if(!p._relayFallback465){
+    p._relayFallback465=true;window._turnDead475=Date.now();
+    try{p.setConfiguration({iceServers:iceServers,iceTransportPolicy:'all'});}catch(e){}
+   }
+   p._restart474=true;try{p.restartIce();}catch(e){}
+   if(p.getTransceivers().length)negotiate(id);
+   else if(typeof socket!=='undefined'&&socket)socket.emit('signal',{to:id,data:{renegotiate:true}});
+   if(notify&&typeof socket!=='undefined'&&socket)socket.emit('signal',{to:id,data:{relayFallback:true}});
+  }catch(e){}};
+ /* مهلة checking/new + عرض معلّق بلا جواب + تجديد ICE دوري */
+ setInterval(function(){
+  try{
+   if(typeof curRoom==='undefined'||!curRoom)return;
+   if(typeof loadIce==='function')loadIce();
+   if(typeof peers==='undefined')return;
+   Object.entries(peers).forEach(function(en){
+    var id=en[0],p=en[1],now=Date.now(),st=p.iceConnectionState;
+    if(st==='checking'||st==='new'){
+     if(!p._checkSince475)p._checkSince475=now;
+     else if(now-p._checkSince475>8000&&typeof iceRelay465!=='undefined'&&iceRelay465&&!p._relayFallback465){
+      p._checkSince475=now;window._relayFallback475(id,true); /* TURN ميت/حصة: لا انتظار failed */
+     }
+    }else p._checkSince475=0;
+    if(p.signalingState==='have-local-offer'){
+     if(!p._offerSince475)p._offerSince475=now;
+     else if(now-p._offerSince475>8000){p._offerSince475=now;
+      p.setLocalDescription({type:'rollback'}).then(function(){
+       if(p.getTransceivers().length)negotiate(id);
+       else if(typeof socket!=='undefined'&&socket)socket.emit('signal',{to:id,data:{renegotiate:true}});
+      }).catch(function(){});}
+    }else p._offerSince475=0;
+   });
+  }catch(e){}
+ },1000);
+ /* زر التشخيص في أدوات الغرفة */
+ setInterval(function(){
+  try{
+   var tools=document.getElementById('roomTools');
+   if(!tools||document.getElementById('voiceDiag475'))return;
+   var b=document.createElement('button');b.id='voiceDiag475';b.textContent='🩺 حالة الصوت';
+   b.onclick=function(){window.showVoiceDiag475();};
+   tools.appendChild(b);
+  }catch(e){}
+ },800);
+ function stats475(p){
+  return p.getStats().then(function(rep){
+   var out={inB:0,outB:0,inLvl:null,outLvl:null,pair:'—',lost:0};
+   var pairs={},cands={};
+   rep.forEach(function(r){
+    if(r.type==='candidate-pair')pairs[r.id]=r;
+    if(r.type==='local-candidate'||r.type==='remote-candidate')cands[r.id]=r;
+    if(r.type==='inbound-rtp'&&r.kind==='audio'){out.inB=r.bytesReceived||0;out.lost=r.packetsLost||0;if(r.audioLevel!=null)out.inLvl=r.audioLevel;}
+    if(r.type==='outbound-rtp'&&r.kind==='audio'){out.outB=r.bytesSent||0;}
+    if(r.type==='media-source'&&r.kind==='audio'&&r.audioLevel!=null)out.outLvl=r.audioLevel;
+   });
+   var sel=null;
+   Object.values(pairs).forEach(function(pr){if(pr.nominated&&pr.state==='succeeded')sel=pr;});
+   if(sel){var lc=cands[sel.localCandidateId],rc=cands[sel.remoteCandidateId];
+    out.pair=((lc&&lc.candidateType)||'?')+' ↔ '+((rc&&rc.candidateType)||'?');}
+   return out;
+  }).catch(function(){return{inB:0,outB:0,inLvl:null,outLvl:null,pair:'—',lost:0};});
+ }
+ window.showVoiceDiag475=function(){
+  var box=document.getElementById('panel');if(!box)return;
+  panel('<h3>🩺 حالة الصوت</h3><div id="voiceDiagBody475"><p class="mut">جاري الفحص…</p></div>'
+   +'<button class="btn" onclick="unlockRemoteAudio();toast(\'حاولنا تشغيل الصوت 🔊\')">🔊 تشغيل الصوت</button>'
+   +'<button class="btn2" onclick="copyVoiceDiag475()">📋 نسخ التقرير</button>'
+   +'<button class="btn2" onclick="closePanel()">إغلاق</button>');
+  var tick=function(){
+   var el=document.getElementById('voiceDiagBody475');
+   if(!el||box.hidden){clearInterval(window._diagTimer475);return;}
+   var d=window._iceDiag475||{};
+   var mine=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users&&typeof socket!=='undefined')
+    ?lastSync.users.find(function(x){return x.id===socket.id;}):null;
+   var track=(typeof stream!=='undefined'&&stream)?stream.getAudioTracks()[0]:null;
+   var head='<p>الإصدار 4.75.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
+    +'<br>مقعدي: '+((typeof mySeat!=='undefined'&&mySeat!==null)?(mySeat+1):'مستمع')
+    +' • حالة مايكي عند الخادم: '+esc475(mine?mine.micState:'—')
+    +'<br>مايكي المحلي: '+(track?(track.readyState+(track.enabled?' • مفتوح':' • مكتوم')+(track.muted?' • صامت من الجهاز':'')):'غير مفتوح')
+    +'<br>TURN: '+(d.turn?('وصل ✅ ('+esc475((d.protos||[]).join('/')||'؟')+')'):(d.broken?'إعداده ناقص بالخادم ⚠️':'ما وصل ❌ (ضيف أو خارج غرفة)'))
+    +(d.at?' • من '+Math.max(0,Math.round((Date.now()-d.at)/60000))+' دقيقة':'')
+    +'<br>مسار الصوت: '+((typeof iceRelay465!=='undefined'&&iceRelay465&&!(window._turnDead475&&Date.now()-window._turnDead475<600000))?'عبر TURN (relay)':'مباشر/مختلط')+'</p>';
+   var ids=(typeof peers!=='undefined')?Object.keys(peers):[];
+   if(!ids.length){el.innerHTML=head+'<p class="mut">لا اتصالات صوتية بعد — ادخل غرفة فيها جالسون على المايك.</p>';return;}
+   Promise.all(ids.map(function(id){
+    var p=peers[id];
+    var u=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users)?lastSync.users.find(function(x){return x.id===id;}):null;
+    return stats475(p).then(function(st){
+     var prev=p._diagPrev475||{};p._diagPrev475=st;
+     var inUp=prev.inB!=null&&st.inB>prev.inB,outUp=prev.outB!=null&&st.outB>prev.outB;
+     var recv=p.getTransceivers().map(function(t){return t.receiver&&t.receiver.track;})
+      .filter(function(t){return t&&t.kind==='audio';})[0];
+     var a=document.getElementById('au-'+id);
+     var verdict;
+     if(p.iceConnectionState==='failed')verdict='❌ فشل الاتصال — جرّب الخروج والدخول';
+     else if(p.iceConnectionState==='checking'||p.iceConnectionState==='new')verdict='⏳ يبحث عن اتصال…';
+     else if(p.iceConnectionState==='disconnected')verdict='⚠️ الاتصال يقطع';
+     else if(u&&u.micState==='open'&&a&&a.paused)verdict='🔇 الصوت واصل لكن التشغيل محجوب — اضغط «تشغيل الصوت»';
+     else if(u&&u.micState==='open'&&inUp)verdict='✅ متصل وصوته يصل';
+     else if(u&&u.micState==='open')verdict='⚠️ متصل لكن لا صوت وارد منه بعد';
+     else verdict='✅ متصل (مايكه مغلق)';
+     return '<div class="card"><b>'+esc475(u?u.name:'عضو')+'</b> — '+verdict
+      +'<br><span class="mut">مايكه عند الخادم: '+esc475(u?u.micState:'—')
+      +' • اتصال: '+esc475(p.iceConnectionState)+' • تفاوض: '+esc475(p.signalingState)
+      +'<br>المسار: '+esc475(st.pair)+' • مرشحاتي: '+esc475(Object.entries(p._cand475||{}).map(function(e){return e[0]+'×'+e[1];}).join(' ')||'لا شيء بعد')
+      +(p._iceErr475?' • خطأ مرشح: '+esc475(p._iceErr475):'')
+      +(p._relayFallback465?' • رجعنا للمباشر':'')
+      +'<br>صوت وارد: '+st.inB+' بايت'+(inUp?' (يزيد ✅)':'')+(st.inLvl!=null?' • مستوى '+st.inLvl.toFixed(3):'')
+      +'<br>صوت صادر: '+st.outB+' بايت'+(outUp?' (يزيد ✅)':'')+(st.outLvl!=null?' • مستوى مايكي '+st.outLvl.toFixed(3):'')
+      +'<br>مستقبِل: '+(recv?(recv.readyState+(recv.enabled?' • مفعّل':' • مطفأ بالحارس')+(recv.muted?' • صامت':' • يستقبل')):'لا يوجد')
+      +' • تشغيل: '+(a?((a.paused?'واقف ⏸️':'شغال ▶️')+(a.muted?' • مكتوم':'')+' • مستوى '+Math.round(a.volume*100)+'%'+(a._playErr475?' • خطأ: '+esc475(a._playErr475):'')):'لا عنصر')
+      +'</span></div>';
+    });
+   })).then(function(rows){
+    var el2=document.getElementById('voiceDiagBody475');
+    if(el2){el2.innerHTML=head+rows.join('');window._diagText475=el2.innerText;}
+   });
+  };
+  tick();clearInterval(window._diagTimer475);window._diagTimer475=setInterval(tick,1000);
+ };
+ window.copyVoiceDiag475=function(){
+  var t=window._diagText475||'';
+  if(navigator.clipboard&&t)navigator.clipboard.writeText(t).then(function(){toast('اننسخ تقرير الصوت 📋');});
+  else toast('افتح حالة الصوت أول');
+ };
 })();
 </script>
 
