@@ -233,7 +233,7 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('giftReceived',m=>toast(m.type==='support'?('💎 '+m.fromName+' دعمك بـ '+m.cost+' كوينز'):('🎁 '+m.fromName+' أرسل لك '+m.icon+' '+m.title)));
  socket.on('react',m=>fly(m.emoji));
  socket.on('dm',onDm);socket.on('dmBlocked',()=>toast('هذا الشخص حاظرك'));
- socket.on('notif',n=>{if(n.type!=='dm')toast('🔔 '+n.text);loadNotifs();});
+ socket.on('notif',n=>{if(n.type!=='dm')toast((me&&me.privacy&&me.privacy.hideMsgPreview!==false&&['security','payment','support'].includes(n.type))?'🔔 إشعار جديد — افتح الإشعارات لعرضه':'🔔 '+n.text);loadNotifs();}); /* 4.67 */
  socket.on('invite',m=>{if(confirm(m.from+' دعاك لروم '+m.roomName+'، تدخل؟'))joinRoom(m.roomId);});
  socket.on('kicked',t=>{toast(t);exitRoomUI();});
  socket.on('forceMute',v=>{forceMuted=v;applyMute();toast(v?'كتمك المضيف':'فك المضيف الكتم');});
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.66.0';
+const APP_VERSION='4.67.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -2371,7 +2371,7 @@ setInterval(()=>{
      '<div class="mut" style="font-size:10px">'+new Date(m.at||Date.now()).toLocaleTimeString('ar',{hour:'2-digit',minute:'2-digit'})+'</div>';
     b.appendChild(d);b.scrollTop=b.scrollHeight;
     if(window.api)api('/api/dms/read',{id:m.fromUserId}).catch(()=>{});}
-   else if(!((me&&me.mutedChats)||[]).includes('u'+m.fromUserId)&&!(me&&me.notifPrefs&&me.notifPrefs.dm===false))toast('💬 رسالة خاصة من '+m.name+(m.text?': '+m.text.slice(0,60):''));
+   else if(!((me&&me.mutedChats)||[]).includes('u'+m.fromUserId)&&!(me&&me.notifPrefs&&me.notifPrefs.dm===false))toast('💬 رسالة خاصة من '+m.name+((m.text&&me&&me.privacy&&me.privacy.hideMsgPreview===false)?': '+m.text.slice(0,60):'')) /* 4.67: المعاينة مخفية افتراضيًا */;
    if(window.loadConversations&&$id('v-messages')&&$id('v-messages').classList.contains('on'))loadConversations();
    if(window.refreshDmBadge)refreshDmBadge();
   });
@@ -3829,8 +3829,8 @@ const NOTIF_LABELS_V45={roomJoin:'دخول عضو للغرفة',roomLeave:'خر�
 window.saveNotifPrefsV45=async function(){
  const prefs={};
  document.querySelectorAll('.notifPrefV45').forEach(c=>prefs[c.dataset.k]=c.checked);
- const sp=$('showRoomPresenceV45');
- try{const j=await api('/api/notif-prefs',{notifPrefs:prefs,showRoomPresence:sp?sp.checked:true});
+ const sp=$('showRoomPresenceV45');const hp=$('hideMsgPreview467');
+ try{const j=await api('/api/notif-prefs',{notifPrefs:prefs,showRoomPresence:sp?sp.checked:true,hideMsgPreview:hp?hp.checked:true});
   if(me){me.notifPrefs=j.prefs;me.privacy=j.privacy;}
   toast('انحفظت إعدادات الإشعارات 🔔');
  }catch(e){toast(e.message);}
@@ -3847,6 +3847,7 @@ setInterval(()=>{
   '<label class="chk"><input type="checkbox" id="showRoomPresenceV45" '+
   ((me.privacy&&me.privacy.showRoomPresence===false)?'':'checked')+
   '><span>إظهار دخولي وخروجي من الغرف للآخرين</span></label>'+
+  '<label class="chk"><input type="checkbox" id="hideMsgPreview467" '+((me.privacy&&me.privacy.hideMsgPreview===false)?'':'checked')+'><span>إخفاء معاينة الرسائل الخاصة في الإشعارات (افتراضي — لا يظهر نص الرسالة)</span></label>'+
   '<button class="btn" onclick="saveNotifPrefsV45()">حفظ إعدادات الإشعارات</button>'+
   '<p class="mut">إشعارات Push عند قفل الجوال تحتاج خدمة خارجية غير مفعّلة بعد؛ الإشعارات داخل التطبيق تعمل حسب اختياراتك.</p>';
  box.appendChild(d);
@@ -5686,7 +5687,7 @@ setInterval(()=>{
    +'<p class="mut">'+esc417(j.note)+'</p>');
   }catch(e){toast(e.message);}};
  window.secBackupEnc417=async function(){
-  var pw=prompt('عبارة تشفير النسخة (8 أحرف على الأقل) — احفظها، بدونها ما تنفتح النسخة');if(!pw)return;
+  var pw=prompt('عبارة تشفير النسخة (12 حرفًا على الأقل) — احفظها، بدونها ما تنفتح النسخة');if(!pw)return;
   try{var j=await api('/api/owner/backup-encrypted',{password:pw});
    var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(j)],{type:'application/json'}));
    a.download='multaqa-backup-encrypted.json';a.click();toast('نزّلت النسخة المشفرة 🔐');}catch(e){toast(e.message);}};
@@ -5697,7 +5698,7 @@ setInterval(()=>{
     var pw=prompt('عبارة تشفير النسخة');if(!pw)return;
     var reason=prompt('سبب الاستعادة');if(!reason)return;
     if(!confirm('استعادة النسخة تستبدل البيانات الحالية. متأكد؟'))return;
-    var out=await api('/api/owner/backup-restore',{password:pw,salt:j.salt,iv:j.iv,tag:j.tag,data:j.data,reason:reason,confirm:true});
+    var out=await api('/api/owner/backup-restore',{password:pw,salt:j.salt,iv:j.iv,tag:j.tag,data:j.data,kdf:j.kdf,reason:reason,confirm:true});
     toast('انستعادت النسخة: '+out.users+' مستخدم ✅');}catch(e){toast(e.message);}};
   inp.click();};
  /* account card */
@@ -7742,7 +7743,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.66.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.67.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8052,7 +8053,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.66.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.67.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8536,7 +8537,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.66.0')chip.textContent='إصدار 4.66.0';
+  if(chip&&chip.textContent!=='إصدار 4.67.0')chip.textContent='إصدار 4.67.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8950,7 +8951,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.66.0')chip.textContent='إصدار 4.66.0';
+  if(chip&&chip.textContent!=='إصدار 4.67.0')chip.textContent='إصدار 4.67.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10087,7 +10088,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.66.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.67.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10118,7 +10119,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.66.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+/* ===== 4.67.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
    عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
    الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
 (function(){
