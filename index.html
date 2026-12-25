@@ -348,16 +348,16 @@ $('voiceBtn').onclick=async()=>{if(window._voiceBusy463)return;if(recorder&&reco
  recorder.start();window._voiceBusy463=false;$('voiceBtn').textContent='⏹️';toast('يسجل صوتية (حد أقصى دقيقة)... اضغط مرة ثانية للإرسال');setTimeout(()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';toast('وصلت الصوتية لحد الدقيقة، انرسلت 🎤');}},60000);}catch(e){if(_vst463)_vst463.getTracks().forEach(t=>t.stop());window._voiceBusy463=false;window._rec463=false;toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
-let iceLoaded=false,iceForToken=null,icePromise=null;
+let iceLoaded=false,iceForToken=null,icePromise=null,iceRelay465=false;
 async function loadIce(){const _tk=localStorage.token||'';
  if(iceLoaded&&iceForToken===_tk)return;
  if(icePromise&&iceForToken===_tk)return icePromise;
  iceForToken=_tk;
  icePromise=(async()=>{try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+_tk}});const j=await r.json();
-  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;
+  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;iceRelay465=!!j.turn; /* 4.65: تمرير عبر TURN يخفي IP عن أعضاء الروم */
    if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
      if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')return;
-     pc.setConfiguration({iceServers});pc.restartIce();
+     pc.setConfiguration({iceServers,iceTransportPolicy:iceRelay465?'relay':'all'});pc.restartIce();
      if(pc.signalingState==='stable')negotiate(id);else pc._needNeg=true;
     }catch(e){}});}
  }catch(e){}finally{icePromise=null;}})();
@@ -462,7 +462,7 @@ setInterval(()=>{try{if(!curRoom||!socket||!socket.connected)return;
    first: a recvonly offer gets an inactive answer in Chrome. */
 function isPolite(id){return socket.id>id;}
 function ensurePeer(id){if(peers[id])return peers[id];
- const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4});peers[id]=p;
+ const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4,iceTransportPolicy:iceRelay465?'relay':'all'});peers[id]=p;
  p._makingOffer=false;p._iceQueue=[];
  const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
  if(track){p._sender=p.addTrack(track,stream);
@@ -482,6 +482,9 @@ function ensurePeer(id){if(peers[id])return peers[id];
     became the return-voice path and could stay silent on mobile. */
  p.onnegotiationneeded=()=>{if(mySeat!==null)negotiate(id);};
  p.oniceconnectionstatechange=()=>{if(p.iceConnectionState==='failed'){
+   /* 4.65: إن فشل التمرير (حصة/بيانات TURN) نرجع مباشرًا حتى لا يموت الصوت */
+   if(iceRelay465&&!p._relayFallback465){p._relayFallback465=true;
+    try{p.setConfiguration({iceServers,iceTransportPolicy:'all'});}catch(e){}}
    try{p.restartIce();}catch(e){}negotiate(id);}
   else if(p.iceConnectionState==='disconnected'){
    clearTimeout(p._discTimer);p._discTimer=setTimeout(()=>{if(peers[id]===p&&p.iceConnectionState==='disconnected'){
@@ -1574,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.64.0';
+const APP_VERSION='4.65.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -4427,7 +4430,7 @@ renderMe=async function(){await _renderMe47();
    '<input id="pfBirth47" class="field" type="date" value="'+esc(me.birthdate||'')+'">'+
    '<input id="pfAge47" class="field" type="number" min="13" max="120" placeholder="العمر" value="'+(me.age||'')+'">'+
    '<label class="chk"><input type="checkbox" id="pfShowDetails47" '+
-   ((!me.privacy||me.privacy.showDetails!==false)?'checked':'')+
+   ((me.privacy&&me.privacy.showDetails===true)?'checked':'')+
    '><span>إظهار الجنس/الدولة/المدينة/العمر في ملفي للآخرين</span></label>'+
    '<button class="btn" onclick="saveProfile47()">حفظ بيانات الملف</button>';
   box.appendChild(d);
@@ -5554,7 +5557,7 @@ setInterval(()=>{
       return '<option value="'+o[0]+'"'+(p[k]===o[0]?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
    panel('<h3>🔒 مركز الخصوصية</h3>'
    +chk('accountPrivate','حساب خاص (المتابعة بموافقة)')
-   +chk('showProfile','إظهار ملفي الشخصي')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
+   +chk('showProfile','إظهار ملفي الشخصي')+chk('showAvatar','إظهار صورتي للآخرين')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
    +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
    +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
    +sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
@@ -5584,7 +5587,7 @@ setInterval(()=>{
  window.secUnblock418=async function(id){
   try{await api('/api/security/unblock',{id:id});toast('انفك الحظر ✅');secPrivacy417();}catch(e){toast(e.message);}};
  window.secPrivacySave417=async function(){
-  var p={};['accountPrivate','showProfile','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
+  var p={};['accountPrivate','showProfile','showAvatar','showDetails','showLastSeen','showOnline','showFollowers','showFollowing']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
   ['dmFrom','roomInviteFrom','mentionFrom','commentFrom']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
@@ -7739,7 +7742,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.64.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.65.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8049,7 +8052,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.64.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.65.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8533,7 +8536,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.64.0')chip.textContent='إصدار 4.64.0';
+  if(chip&&chip.textContent!=='إصدار 4.65.0')chip.textContent='إصدار 4.65.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8947,7 +8950,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.64.0')chip.textContent='إصدار 4.64.0';
+  if(chip&&chip.textContent!=='إصدار 4.65.0')chip.textContent='إصدار 4.65.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10084,7 +10087,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.64.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.65.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10115,7 +10118,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.64.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+/* ===== 4.65.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
    عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
    الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
 (function(){
