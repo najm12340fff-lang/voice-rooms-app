@@ -218,7 +218,7 @@ $('guestBtn').onclick=()=>{me=null;token='';startApp();};
 async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}else toast('تعذر الاتصال، جلستك محفوظة — حدّث الصفحة لما ترجع الشبكة');}}}
 function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;connect();renderMe();loadPeople();renderNotifs(notifs||[]);
  const rid=new URLSearchParams(location.search).get('room');if(rid)setTimeout(()=>joinRoom(rid),700);checkPaymentReturn();}
-function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true});
+function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,timeout:20000});
  socket.on('rooms',rs=>{allRooms=rs;renderRooms();});
  socket.on('active',us=>{activeUsers=us;renderActive();});
  socket.on('sync',onSync);socket.on('chat',m=>{if(window.renderChatMsg)renderChatMsg(m);else bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+':</b> '+esc(m.text));});
@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.55.0';
+const APP_VERSION='4.56.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -2381,8 +2381,9 @@ addEventListener('popstate',()=>{
  const panelEl=$id('panel');
  if(panelEl&&!panelEl.hidden){closePanel();}
  else if(typeof curRoom!=='undefined'&&curRoom){
-  if(typeof socket!=='undefined'&&socket)socket.emit('leave');
-  exitRoomUI();showView('home');}
+  if(confirm('متأكد تبغا تخرج من الغرفة؟')){
+   if(typeof socket!=='undefined'&&socket)socket.emit('leave');
+   exitRoomUI();showView('home');}}
  history.pushState({app:1},'');
 });
 /* home fav/event refresh each load */
@@ -7723,7 +7724,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.55.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.56.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8033,7 +8034,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.55.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.56.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8517,7 +8518,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.55.0')chip.textContent='إصدار 4.55.0';
+  if(chip&&chip.textContent!=='إصدار 4.56.0')chip.textContent='إصدار 4.56.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8931,7 +8932,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.55.0')chip.textContent='إصدار 4.55.0';
+  if(chip&&chip.textContent!=='إصدار 4.56.0')chip.textContent='إصدار 4.56.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9737,6 +9738,182 @@ setInterval(()=>{
     nb.textContent='🛡️ تقرير ومراقبة الأمان';nb.onclick=function(){secReport454();};
     b.parentNode.insertBefore(nb,b.nextSibling);break;}}
  },1500);
+})();
+</script>
+<script>
+/* ===== 4.56.0: تكست الغرف ينحذف بعد ساعة من وقت الإرسال (شاشة الجميع) ===== */
+(function(){
+ var TTL456=3600000;
+ function expired456(m){return !!(m&&m.id&&(!m.at||Date.now()-m.at>=TTL456));}
+ function removeIds456(ids){
+  var set={};(ids||[]).forEach(function(id){set[String(id)]=1;});
+  if(!Object.keys(set).length)return;
+  window._chatBuf=(window._chatBuf||[]).filter(function(x){return !set[String(x.id)];});
+  (window._chatBuf||[]).forEach(function(x){if(x.replyTo&&set[String(x.replyTo.id)])x.replyTo=null;});
+  document.querySelectorAll('#chatBox [data-mid]').forEach(function(el){
+   if(set[String(el.dataset.mid)])el.remove();
+   else if(el.dataset.replyId456&&set[String(el.dataset.replyId456)]){
+    var q=el.querySelector('.replyQ');if(q)q.remove();delete el.dataset.replyId456;}});
+  try{if(typeof pinnedV45!=='undefined'&&pinnedV45&&set[String(pinnedV45.id)]){
+   pinnedV45=null;if(window.renderPinnedV45)renderPinnedV45();}}catch(e){}
+ }
+ function sweep456(){
+  var ids=(window._chatBuf||[]).filter(expired456).map(function(x){return x.id;});
+  document.querySelectorAll('#chatBox [data-mid]').forEach(function(el){
+   var at=+el.dataset.at456||0;
+   if(at&&Date.now()-at>=TTL456)ids.push(el.dataset.mid);});
+  try{if(typeof pinnedV45!=='undefined'&&pinnedV45&&(!pinnedV45.at||Date.now()-pinnedV45.at>=TTL456))ids.push(pinnedV45.id);}catch(e){}
+  if(ids.length)removeIds456(ids);
+ }
+ if(typeof window.renderChatMsg==='function'&&!window.renderChatMsg._exp456){
+  var _orig456=window.renderChatMsg;
+  window.renderChatMsg=function(m){
+   if(expired456(m))return;
+   var r=_orig456.apply(this,arguments);
+   if(m&&m.id){
+    var el=document.querySelector('[data-mid="'+m.id+'"]');
+    if(el){el.dataset.at456=m.at||Date.now();
+     if(m.replyTo)el.dataset.replyId456=m.replyTo.id;}
+    var remain=(m.at||Date.now())+TTL456-Date.now();
+    setTimeout(sweep456,Math.max(0,remain)+50);
+   }
+   return r;
+  };
+  window.renderChatMsg._exp456=true;
+ }
+ setInterval(function(){
+  try{
+   if(typeof socket!=='undefined'&&socket&&!socket._exp456){
+    socket._exp456=true;
+    socket.on('chatExpire456',function(d){if(d&&d.ids)removeIds456(d.ids);});
+    socket.on('chatDelete',function(m){if(m&&m.id)removeIds456([m.id]);});
+   }
+  }catch(e){}
+  sweep456();
+ },1000);
+ sweep456();
+})();
+</script>
+<script>
+/* ===== 4.56.0: تأكيد الخروج من الغرفة + تشغيل في الخلفية قدر ما يسمح المتصفح/PWA ===== */
+(function(){
+ /* --- 1) الخروج بسؤال أولًا --- */
+ window.confirmLeave456=function(){
+  try{if(typeof curRoom==='undefined'||!curRoom)return true;}catch(e){return true;}
+  return confirm('متأكد تبغا تخرج من الغرفة؟');
+ };
+ var eb=document.getElementById('exitRoom');
+ if(eb&&!eb._c456){
+  var nb=eb.cloneNode(true);nb._c456=true;eb.replaceWith(nb);
+  nb.onclick=function(){
+   if(!window.confirmLeave456())return;
+   var rv=document.getElementById('roomView');
+   if(rv){rv.classList.add('leaving436');
+    setTimeout(function(){rv.classList.remove('leaving436');},300);}
+   try{if(typeof socket!=='undefined'&&socket)socket.emit('leave');}catch(e){}
+   try{exitRoomUI();}catch(e){}
+   if(window.showView)showView('home');
+  };
+ }
+ /* --- 2) الخلفية: Wake Lock + Media Session + صوت صامت + إعادة اتصال --- */
+ var wake456=null,keep456=null,paused456=false,lastRoom456=null;
+ function silentWav456(){
+  var rate=8000,n=rate,buf=new ArrayBuffer(44+n*2),v=new DataView(buf);
+  function ws(o,t){for(var i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i));}
+  ws(0,'RIFF');v.setUint32(4,36+n*2,true);ws(8,'WAVEfmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
+  v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);
+  v.setUint16(32,2,true);v.setUint16(34,16,true);ws(36,'data');
+  v.setUint32(40,n*2,true);
+  return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}));
+ }
+ function keepEl456(){
+  if(keep456)return keep456;
+  keep456=document.createElement('audio');
+  keep456.id='bgKeep456';keep456.loop=true;keep456.playsInline=true;
+  keep456.setAttribute('playsinline','');keep456.preload='auto';
+  try{keep456.src=silentWav456();}catch(e){}
+  document.body.appendChild(keep456);return keep456;
+ }
+ function playAll456(){
+  document.querySelectorAll('audio[id^="au-"]').forEach(function(a){
+   a.muted=false;if(a.paused){var pr=a.play&&a.play();if(pr&&pr.catch)pr.catch(function(){});}});
+ }
+ function reconnect456(){
+  try{
+   if(typeof socket==='undefined'||!socket)return;
+   if(socket.io&&socket.io.opts){
+    socket.io.opts.reconnection=true;
+    socket.io.opts.reconnectionAttempts=Infinity;
+    socket.io.opts.reconnectionDelay=1000;
+    socket.io.opts.reconnectionDelayMax=10000;}
+   if(!socket.connected)socket.connect();
+  }catch(e){}
+ }
+ function wake456req(){
+  try{
+   if(!document.hidden&&navigator.wakeLock&&!wake456){
+    navigator.wakeLock.request('screen').then(function(w){
+     wake456=w;w.addEventListener('release',function(){wake456=null;});
+    }).catch(function(){});
+   }
+  }catch(e){}
+ }
+ function media456(){
+  try{
+   if(!('mediaSession' in navigator))return;
+   var title='ملتقى الأحبة';
+   try{var r=(typeof allRooms!=='undefined')?allRooms.find(function(x){return x.id===curRoom;}):null;
+    if(r&&r.name)title=r.name;}catch(e){}
+   navigator.mediaSession.metadata=new MediaMetadata({
+    title:title,artist:'ملتقى الأحبة',album:'غرفة صوتية',
+    artwork:[{src:'/icon-512.png',sizes:'512x512',type:'image/png'}]});
+   navigator.mediaSession.playbackState=paused456?'paused':'playing';
+   navigator.mediaSession.setActionHandler('play',function(){
+    paused456=false;startBg456();playAll456();});
+   navigator.mediaSession.setActionHandler('pause',function(){
+    paused456=true;
+    document.querySelectorAll('audio[id^="au-"]').forEach(function(a){try{a.pause();}catch(e){}});
+    if(keep456)try{keep456.pause();}catch(e){}
+    try{navigator.mediaSession.playbackState='paused';}catch(e){}
+   });
+   navigator.mediaSession.setActionHandler('stop',function(){
+    paused456=true;if(keep456)try{keep456.pause();}catch(e){}});
+  }catch(e){}
+ }
+ function startBg456(){
+  try{if(typeof curRoom==='undefined'||!curRoom)return;}catch(e){return;}
+  if(lastRoom456!==curRoom){lastRoom456=curRoom;paused456=false;}
+  reconnect456();wake456req();media456();
+  if(!paused456){
+   var k=keepEl456();
+   if(k.paused){var pr=k.play&&k.play();if(pr&&pr.catch)pr.catch(function(){});}
+   playAll456();
+  }
+ }
+ function stopBg456(){
+  lastRoom456=null;paused456=false;
+  if(keep456)try{keep456.pause();}catch(e){}
+  if(wake456){try{wake456.release();}catch(e){}wake456=null;}
+  try{if('mediaSession' in navigator)navigator.mediaSession.playbackState='none';}catch(e){}
+ }
+ window.startBg456=startBg456;window.stopBg456=stopBg456;
+ document.addEventListener('visibilitychange',function(){
+  /* عند التصغير/إطفاء الشاشة لا نوقف الصوت ولا المايك؛ وعند الرجوع نعيد الاتصال والتشغيل */
+  if(document.hidden){if(!paused456){var k=keepEl456();
+    if(k.paused){var pr=k.play&&k.play();if(pr&&pr.catch)pr.catch(function(){});}}}
+  else startBg456();
+ });
+ addEventListener('online',startBg456);
+ addEventListener('pageshow',startBg456);
+ addEventListener('focus',startBg456);
+ document.addEventListener('pointerdown',function(){startBg456();},{passive:true});
+ setInterval(function(){
+  try{
+   if(typeof curRoom!=='undefined'&&curRoom)startBg456();
+   else if(lastRoom456)stopBg456();
+  }catch(e){}
+ },2000);
 })();
 </script>
 </body>
