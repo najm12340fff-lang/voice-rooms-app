@@ -141,7 +141,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
  <div class="aud" id="aud"></div>
  <div id="chatBox"></div>
  <div class="rbar">
-  <button class="ic" id="micBtn" title="المايك">🎙️</button>
+  <button class="ic" id="micBtn" title="المايك مغلق — اضغط لفتحه">🔇</button>
   <input id="chatInput" placeholder="اكتب هنا...">
   <button id="sendBtn">إرسال</button>
   <button class="ic" id="emojiBtn">😀</button>
@@ -170,7 +170,7 @@ window.sarHalalasFromUsd429=function(d){return Math.round((+d||0)*100*window.SAR
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
 let token=localStorage.token||'',me=null,following=[],blocked=[],socket=null,allRooms=[],activeUsers=[],roomTab='pop';
-let curRoom=null,mySeat=null,muted=false,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
+let curRoom=null,mySeat=null,muted=true,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
 if(localStorage.theme==='dark')document.body.classList.add('dark');
 function vipBadge(v){v=+v||0;return v>=1?'<span class="vip vip'+v+'">👑 VIP'+v+'</span> ':'';}
 let pendingEntrance=null;
@@ -237,8 +237,8 @@ function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconne
  socket.on('invite',m=>{if(confirm(m.from+' دعاك لروم '+m.roomName+'، تدخل؟'))joinRoom(m.roomId);});
  socket.on('kicked',t=>{toast(t);exitRoomUI();});
  socket.on('forceMute',v=>{forceMuted=v;applyMute();toast(v?'كتمك المضيف':'فك المضيف الكتم');});
- socket.on('micGranted',i=>{mySeat=i;toast('قبل المضيف طلبك، أنت على المايك '+(i+1));startMic();});
- socket.on('micDenied',()=>toast('رفض المضيف طلب المايك'));
+ socket.on('micGranted',i=>{mySeat=i;muted=true;applyMute();toast('أنت على المقعد '+(i+1)+' — مايكك مغلق، افتحه بنفسك 🎙️');}); /* 4.62: لا تشغيل مايك بلا ضغطة صاحبه */
+ socket.on('micDenied',()=>{muted=true;applyMute();stopMic();if(window._stopCam462)window._stopCam462(true);toast('انزلت من المقعد، سكّرنا مايكك وكاميرتك 🔇');});
  socket.on('quiz',q=>panel('<h3>🎮 '+esc(q.q)+'</h3><p class="mut">بدأها '+esc(q.by)+' — الصح +10 نقاط</p>'+q.opts.map((o,i)=>'<button class="quizOpt" onclick="answerQuiz('+i+')">'+esc(o)+'</button>').join('')));
  socket.on('quizResult',r=>{toast(r.ok?'صح! +10 نقاط 🎉':'غلط');closePanel();});
  socket.on('quizEnd',r=>bubble('🎮 انتهت اللعبة، الجواب: <b>'+esc(r.answer)+'</b>'));
@@ -283,7 +283,7 @@ window.joinRoom=id=>{
 function enterRoom(id){curRoom=id;mySeat=null;window._histFor=null;window._chatBuf=[];$('roomView').classList.add('on');$('chatBox').innerHTML='';socket.emit('join',{roomId:id,name:me?me.name:guestName()},()=>{});
  const r=allRooms.find(x=>x.id===id);$('roomTitle').textContent=r?r.name:'';bubble('أهلاً بك! اضغط مايك فاضي أو اطلب المايك ✋');
  if(pendingEntrance&&pendingEntrance.roomId===id){showEntrance(pendingEntrance);pendingEntrance=null;}}
-function exitRoomUI(){curRoom=null;mySeat=null;muted=true;forceMuted=false;window._histFor=null;window._chatBuf=[];stopMic();closeAllPeers();$('roomView').classList.remove('on');closePanel();}
+function exitRoomUI(){curRoom=null;mySeat=null;muted=true;forceMuted=false;window._histFor=null;window._chatBuf=[];stopMic();if(window._stopCam462)window._stopCam462(true);closeAllPeers();$('roomView').classList.remove('on');closePanel();}
 $('exitRoom').onclick=()=>{socket.emit('leave');exitRoomUI();};
 $('shareBtn').onclick=async()=>{const url=location.origin+'/?room='+curRoom;
  if(navigator.share)try{await navigator.share({title:'ملتقى الأحبة',url});return;}catch(e){}
@@ -295,7 +295,7 @@ function applyRoomBg(bg){const rv=$('roomView');if(bg&&bg.startsWith('data:image
  else rv.style.background=BG_PRESETS[bg]||BG_PRESETS.purple;}
 function onSync(d){if(d.roomId!==curRoom)return;lastSync=d;$('roomTitle').textContent=d.roomName;applyRoomBg(d.bg);
  $('roomBgBtn').hidden=!(me&&d.hostId===me.id);
- const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+((s.micLocked||String(s.micState||'').startsWith('locked'))?' 🔒':s.micState==='denied'?' 🚫':(s.muted||s.selfMuted)?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
+ const seatBtn=(i,s)=>{const taken=s&&!s.empty;return '<button class="seat '+(taken?'taken':'')+(taken&&s.speaking?' speaking':'')+'" onclick="tapSeat('+i+')"><div class="av" '+(taken?'style="background:'+s.color+'"':'')+'>'+(taken?(s.avatar?'<img src="'+s.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(s.name[0])):(s&&s.locked?'🔒':'🎙️'))+'</div><div class="nm">'+(i===0&&s.userId&&lastSync&&s.userId===lastSync.ownerId?'👑 ':'')+(taken?esc(s.name)+(s.verified?' ☑️':'')+((s.micLocked||String(s.micState||'').startsWith('locked'))?' 🔒':s.micState==='denied'?' 🚫':(s.muted||s.selfMuted)?' 🔇':'')+(s.role==='manager'?' 🛡️':s.role==='mod'?' 🔰':'')+vipBadge(s.vip)+'<span class="lvl">مستوى '+(s.level||1)+'</span>'+(s.title?'<div class="ttl">'+esc(s.title)+'</div>':''):'مايك '+(i+1)+(s&&s.locked?' 🔒':''))+'</div></button>';};
  $('hostSeat').innerHTML=seatBtn(0,d.seats[0]);
  $('seats').innerHTML=d.seats.slice(1).map((s,k)=>seatBtn(k+1,s)).join('');
  const seated=new Set(d.seatIds.filter(Boolean));
@@ -311,7 +311,7 @@ window.micDec=(id,ok)=>socket.emit('micDecision',{socketId:id,accept:ok});
 window.tapSeat=i=>{const s=lastSync&&lastSync.seats[i];
  if(s&&!s.empty&&lastSync.seatIds[i]&&lastSync.seatIds[i]!==socket.id){tapUser(lastSync.seatIds[i],s.userId,s.name);return;}
  if(mySeat===i){socket.emit('seat',null);stopMic();toast('نزلت من المايك');return;}
- muted=true;forceMuted=false;socket.emit('seat',i);startMic();toast('طلعت على المايك '+(i+1)+' — مايكك مغلق، افتحه بنفسك 🎙️');};
+ muted=true;forceMuted=false;socket.emit('seat',i);toast('طلعت على المقعد '+(i+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');};
 function myRoomRole(){const d=lastSync;if(!d||!me)return 'member';
  return (d.users.find(u=>u.userId===me.id)||{}).role||(d.ownerId===me.id?'owner':'member');}
 function claimFreeSeat(){const d=lastSync;if(!d)return false;
@@ -320,7 +320,7 @@ function claimFreeSeat(){const d=lastSync;if(!d)return false;
  if(d.speakMode==='request'&&!mgr){socket.emit('micRequest');socket.emit('raiseHand');toast('رفعت يدك، انتظر قبول المشرف ✋');return false;}
  const free=d.seats.findIndex(x=>x&&x.empty&&!x.locked);
  if(free<0){toast('ما فيه مايك فاضي الحين');return false;}
- muted=true;forceMuted=false;socket.emit('seat',free);startMic();toast('طلعت على المايك '+(free+1)+' — مايكك مغلق، افتحه بنفسك 🎙️');return true;}
+ muted=true;forceMuted=false;socket.emit('seat',free);toast('طلعت على المقعد '+(free+1)+' — مايكك مغلق، اضغط زر المايك لفتحه 🎙️');return true;}
 $('micReqBtn').onclick=()=>{if(mySeat!==null)return toast('أنت على المايك '+(mySeat+1)+' 🎙️');claimFreeSeat();};
 window.tapUser=(socketId,userId,name)=>{const isHost=me&&lastSync&&lastSync.hostId===me.id;
  panel('<h3>'+esc(name)+'</h3>'+
@@ -345,7 +345,7 @@ $('voiceBtn').onclick=async()=>{if(recorder&&recorder.state==='recording'){recor
  try{const st=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:{ideal:1},sampleRate:{ideal:48000}}});recorder=new MediaRecorder(st);chunks=[];
  recorder.ondataavailable=e=>chunks.push(e.data);recorder.onstop=()=>{st.getTracks().forEach(t=>t.stop());
   const rd=new FileReader();rd.onload=()=>socket.emit('voice',rd.result);rd.readAsDataURL(new Blob(chunks,{type:recorder.mimeType}));};
- recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل... اضغط مرة ثانية للإرسال');}catch(e){toast('اسمح بالمايك أول');}};
+ recorder.start();$('voiceBtn').textContent='⏹️';toast('يسجل صوتية (حد أقصى دقيقة)... اضغط مرة ثانية للإرسال');setTimeout(()=>{if(recorder&&recorder.state==='recording'){recorder.stop();$('voiceBtn').textContent='🎤';toast('وصلت الصوتية لحد الدقيقة، انرسلت 🎤');}},60000);}catch(e){toast('اسمح بالمايك أول');}};
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
 let iceLoaded=false,iceForToken=null,icePromise=null;
@@ -354,7 +354,7 @@ async function loadIce(){const _tk=localStorage.token||'';
  if(icePromise&&iceForToken===_tk)return icePromise;
  iceForToken=_tk;
  icePromise=(async()=>{try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+_tk}});const j=await r.json();
-  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=true;
+  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;
    if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
      if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')return;
      pc.setConfiguration({iceServers});pc.restartIce();
@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.61.0';
+const APP_VERSION='4.62.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -4079,7 +4079,7 @@ setInterval(()=>{
  socket.on('giftEffect',m=>{if(typeof fly==='function'){fly(m.icon);if(m.animated){fly(m.icon);fly(m.icon);}}
   if(typeof showGiftBanner==='function')showGiftBanner(m.icon+' وصلتك هدية من '+m.fromName+': '+m.title);});
  socket.on('ludoInvite',m=>toast('🎲 '+m.from+' دعاك تلعب لودو بغرفة '+m.roomName));
- socket.on('replaced',m=>toast(m||'تم فتح حسابك من مكان ثاني'));
+ socket.on('replaced',m=>{toast(m||'تم فتح حسابك من مكان ثاني');try{muted=true;applyMute();stopMic();if(window._stopCam462)window._stopCam462(true);exitRoomUI();}catch(e){}});
 },1000);
 /* ludo invite + my matches + quiz sports/rounds */
 window.ludoInvite46=async function(){
@@ -6097,7 +6097,7 @@ setInterval(()=>{
     if(tr.direction==='sendrecv'||tr.direction==='sendonly')tr.direction='recvonly';
     p._camSender=tr.sender;}
   }catch(e){}});}
- function stopCam432(notifyServer){
+ function stopCam432(notifyServer){window._stopCam462=stopCam432;
   camOn=false;
   if(camStream){camStream.getTracks().forEach(function(t){t.stop();});camStream=null;}
   attachCamTrack432();
@@ -7724,7 +7724,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.61.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.62.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8034,7 +8034,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.61.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.62.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8518,7 +8518,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.61.0')chip.textContent='إصدار 4.61.0';
+  if(chip&&chip.textContent!=='إصدار 4.62.0')chip.textContent='إصدار 4.62.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8932,7 +8932,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.61.0')chip.textContent='إصدار 4.61.0';
+  if(chip&&chip.textContent!=='إصدار 4.62.0')chip.textContent='إصدار 4.62.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9872,13 +9872,14 @@ setInterval(()=>{
    navigator.mediaSession.setActionHandler('play',function(){
     paused456=false;startBg456();playAll456();});
    navigator.mediaSession.setActionHandler('pause',function(){
-    paused456=true;
+    paused456=true;try{muted=true;applyMute();if(socket)socket.emit('micSelf',{muted:true},function(){});if(window._stopCam462)window._stopCam462(true);}catch(e){}
     document.querySelectorAll('audio[id^="au-"]').forEach(function(a){try{a.pause();}catch(e){}});
     if(keep456)try{keep456.pause();}catch(e){}
     try{navigator.mediaSession.playbackState='paused';}catch(e){}
    });
    navigator.mediaSession.setActionHandler('stop',function(){
-    paused456=true;if(keep456)try{keep456.pause();}catch(e){}});
+    paused456=true;try{muted=true;applyMute();if(socket)socket.emit('micSelf',{muted:true},function(){});if(window._stopCam462)window._stopCam462(true);}catch(e){}
+    if(keep456)try{keep456.pause();}catch(e){}});
   }catch(e){}
  }
  function startBg456(){
@@ -10065,6 +10066,37 @@ setInterval(()=>{
    }
   }catch(e){}
  },1000);
+})();
+</script>
+<script>
+/* ===== 4.62.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+   الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
+   التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
+(function(){
+ var pill=null;
+ function ensurePill462(){
+  if(pill&&document.body.contains(pill))return pill;
+  pill=document.createElement('div');pill.id='livePill462';
+  pill.style.cssText='position:fixed;top:calc(env(safe-area-inset-top,0px) + 8px);inset-inline-start:8px;z-index:9999;background:rgba(20,8,40,.88);color:#fff;border:1px solid #f5c518;border-radius:999px;padding:5px 12px;font-size:13px;font-weight:700;display:none;pointer-events:none';
+  document.body.appendChild(pill);return pill;}
+ function upd462(){
+  try{
+   var micLive=!!(typeof stream!=='undefined'&&stream&&stream.getAudioTracks().some(function(t){return t.readyState==='live'&&t.enabled;})&&typeof muted!=='undefined'&&!muted&&!forceMuted);
+   var cb=document.getElementById('camBtn432');
+   var camLive=!!(cb&&cb.classList.contains('on'));
+   var el=ensurePill462();
+   if(typeof curRoom==='undefined'||!curRoom||(!micLive&&!camLive)){el.style.display='none';return;}
+   el.textContent=(micLive?'🔴 مايكك مفتوح':'')+(micLive&&camLive?' • ':'')+(camLive?'📹 كاميرتك شغالة':'');
+   el.style.display='block';
+  }catch(e){}}
+ setInterval(upd462,500);
+ document.addEventListener('visibilitychange',function(){
+  if(document.hidden&&window._stopCam462){
+   var cb=document.getElementById('camBtn432');
+   if(cb&&cb.classList.contains('on')){window._stopCam462(true);
+    try{toast('سكّرنا الكاميرا لأن التطبيق بالخلفية 📷 افتحها بنفسك عند الرجوع');}catch(e){}}}
+  upd462();});
+ addEventListener('pagehide',function(){if(window._stopCam462)window._stopCam462(true);});
 })();
 </script>
 </body>
