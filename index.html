@@ -585,7 +585,7 @@ $('coverFile').onchange=()=>{const f=$('coverFile').files[0];if(!f)return;compre
 window.removeCover=async()=>{try{const j=await api('/api/profile',{cover:''});me=j.user;toast('انحذفت الخلفية');renderMe();}catch(e){toast(e.message);}};
 window.setColor=async c=>{const j=await api('/api/profile',{color:c});me=j.user;renderMe();};
 window.saveProfile=async()=>{try{const j=await api('/api/profile',{name:$('pfName').value,bio:$('pfBio').value});me=j.user;toast('انحفظ ✓');renderMe();}catch(e){toast(e.message);}};
-window.changePw=async()=>{try{await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
+window.changePw=async()=>{try{const j=await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});if(j&&j.token){token=j.token;localStorage.setItem('token',token);}toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
 window.logout=async()=>{try{await api('/api/logout',{});}catch(e){}localStorage.removeItem('token');location.reload();};
 window.deleteAccount=async()=>{const pw=prompt('اكتب كلمة سرك لتأكيد حذف الحساب');if(!pw)return;
  try{await api('/api/delete-account',{password:pw});localStorage.removeItem('token');location.reload();}catch(e){toast(e.message);}};
@@ -1574,7 +1574,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.57.0';
+const APP_VERSION='4.58.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7724,7 +7724,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.57.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.58.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8034,7 +8034,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.57.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.58.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8518,7 +8518,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.57.0')chip.textContent='إصدار 4.57.0';
+  if(chip&&chip.textContent!=='إصدار 4.58.0')chip.textContent='إصدار 4.58.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8932,7 +8932,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.57.0')chip.textContent='إصدار 4.57.0';
+  if(chip&&chip.textContent!=='إصدار 4.58.0')chip.textContent='إصدار 4.58.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9918,7 +9918,7 @@ setInterval(()=>{
 </script>
 
 <script>
-/* ===== 4.57.0: قفل محادثة التكست + قفل الروم برمز دخول =====
+/* ===== 4.58.0: قفل محادثة التكست + قفل الروم برمز دخول =====
    أزرار ظاهرة في ☰ أدوات الروم لصاحب الروم ومن له صلاحية
    (الشات لقفل التكست، الدخول لرمز الروم)، والخادم يتحقق دائمًا.
    الدخول يطلب الرمز ويعيد المحاولة، والرمز يُحفظ في ذاكرة الصفحة
