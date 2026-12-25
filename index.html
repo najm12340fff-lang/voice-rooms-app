@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.48.0';
+const APP_VERSION='4.49.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.48.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.49.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7748,8 +7748,8 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw448'))return;
-   reloaded=true;sessionStorage.setItem('sw448','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw449'))return;
+   reloaded=true;sessionStorage.setItem('sw449','1');location.reload();});
  }
 })();
 </script>
@@ -8036,7 +8036,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.48.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.49.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8472,7 +8472,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.48.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
+/* ===== 4.49.0: إكمال الناقص — قصّ الشاشات القصيرة، ضيف، أقسام 18، بحث متجر ===== */
 (function(){
  var st=document.createElement('style');
  st.textContent=
@@ -8520,7 +8520,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.48.0')chip.textContent='إصدار 4.48.0';
+  if(chip&&chip.textContent!=='إصدار 4.49.0')chip.textContent='إصدار 4.49.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8570,7 +8570,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.48.0: خانة «إدارة التطبيق» في «حسابي» — للمالك/الأدمن فقط =====
+/* ===== 4.49.0: خانة «إدارة التطبيق» في «حسابي» — للمالك/الأدمن فقط =====
    شريط ذهبي عريض فوق المربعات الستة (لا يغيّر تصميمها) يفتح قسم إدارة
    كاملًا: ملخص عدّادات من الخادم، كل أدوات المالك الحالية مجمعة، وبطاقة
    لوحة الإدارة الحقيقية منقولة كما هي داخل القسم. غير المالك/الأدمن لا
@@ -8590,6 +8590,8 @@ setInterval(()=>{
   +'#acc443.owner448 .accGrid443{height:min(760px,calc(100dvh - 254px - env(safe-area-inset-bottom)))}'
   +'@media(max-height:760px){#acc443.owner448 .accGrid443{height:calc(100dvh - 232px - env(safe-area-inset-bottom))}}'
   +'@media(max-height:620px){#ownerBox448{padding:8px 14px}#ownerBox448 .obIco448{font-size:26px}#ownerBox448 .obTxt448 b{font-size:17px}}'
+  +'#acc443.ownerOpen449 .accHead443{display:none}'
+  +'#accSec443-owner{background:linear-gradient(180deg,#3b0f7a,#1d0645);border-radius:22px;padding:14px 12px 20px;min-height:calc(100dvh - 120px)}'
   +'#accSec443-owner .ownGrp448{color:#ffd95e;font-size:17px;font-weight:900;margin:16px 2px 8px}'
   +'.ownGrid448{display:grid;grid-template-columns:1fr 1fr;gap:10px}'
   +'.ownBtn448{border:1px solid rgba(245,197,24,.45);border-radius:16px;padding:14px 10px;background:linear-gradient(170deg,#3b1478,#24104f);color:#fff;font-size:15px;font-weight:900;cursor:pointer;text-align:center;line-height:1.5}'
@@ -8613,7 +8615,25 @@ setInterval(()=>{
 
  function isAdm448(){return typeof me!=='undefined'&&me&&(me.isOwner||me.isAdmin);}
  function isOwn448(){return typeof me!=='undefined'&&me&&me.isOwner;}
- var open448=false;
+ var open448=false,explicitClose449=false,curKey449=null;
+ /* 4.49: فرض حالة العرض — الإدارة صفحة كاملة وحدها، لا شبكة ولا شريط ولا هيدر معها */
+ function enforce449(){
+  var root=document.getElementById('acc443');if(!root)return;
+  var grid=document.getElementById('accGrid443');
+  var bar=document.getElementById('ownerBox448');
+  if(open448){
+   root.classList.add('ownerOpen449');
+   if(grid)grid.style.display='none';
+   if(bar)bar.style.display='none';
+   document.querySelectorAll('#acc443 .accSec443').forEach(function(x){
+    x.style.display=(x.id==='accSec443-owner')?'block':'none';});
+  }else{
+   root.classList.remove('ownerOpen449');
+   var sec=document.getElementById('accSec443-owner');
+   if(sec)sec.style.display='none';
+   if(bar)bar.style.display=curKey449?'none':'flex';
+  }
+ }
 
  function btn448(label,sub,fn,ownerOnly){
   return '<button class="ownBtn448" '+(ownerOnly?'data-owneronly448="1" ':'')
@@ -8639,7 +8659,7 @@ setInterval(()=>{
   if(!document.getElementById('accSec443-owner')){
    var sec=document.createElement('div');
    sec.className='accSec443';sec.id='accSec443-owner';sec.style.display='none';
-   sec.innerHTML='<div class="accBack443"><button onclick="openAcc443(null)">› رجوع</button><b>👑 إدارة التطبيق</b></div>'
+   sec.innerHTML='<div class="accBack443"><button onclick="closeOwner449()">› رجوع</button><b>👑 إدارة التطبيق</b></div>'
     +'<div class="qg448" data-owneronly448="1"><h3>👑 المنح السريع — VIP وكوينز</h3>'
     +'<div class="qgRow448"><input id="qgQ448" placeholder="ابحث بالاسم أو @المستخدم أو ID" style="flex:2">'
     +'<button class="qgBtn448" onclick="qgSearch448()">🔎 بحث</button></div>'
@@ -8710,7 +8730,7 @@ setInterval(()=>{
   document.querySelectorAll('#accSec443-owner [data-owneronly448]').forEach(function(b){
    b.style.display=isOwn448()?'':'none';});
   moveAdmin448();
-  if(open448){var s=document.getElementById('accSec443-owner');if(s)s.style.display='block';}
+  enforce449();
  }
  /* بطاقة لوحة الإدارة الحقيقية تنتقل كما هي داخل خانة الإدارة */
  function moveAdmin448(){
@@ -8861,15 +8881,10 @@ setInterval(()=>{
  };
  window.openOwner448=function(){
   if(!isAdm448()){if(window.toast)toast('إدارة التطبيق للمالك فقط 👑');return;}
+  open448=true;explicitClose449=false;
   if(window.showView)showView('me');
   build448();
-  open448=true;
-  var grid=document.getElementById('accGrid443');
-  if(grid)grid.style.display='none';
-  var bar=document.getElementById('ownerBox448');
-  if(bar)bar.style.display='none';
-  document.querySelectorAll('#acc443 .accSec443').forEach(function(s){
-   s.style.display=(s.id==='accSec443-owner')?'block':'none';});
+  enforce449();
   window.scrollTo(0,0);
   try{history.pushState({acc448:'owner'},'','#account-owner');}catch(e){}
   ownerSummary448(false);
@@ -8877,13 +8892,23 @@ setInterval(()=>{
  };
  /* الرجوع لأي مربع/الشبكة يخفي قسم الإدارة ويعيد الشريط */
  var _openAcc448=window.openAcc443;
+ window.closeOwner449=function(){
+  explicitClose449=true;open448=false;curKey449=null;
+  if(_openAcc448)_openAcc448(null);
+  enforce449();
+  try{history.pushState({acc444:null},'','#account');}catch(e){}
+  window.scrollTo(0,0);
+ };
  if(_openAcc448)window.openAcc443=function(key){
-  open448=false;
-  var sec=document.getElementById('accSec443-owner');
-  if(sec)sec.style.display='none';
-  var bar=document.getElementById('ownerBox448');
-  if(bar)bar.style.display=key?'none':'flex';
+  /* 4.49: مؤقّت build443 ينادي openAcc443 كل 1.5 ثانية — كان يغلق الإدارة
+     فور فتحها ويعيد الشبكة فوقها (تداخل ثم رجوع). أثناء فتح الإدارة
+     نتجاهل هذه النداءات ونفرض صفحة الإدارة وحدها؛ الإغلاق صريح فقط
+     (زر رجوع / زر حسابي في الشريط / زر الرجوع بالمتصفح). */
+  if(open448&&!explicitClose449){enforce449();return;}
+  explicitClose449=false;
+  curKey449=key||null;
   _openAcc448(key);
+  enforce449();
  };
  var _goAcc448=window.goAcc444;
  if(_goAcc448)window.goAcc444=function(key){
@@ -8891,7 +8916,9 @@ setInterval(()=>{
   _goAcc448(key);
  };
  window.addEventListener('popstate',function(e){
-  if(e.state&&e.state.acc448==='owner')openOwner448();
+  if(e.state&&e.state.acc448==='owner'){if(!open448)openOwner448();}
+  else if(open448){explicitClose449=true;open448=false;curKey449=null;
+   if(_openAcc448)_openAcc448(null);enforce449();}
  });
  /* روابط الإدارة القديمة تقود للخانة الجديدة بدل دفنها في الملف */
  var _hub448=window.hub440;
@@ -8907,18 +8934,23 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.48.0')chip.textContent='إصدار 4.48.0';
+  if(chip&&chip.textContent!=='إصدار 4.49.0')chip.textContent='إصدار 4.49.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
    var sec=document.getElementById('accSec443-owner');
    if(sec)sec.remove();
    var root=document.getElementById('acc443');
-   if(root)root.classList.remove('owner448');
-   return;
+   if(root){root.classList.remove('owner448');root.classList.remove('ownerOpen449');}
+   open448=false;return;
   }
   var v=document.getElementById('v-me');
   if(v&&v.classList.contains('on'))build448();
+  var navMe=document.querySelector('.nav443 button[data-v="me"]');
+  if(navMe&&!navMe.dataset.owner449){navMe.dataset.owner449='1';
+   navMe.onclick=function(){explicitClose449=true;open448=false;curKey449=null;
+    if(window.showView)showView('me');
+    if(_openAcc448)_openAcc448(null);enforce449();};}
   document.querySelectorAll('#accJump444 button').forEach(function(b){
    if((b.textContent||'').includes('الإدارة والإشراف')){
     b.textContent='👑 إدارة التطبيق';
@@ -8926,7 +8958,7 @@ setInterval(()=>{
    }
   });
  }
- setInterval(function(){try{fix448();}catch(e){}},800);
+ setInterval(function(){try{fix448();}catch(e){}},300);
  fix448();
  /* عدّاد الطلبات المعلقة على الشريط يتحدث كل دقيقة وأنت في حسابي */
  setInterval(function(){
