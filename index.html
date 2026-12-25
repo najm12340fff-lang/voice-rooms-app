@@ -851,7 +851,7 @@ $('roomView').insertBefore(tools,$('reqBox'));
 window.showRoomInfo=()=>{const d=lastSync;if(!d)return;
  const mods=d.users.filter(u=>['owner','manager','mod','admin'].includes(u.role));
  panel('<h3>'+esc(d.roomName)+'</h3><p class="mut">'+esc(d.desc||'')+'<br>التصنيف: '+esc(d.category)+' • المقاعد: '+d.seatsCount+' • الموجودون: '+d.count+(d.locked?' • مقفلة 🔐':'')+'</p>'+
- '<b>المشرفون</b>'+(mods.length?mods.map(u=>'<div class="ordRow"><span>'+vipBadge(u.vip)+esc(u.name)+'</span><span>'+({owner:'مالك الغرفة',manager:'مدير',mod:'مشرف',admin:'إدارة التطبيق'}[u.role]||u.role)+'</span></div>').join(''):'<p class="mut">لا مشرفين</p>')+
+ '<b>المشرفون</b>'+(mods.length?mods.map(u=>'<div class="ordRow"><span>'+vipBadge(u.vip)+esc(u.name)+'</span><span>'+({owner:'مالك الغرفة',manager:'مدير',mod:'مشرف',host:'مضيف 🎙️',admin:'إدارة التطبيق'}[u.role]||u.role)+'</span></div>').join(''):'<p class="mut">لا مشرفين</p>')+
  '<b>لوحة نتائج الألعاب</b>'+(Object.keys(d.gameScores||{}).length?Object.entries(d.gameScores).sort((a,b)=>b[1]-a[1]).map(([n,sc])=>'<div class="ordRow"><span>'+esc(n)+'</span><span>'+sc+' نقطة</span></div>').join(''):'<p class="mut">لا نتائج بعد</p>'));};
 window.showSupporters=async()=>{try{const j=await api('/api/supporters?roomId='+encodeURIComponent(curRoom||''));
  panel('<h3>💎 داعمو الغرفة</h3><p class="mut">إجمالي الدعم الافتراضي: '+j.total+' كوينز (بلا قيمة نقدية)</p>'+
@@ -918,8 +918,8 @@ window.tapUser=(socketId,userId,name)=>{const d=lastSync;const meRole=d&&me?((d.
   '<button class="btn2" onclick="socket.emit(\'removeSeat\',\''+socketId+'\');closePanel()">إنزال من المقعد</button>'+
   '<button class="btn2" onclick="moveSeatPrompt(\''+socketId+'\')">نقل لمقعد آخر</button>'+
   '<button class="btnR" onclick="socket.emit(\'kick\',\''+socketId+'\');closePanel()">طرد من الروم</button>';
-  if(meRole==='owner'||meRole==='admin')h+='<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'manager\'});closePanel()">تعيين مدير غرفة</button>'+
-   '<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'mod\'});closePanel()">تعيين مشرف</button>'+
+  if(meRole==='owner')h+='<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'manager\'});closePanel()">تعيين مدير غرفة</button>'+
+   '<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'mod\'});closePanel()">تعيين مشرف</button>'+'<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:\'host\'});closePanel()">تعيين مضيف 🎙️</button>'+
    '<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+userId+',role:null});closePanel()">إزالة الإشراف</button>';}
  panel(h);};
 window.moveSeatPrompt=sid=>{const n=prompt('رقم المقعد الجديد؟');if(n===null)return;
@@ -1244,8 +1244,9 @@ window.claimDaily=async function(){try{const j=await api('/api/daily',{});
  catch(e){toast(e.message);}};
 window.setAvatarEmoji=async function(e){try{const j=await api('/api/profile',{avatarEmoji:e});
  me=j.user;toast('تغيرت صورتك الرمزية ✓');renderMe();}catch(err){toast(err.message);}};
-window.savePin=async function(){try{const j=await api('/api/wallet/pin',
- {oldPin:$('pinOld').value,pin:$('pinNew').value});
+window.savePin=async function(){try{const _pinBody470={oldPin:$('pinOld').value,pin:$('pinNew').value};
+ if(!me.pinSet&&_pinBody470.pin){const _pw470=prompt('كلمة سر حسابك لتأكيد تعيين رمز PIN 🔐');if(_pw470===null)return;_pinBody470.password=_pw470;} /* 4.70 (129) */
+ const j=await api('/api/wallet/pin',_pinBody470);
  me.pinSet=j.pinSet;toast(j.pinSet?'تفعّل رمز PIN 🔐':'انلغى رمز PIN');renderMe();}
  catch(e){toast(e.message);}};
 window.loadSessions=async function(){try{const j=await api('/api/sessions');
@@ -1577,7 +1578,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.69.0';
+const APP_VERSION='4.70.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5755,11 +5756,12 @@ setInterval(()=>{
   if(!me||!lastSync)return false;
   var role=myRoomRole();
   if(role==='owner'||role==='admin'||lastSync.ownerId===me.id)return true;
+  if(role==='host')return !(lastSync.modPerms&&lastSync.modPerms[me.id]&&lastSync.modPerms[me.id].mic===false); /* 4.70 (123) */
   if((role==='manager'||role==='mod')&&lastSync.micManage&&lastSync.micManage[me.id])return true;
   return false;}
  function canRoomAdmin421(){
   if(!me||!lastSync)return false;
-  return ['owner','manager','mod','admin'].includes(myRoomRole())||lastSync.ownerId===me.id||!!me.isAdmin;}
+  return ['owner','manager','mod','host','admin'].includes(myRoomRole())||lastSync.ownerId===me.id||!!me.isAdmin;}
  window.adminMuteSet420=function(socketId,want){
   socket.emit('adminMute',{socketId:socketId,muted:!!want},function(r){
    toast(r&&r.ok?(want?'انكتم العضو 🔇':'انفك الكتم الإداري 🔓 يفتح مايكه بنفسه'):((r&&r.error)||'ما صار'));});
@@ -6094,8 +6096,11 @@ setInterval(()=>{
   var out={};PERMS432.forEach(function(k){out[k]=false;});
   if(typeof me==='undefined'||!me||typeof lastSync==='undefined'||!lastSync)return out;
   var role=myRoomRole();
-  if(role==='owner'||role==='admin'||lastSync.ownerId===me.id||me.isAdmin){
+  if(role==='owner'||lastSync.ownerId===me.id||me.isOwner){
    PERMS432.forEach(function(k){out[k]=true;});return out;}
+  if(role==='admin'){out.kick=true;out.chat=true;return out;} /* 4.70: المدير العام إشراف فقط */
+  if(role==='host'){var _hs=lastSync.modPerms&&lastSync.modPerms[me.id];
+   out.seats=_hs&&'seats' in _hs?!!_hs.seats:true;out.mic=_hs&&'mic' in _hs?!!_hs.mic:true;return out;} /* 4.70 (123) */
   if(role==='manager'||role==='mod'){
    var base=role==='manager'?{mic:1,seats:1,kick:1,chat:1,room:1}:{mic:1,seats:1,kick:1,chat:1,room:1};
    var stored=lastSync.modPerms&&lastSync.modPerms[me.id];
@@ -6105,7 +6110,7 @@ setInterval(()=>{
   return out;}
  window.myPerms432=myPerms432;
  function isOwner432(){return typeof me!=='undefined'&&me&&typeof lastSync!=='undefined'&&lastSync&&
-  (myRoomRole()==='owner'||myRoomRole()==='admin'||lastSync.ownerId===me.id||me.isAdmin);}
+  (myRoomRole()==='owner'||lastSync.ownerId===me.id||me.isOwner);} /* 4.70 */
 
  /* ---------- camera ---------- */
  var camStream=null,camOn=false;
@@ -6269,7 +6274,7 @@ setInterval(()=>{
       ||t.indexOf('فك الكتم/القفل')>=0||t.indexOf('طلب فتح المايك')>=0||t.indexOf('صلاحية المايك')>=0)&&!perms.mic)b.remove();
     else if((t.indexOf('إنزال من المقعد')>=0||t.indexOf('نقل لمقعد')>=0)&&!perms.seats)b.remove();
     else if(t.indexOf('طرد من الروم')>=0&&!perms.kick)b.remove();
-    else if((t.indexOf('تعيين مدير')>=0||t.indexOf('تعيين مشرف')>=0||t.indexOf('إزالة الإشراف')>=0)
+    else if((t.indexOf('تعيين مدير')>=0||t.indexOf('تعيين مشرف')>=0||t.indexOf('تعيين مضيف')>=0||t.indexOf('إزالة الإشراف')>=0)
       &&!isOwner432()&&!perms.mods)b.remove();});
    if(socketId===socket.id)return;
    var d=document.createElement('div');
@@ -6286,6 +6291,7 @@ setInterval(()=>{
     h+='<button class="btn" onclick="modPerms432('+u.userId+',\''+String(name||'').replace(/'/g,'')+'\')">🔐 صلاحيات المشرف</button>';
    if(!isOwner432()&&perms.mods&&u&&u.userId&&u.role!=='manager'&&u.role!=='owner'&&u.role!=='admin')
     h+='<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+u.userId+',role:\'mod\'});closePanel()">تعيين مشرف</button>'
+      +'<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+u.userId+',role:\'host\'});closePanel()">تعيين مضيف 🎙️</button>'
       +'<button class="btn2" onclick="socket.emit(\'setMod\',{userId:'+u.userId+',role:null});closePanel()">إزالة الإشراف</button>';
    if(h){d.innerHTML=h;p.appendChild(d);}
   }catch(e){}};}
@@ -7783,7 +7789,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.69.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.70.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8093,7 +8099,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.69.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.70.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8577,7 +8583,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.69.0')chip.textContent='إصدار 4.69.0';
+  if(chip&&chip.textContent!=='إصدار 4.70.0')chip.textContent='إصدار 4.70.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8991,7 +8997,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.69.0')chip.textContent='إصدار 4.69.0';
+  if(chip&&chip.textContent!=='إصدار 4.70.0')chip.textContent='إصدار 4.70.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
