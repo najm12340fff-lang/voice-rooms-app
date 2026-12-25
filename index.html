@@ -575,7 +575,7 @@ function renderNotifs(ns){const un=(ns||[]).filter(n=>!n.read).length;
 /* profile / admin */
 async function renderMe(){if(!me){$('meBox').innerHTML='<div class="card"><b>أنت ضيف</b><p class="mut">سجل دخولك عشان حسابك ونقاطك وروماتك</p><button class="btn" onclick="location.reload()">تسجيل دخول</button></div>';return;}
  let myRooms=[];try{myRooms=await api('/api/myrooms');}catch(e){}
- $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+me.avatar+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc(me.name[0]))+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة • 🪙 '+(me.coins||0)+' كوينز</div></div></div>'+
+ $('meBox').innerHTML='<div class="card"><div class="coverBox" '+(me.cover?'style="background-image:url('+me.cover+')"':'')+'><div class="avatar" style="background:'+me.color+'">'+(me.avatar?'<img src="'+esc443(me.avatar)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc(me.name[0]))+'</div></div><div class="row" style="margin-top:22px">'+'<div class="grow"><b>'+vipBadge(me.vip)+esc(me.name)+'</b><div class="mut">@'+esc(me.username)+' • ID '+me.id+(me.isAdmin?' • مشرف 👑':'')+'</div><div class="mut">'+me.followers+' متابع • '+me.following+' تتابع • ⭐ '+me.points+' نقطة • 🪙 '+(me.coins||0)+' كوينز</div></div></div>'+
  '<input id="pfName" class="field" value="'+esc(me.name)+'" placeholder="الاسم"><input id="pfBio" class="field" value="'+esc(me.bio||'')+'" placeholder="نبذة عنك">'+
  '<div class="emojiRow">'+['#7c3aed','#db2777','#ea580c','#059669','#0284c7','#ca8a04','#dc2626','#4f46e5'].map(c=>'<button style="background:'+c+';width:38px;height:38px;border-radius:50%" onclick="setColor(\''+c+'\')"></button>').join('')+'</div>'+
  '<button class="btn" onclick="saveProfile()">حفظ</button><button class="btn2" onclick="document.getElementById(\'coverFile\').click()">🖼️ تغيير خلفية حسابي</button>'+(me.cover?'<button class="btn2" onclick="removeCover()">حذف الخلفية</button>':'')+'</div>'+
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.43.0';
+const APP_VERSION='4.44.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -7649,11 +7649,11 @@ setInterval(()=>{
  window.hub440=function(){
   var secs=[['🏠 الرئيسية',"showView('home')"],['🎙️ الغرف الصوتية',"showView('home')"],['🧭 استكشاف الغرف',"showView('discover')"],
   ['👥 المستخدمون',"showView('friends')"],['✉️ الرسائل الخاصة',"showView('messages')"],['🔔 الإشعارات',"showView('notifs')"],
-  ['👤 الملف الشخصي',"showView('me')"],['👛 المحفظة',"showView('store')"],['💳 الشحن',"showView('store')"],
+  ['👤 الملف الشخصي',"goAcc444('profile')"],['👛 المحفظة',"showView('store')"],['💳 الشحن',"showView('store')"],
   ['🎁 الهدايا',"showView('store')"],['💰 الأرباح',"showView('store')"],['💸 السحب المالي',"showView('store')"],
-  ['🎯 المهام والمكافآت',"showView('me')"],['🛍️ المتجر',"showView('store')"],['⭐ المستويات والأوسمة',"showView('me')"],
-  ['⚙️ الإعدادات',"showView('me')"],['🛟 مركز الدعم',"showView('me')"]];
-  if(typeof me!=='undefined'&&me&&(me.isAdmin||me.isOwner))secs.push(['👑 لوحة الإدارة',"showView('me')"]);
+  ['🎯 المهام والمكافآت',"goAcc444('tasks')"],['🛍️ المتجر',"showView('store')"],['⭐ المستويات والأوسمة',"goAcc444('tasks')"],
+  ['⚙️ الإعدادات',"goAcc444('security')"],['🛟 مركز الدعم',"goAcc444('profile')"]];
+  if(typeof me!=='undefined'&&me&&(me.isAdmin||me.isOwner))secs.push(['👑 لوحة الإدارة',"goAcc444('profile')"]);
   panel('<h3>🧭 أقسام المنصة</h3><div class="hub440">'+secs.map(function(x){
    return '<button onclick="closePanel();'+x[1]+'">'+x[0]+'</button>';}).join('')+'</div>'
    +'<button class="btn2" onclick="closePanel()">إغلاق</button>');};
@@ -7726,7 +7726,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.43.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.44.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7751,13 +7751,13 @@ setInterval(()=>{
   navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});
   var reloaded=false;
   navigator.serviceWorker.addEventListener('controllerchange',function(){
-   if(reloaded||sessionStorage.getItem('sw443'))return;
-   reloaded=true;sessionStorage.setItem('sw443','1');location.reload();});
+   if(reloaded||sessionStorage.getItem('sw444'))return;
+   reloaded=true;sessionStorage.setItem('sw444','1');location.reload();});
  }
 })();
 </script>
 <script>
-/* ===== 4.43.0: «حسابي» — 6 مربعات فقط (عمودان × 3 صفوف) =====
+/* ===== 4.44.0: «حسابي» — 6 مربعات فقط (عمودان × 3 صفوف) =====
    كل بطاقات حسابي الحالية تُنقل كما هي داخل المربعات الستة حسب تصنيفها؛
    لا وظيفة تُحذف ولا بيانات تُمس. الضغط على مربع يفتح قسمه الحقيقي. */
 (function(){
@@ -7826,8 +7826,20 @@ setInterval(()=>{
    var s=document.getElementById('accSec443-'+b[0]);
    if(s)s.style.display=(key===b[0])?'block':'none';
   });
-  if(changed443){var v=document.getElementById('v-me');if(v)v.scrollTop=0;window.scrollTo(0,0);}
+  if(changed443){var v=document.getElementById('v-me');if(v)v.scrollTop=0;window.scrollTo(0,0);
+   if(!window._accPop444&&document.getElementById('v-me')&&document.getElementById('v-me').classList.contains('on')){
+    try{history.pushState({acc444:key},'',key?('#account-'+key):'#account');}catch(e){}
+   }}
  };
+ window.goAcc444=function(key){
+  if(window.showView)showView('me');
+  var n=0,t=setInterval(function(){
+   n++;if(document.getElementById('acc443')||n>20){clearInterval(t);openAcc443(key);}
+  },150);
+ };
+ window.addEventListener('popstate',function(e){
+  if(e.state&&'acc444' in e.state){window._accPop444=true;openAcc443(e.state.acc444);window._accPop444=false;}
+ });
  function extraLinks443(key,sec){
   if(sec.querySelector('.accLink443'))return;
   var links=[];
@@ -7911,15 +7923,328 @@ setInterval(()=>{
    +'<button data-v="messages"><span class="ni443">💬</span>المحادثات <span id="dmBadge" class="badge" hidden>0</span></button>'
    +'<button data-v="me"><span class="ni443">👤</span>حسابي</button>';
   nav.querySelectorAll('button[data-v]').forEach(function(b){
-   b.onclick=function(){showView(b.dataset.v);};
+   b.onclick=function(){showView(b.dataset.v);if(b.dataset.v==='me'&&window.openAcc443)openAcc443(null);};
   });
   var mic=document.getElementById('micNav443');
   if(mic)mic.onclick=function(){
-   var p=document.getElementById('plusBtn');
-   if(p)p.click();else if(window.openCreateRoom)openCreateRoom();
+   if(window.openCreateRoom)openCreateRoom();
   };
  }
  setInterval(nav443,700);nav443();
+})();
+</script>
+<script>
+/* ===== 4.44.0: «حسابي» — مطابقة الصورة وإكمال النقاط =====
+   رسوم SVG بدل الإيموجي، ترتيب فيزيائي صحيح للهيدر والشريط، بطاقات
+   موحّدة تناسب شاشة واحدة، تحديث حي، وتصنيف وظيفي أدق. */
+(function(){
+ var st=document.createElement('style');
+ st.textContent=
+ 'body:has(#v-me.on){background:#1d0645;padding-bottom:0}'
+ +'body:has(#v-me.on) .top{display:none}'
+ +'#v-me{max-width:none;margin:0;min-height:100dvh;padding:8px 12px 94px;background:radial-gradient(120% 55% at 50% 0%,#6d28d9 0%,#3b0f7a 48%,#1d0645 100%)}'
+ +'#meBox{max-width:640px;margin:0 auto}'
+ +'.accHead443{height:74px;padding:0 48px 4px}'
+ +'.accHead443 .crown443{height:25px;line-height:1;filter:drop-shadow(0 2px 7px rgba(245,197,24,.85))}'
+ +'.accHead443 .crown443 svg{height:25px;width:42px}'
+ +'.accHead443 h2{font-size:28px;line-height:1.15;text-shadow:0 3px 12px rgba(0,0,0,.35)}'
+ +'.accHead443 .line443{position:relative;width:100%;height:10px;margin-top:-3px;background:none}'
+ +'.accHead443 .line443:before,.accHead443 .line443:after{content:"";position:absolute;top:4px;width:34%;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#f5c518)}'
+ +'.accHead443 .line443:before{left:0}.accHead443 .line443:after{right:0;transform:scaleX(-1)}'
+ +'.accHead443 .ico443{top:12px;width:40px;height:40px;border:0;background:transparent;padding:5px}'
+ +'.accHead443 .bell443{left:0;right:auto}.accHead443 .gear443{right:0;left:auto}'
+ +'.accHead443 .ico443 svg{width:30px;height:30px;display:block}'
+ +'.accHead443 .n443{top:-2px;right:-3px;inset-inline-end:auto;min-width:19px;height:19px;line-height:19px;border:2px solid #3b0f7a}'
+ +'.accGrid443{gap:10px;grid-auto-rows:1fr;height:min(700px,calc(100dvh - 178px));min-height:500px}'
+ +'.accCard443{position:relative;overflow:hidden;background:radial-gradient(90% 55% at 50% 0%,#ffffff 0%,#f3edff 55%,#e2d4ff 100%);border:1px solid rgba(167,139,250,.55);border-radius:24px;padding:12px 10px 10px;gap:2px;box-shadow:0 14px 28px rgba(10,2,40,.42),inset 0 1px 0 #fff}'
+ +'.accCard443:focus-visible{outline:3px solid #f5c518;outline-offset:2px}'
+ +'.accArt443{position:relative;width:100%;height:clamp(62px,11dvh,92px);font-size:0;filter:drop-shadow(0 10px 13px rgba(76,29,149,.38))}'
+ +'.accArt443>svg{height:100%;max-width:96%;width:auto}'
+ +'.accArt443 .avWrap444{position:relative;height:100%;aspect-ratio:1;margin:0 auto}'
+ +'.accArt443 .av443{width:100%;height:100%;border-width:4px;font-size:38px;overflow:hidden}'
+ +'.accCrown444{position:absolute;top:-11px;left:-15px;width:38px;height:27px;transform:rotate(-18deg);z-index:2;filter:drop-shadow(0 3px 5px rgba(146,64,14,.45))}'
+ +'.accVip444{position:absolute;right:-10px;bottom:3px;z-index:2;background:linear-gradient(180deg,#ffe98a,#f5c518);color:#713f12;border:1px solid #b8860b;border-radius:999px;padding:2px 9px;font-size:12px;font-weight:900;box-shadow:0 4px 10px rgba(146,64,14,.35)}'
+ +'.accBadge444{position:absolute;top:2px;right:calc(50% - 58px);z-index:3;background:#e11d48;color:#fff;border:2px solid #fff;border-radius:999px;min-width:24px;height:24px;line-height:20px;padding:0 5px;font-size:13px;font-weight:900}'
+ +'.accCard443 h3{font-size:17px;line-height:1.25;white-space:nowrap}'
+ +'.accCard443 p{font-size:11.5px;line-height:1.35;min-height:16px;white-space:nowrap}'
+ +'.accMeta444{max-width:100%;min-height:17px;color:#6d28d9;font-size:11.5px;font-weight:900;line-height:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+ +'.accBtn443{position:relative;margin-top:auto;min-height:37px;padding:8px 36px;font-size:14px;box-shadow:0 8px 16px rgba(76,29,149,.35),inset 0 1px 0 rgba(255,255,255,.35)}'
+ +'.accBtn443 .accBtnIco444{position:absolute;left:13px;top:50%;transform:translateY(-50%);width:20px;height:20px;display:flex}'
+ +'.accBtn443 .accBtnIco444 svg{width:20px;height:20px}'
+ +'.accBtn443 .accChev444{position:absolute;right:14px;top:50%;transform:translateY(-50%);font-size:20px;line-height:1}'
+ +'@media(max-width:360px){.accCard443 h3{font-size:15px}.accCard443 p{font-size:10.5px}.accBtn443{font-size:13px;padding-inline:31px}.accMeta444{font-size:10.5px}}'
+ +'@media(max-height:760px){.accHead443{height:64px}.accHead443 h2{font-size:24px}.accGrid443{height:calc(100dvh - 164px);min-height:470px}.accArt443{height:clamp(54px,9dvh,72px)}.accCard443{padding:9px 8px 8px}.accBtn443{min-height:34px;padding-block:6px}}'
+ +'@media(max-height:620px){.accGrid443{min-height:470px}}'
+ +'.nav443{direction:ltr;height:calc(76px + env(safe-area-inset-bottom));align-items:flex-end;border-radius:22px 22px 0 0;padding:7px 4px calc(7px + env(safe-area-inset-bottom));box-shadow:0 -10px 28px rgba(10,2,40,.45)}'
+ +'.nav443 button{flex:1 1 0;height:58px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px;padding:3px 2px;font-size:11.5px}'
+ +'.nav443 button+button{border-left:1px solid rgba(205,188,245,.16)}'
+ +'.nav443 .mic443{flex:0 0 60px;width:60px;height:60px;align-self:flex-start;margin-top:-24px;border-left:0;padding:14px}'
+ +'.nav443 .mic443+button{border-left:0}'
+ +'.nav443 .mic443 svg{width:32px;height:32px;display:block}'
+ +'.nav443 button .ni443{height:25px;display:flex;align-items:center;justify-content:center;font-size:0}'
+ +'.nav443 button .ni443 svg{width:25px;height:25px}'
+ +'.nav443 button.on{color:#ffd95e;text-shadow:0 0 12px rgba(245,197,24,.75)}'
+ +'.nav443 button.on:after{content:"";position:absolute;bottom:1px;left:50%;transform:translateX(-50%);width:34px;height:3px;border-radius:3px;background:linear-gradient(90deg,transparent,#f5c518,transparent)}'
+ +'.nav443 #dmBadge{position:absolute;top:1px;right:calc(50% - 25px);min-width:19px;height:19px;line-height:19px;padding:0 4px;border:2px solid #2a0a5e;z-index:2}'
+ +'#meBox>*:not(#acc443){display:none!important}'
+ +'.accSec443>.card{border-radius:20px;border:1px solid rgba(245,197,24,.35);box-shadow:0 10px 24px rgba(10,2,40,.28)}'
+ +'.accJump444{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:0 0 12px}'
+ +'.accJump444 button{border:1px solid rgba(245,197,24,.55);background:rgba(255,255,255,.13);color:#fff;border-radius:14px;padding:11px 6px;font-weight:900;cursor:pointer}'
+ +'.accFlash444{outline:3px solid #f5c518!important;outline-offset:2px}'
+;
+ document.head.appendChild(st);
+
+ function svg444(inner,view){return '<svg viewBox="'+(view||'0 0 160 110')+'" aria-hidden="true" focusable="false">'+inner+'</svg>';}
+ var crown444=svg444('<defs><linearGradient id="cr444" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#f5c518"/><stop offset="1" stop-color="#b8860b"/></linearGradient></defs><path d="M8 42 L18 14 L38 32 L55 6 L72 32 L92 14 L102 42 L96 58 L14 58 Z" fill="url(#cr444)" stroke="#92400e" stroke-width="3" stroke-linejoin="round"/><circle cx="18" cy="12" r="6" fill="#ffe98a"/><circle cx="55" cy="5" r="7" fill="#ffe98a"/><circle cx="92" cy="12" r="6" fill="#ffe98a"/><rect x="14" y="58" width="82" height="9" rx="4" fill="#b8860b"/>','0 0 110 72');
+ var ART444={
+  wallet:svg444('<defs><linearGradient id="wal444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#3b0f7a"/></linearGradient><linearGradient id="dia444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#bae6fd"/><stop offset="1" stop-color="#0284c7"/></linearGradient></defs><ellipse cx="82" cy="101" rx="58" ry="7" fill="#7c3aed" opacity=".22"/><path d="M48 24 Q82 6 118 24 L112 42 Q80 28 54 42 Z" fill="url(#dia444)"/><rect x="38" y="34" width="92" height="64" rx="15" fill="url(#wal444)" stroke="#2a0a5e" stroke-width="3"/><path d="M38 49 Q84 35 130 49 L130 83 Q130 98 115 98 L53 98 Q38 98 38 83 Z" fill="#5b21b6" opacity=".55"/><rect x="96" y="58" width="38" height="25" rx="12" fill="#4c1d95" stroke="#2a0a5e" stroke-width="3"/><circle cx="112" cy="70" r="7" fill="#f5c518" stroke="#92400e" stroke-width="2"/><path d="M28 48 L43 34 L58 48 L43 72 Z" fill="url(#dia444)" stroke="#0369a1" stroke-width="2"/><path d="M28 48 H58 M43 34 L36 48 L43 72 L50 48" fill="none" stroke="#e0f2fe" stroke-width="2"/><ellipse cx="43" cy="91" rx="22" ry="8" fill="#f5c518" stroke="#b8860b" stroke-width="2"/><ellipse cx="43" cy="84" rx="22" ry="8" fill="#ffd95e" stroke="#b8860b" stroke-width="2"/><path d="M122 84 L134 73 L146 84 L134 101 Z" fill="url(#dia444)" stroke="#0369a1" stroke-width="2"/>'),
+  notifs:svg444('<defs><linearGradient id="bel444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#f5c518"/><stop offset="1" stop-color="#b45309"/></linearGradient><linearGradient id="sh444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#4c1d95"/></linearGradient></defs><ellipse cx="80" cy="102" rx="55" ry="7" fill="#7c3aed" opacity=".2"/><circle cx="63" cy="17" r="8" fill="#b45309"/><path d="M63 22 C42 22 34 40 34 60 L28 82 Q27 89 35 89 L91 89 Q99 89 98 82 L92 60 C92 40 84 22 63 22Z" fill="url(#bel444)" stroke="#92400e" stroke-width="3"/><path d="M43 39 Q39 58 41 78" fill="none" stroke="#fff7cc" stroke-width="7" stroke-linecap="round" opacity=".75"/><circle cx="63" cy="96" r="9" fill="#b45309"/><path d="M112 42 L140 52 V76 C140 92 128 101 112 106 C96 101 84 92 84 76 V52 Z" fill="url(#sh444)" stroke="#f5c518" stroke-width="4"/><rect x="99" y="72" width="27" height="23" rx="5" fill="#e0f2fe"/><path d="M104 72 V63 a8 8 0 0 1 16 0 V72" fill="none" stroke="#e0f2fe" stroke-width="6"/><circle cx="112" cy="83" r="4" fill="#312e81"/>'),
+  tasks:svg444('<defs><linearGradient id="cup444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset=".55" stop-color="#f5c518"/><stop offset="1" stop-color="#b45309"/></linearGradient></defs><ellipse cx="80" cy="103" rx="54" ry="6" fill="#7c3aed" opacity=".2"/><path d="M35 25 Q8 28 15 52 Q21 72 48 70" fill="none" stroke="#b45309" stroke-width="9"/><path d="M125 25 Q152 28 145 52 Q139 72 112 70" fill="none" stroke="#b45309" stroke-width="9"/><path d="M35 15 H125 L119 58 Q116 78 80 78 Q44 78 41 58 Z" fill="url(#cup444)" stroke="#92400e" stroke-width="3"/><path d="M80 29 L86 43 L101 44 L89 53 L93 68 L80 59 L67 68 L71 53 L59 44 L74 43 Z" fill="#fff7cc" stroke="#b45309" stroke-width="2"/><rect x="71" y="78" width="18" height="13" fill="#b45309"/><rect x="52" y="91" width="56" height="10" rx="4" fill="#312e81"/><path d="M28 82 Q45 96 66 94 L58 106 Q35 103 22 91Z M132 82 Q115 96 94 94 L102 106 Q125 103 138 91Z" fill="#5b21b6"/><path d="M24 35 Q12 62 28 86 M136 35 Q148 62 132 86" fill="none" stroke="#ca8a04" stroke-width="5" stroke-linecap="round"/>'),
+  store:svg444('<defs><linearGradient id="sto444" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#ddd6fe"/></linearGradient></defs><ellipse cx="80" cy="103" rx="58" ry="6" fill="#7c3aed" opacity=".2"/><rect x="38" y="42" width="84" height="58" rx="8" fill="url(#sto444)" stroke="#7c3aed" stroke-width="3"/><path d="M28 18 H132 L124 48 Q112 38 100 48 Q88 38 76 48 Q64 38 52 48 Q40 38 36 48 Z" fill="#7c3aed" stroke="#4c1d95" stroke-width="3"/><path d="M48 18 L44 44 M68 18 L66 43 M88 18 L90 43 M108 18 L112 44" stroke="#fff" stroke-width="11"/><rect x="66" y="62" width="30" height="38" rx="5" fill="#312e81"/><path d="M52 66 L56 76 L67 77 L58 84 L61 95 L52 88 L43 95 L46 84 L37 77 L48 76Z" fill="#f5c518" stroke="#b45309" stroke-width="2"/><circle cx="119" cy="83" r="22" fill="#fbbf24" stroke="#b45309" stroke-width="3"/><circle cx="110" cy="75" r="5" fill="#e11d48"/><circle cx="124" cy="72" r="5" fill="#0284c7"/><circle cx="130" cy="86" r="5" fill="#059669"/><circle cx="114" cy="91" r="5" fill="#7c3aed"/><path d="M128 96 L145 78" stroke="#92400e" stroke-width="6" stroke-linecap="round"/>'),
+  security:svg444('<defs><linearGradient id="sec444" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b5cf6"/><stop offset="1" stop-color="#2a0a5e"/></linearGradient><linearGradient id="gol444" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3b0"/><stop offset="1" stop-color="#d97706"/></linearGradient></defs><ellipse cx="80" cy="103" rx="54" ry="6" fill="#7c3aed" opacity=".2"/><ellipse cx="80" cy="62" rx="68" ry="20" fill="none" stroke="#f5c518" stroke-width="4" transform="rotate(-12 80 62)"/><path d="M80 8 L124 24 V55 C124 82 106 97 80 106 C54 97 36 82 36 55 V24Z" fill="url(#sec444)" stroke="url(#gol444)" stroke-width="6"/><path d="M80 20 L112 32 V55 C112 75 99 87 80 94 C61 87 48 75 48 55 V32Z" fill="none" stroke="#c4b5fd" stroke-width="2" opacity=".7"/><rect x="59" y="55" width="42" height="36" rx="8" fill="url(#gol444)" stroke="#92400e" stroke-width="3"/><path d="M67 55 V43 a13 13 0 0 1 26 0 V55" fill="none" stroke="#f5c518" stroke-width="9"/><circle cx="80" cy="70" r="6" fill="#713f12"/><rect x="77" y="70" width="6" height="12" rx="3" fill="#713f12"/><path d="M25 28 l3 8 8 3 -8 3 -3 8 -3-8 -8-3 8-3Z M137 72 l2 6 6 2 -6 2 -2 6 -2-6 -6-2 6-2Z" fill="#f5c518"/>')
+ };
+ function line444(paths){return svg444(paths,'0 0 24 24');}
+ var BTN444={
+  wallet:line444('<path d="M4 7h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h13v3" fill="none" stroke="#fff" stroke-width="2"/><circle cx="17" cy="13" r="1.6" fill="#fff"/>'),
+  profile:line444('<path d="M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19Z M14.5 6.5l3 3" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>'),
+  notifs:line444('<path d="M18 16H6c1.2-1.5 2-3 2-6a4 4 0 0 1 8 0c0 3 .8 4.5 2 6ZM10 19a2 2 0 0 0 4 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+  tasks:line444('<rect x="4" y="5" width="16" height="15" rx="2" fill="none" stroke="#fff" stroke-width="2"/><path d="M4 10h16M8 3v4M16 3v4M8 15h3M8 18h5" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'),
+  store:line444('<path d="M3 4h2l2.4 11h10.8L20 8H7M9 20a1.5 1.5 0 1 0 0-.01M17 20a1.5 1.5 0 1 0 0-.01" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'),
+  security:line444('<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6Z M9 12l2 2 4-4" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>')
+ };
+ var NAV444={
+  home:line444('<path d="M4 11l8-7 8 7v9h-6v-6H10v6H4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>'),
+  discover:line444('<circle cx="9" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M3.5 20c.7-3.5 2.7-5 5.5-5s4.8 1.5 5.5 5M16 5.5a3.5 3.5 0 0 1 0 6M17.5 15.4c1.7.7 2.7 2.2 3.1 4.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  messages:line444('<path d="M4 5h16v11H9l-5 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
+  me:line444('<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 21c.8-4.2 3.6-6.3 7.5-6.3s6.7 2.1 7.5 6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')
+ };
+ function esc444(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function fmt444(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
+ function unread444(){
+  var b=document.getElementById('bellBadge')||document.getElementById('notifBadge');
+  if(!b||b.hidden)return 0;return parseInt(b.textContent)||0;
+ }
+ function move444(el,key){
+  var sec=document.getElementById('accSec443-'+key);
+  if(el&&sec&&el.parentElement!==sec)sec.appendChild(el);
+ }
+ function addLink444(key,id,label,fn){
+  var sec=document.getElementById('accSec443-'+key);
+  if(!sec||document.getElementById(id))return;
+  var b=document.createElement('button');b.id=id;b.className='accLink443';b.textContent=label;
+  b.onclick=function(){if(window[fn])window[fn]();};
+  var back=sec.querySelector('.accBack443');
+  if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
+ }
+ function refresh444(){
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.44.0';
+  var nav=document.querySelector('.nav443');
+  if(nav&&!nav.dataset.acc444){
+   nav.dataset.acc444='1';
+   nav.querySelectorAll('button[data-v]').forEach(function(b){
+    var badge=b.querySelector('#dmBadge');
+    var count=badge?badge.textContent:'0',hidden=badge?badge.hidden:true;
+    var label={home:'الرئيسية',discover:'الغرف',messages:'المحادثات',me:'حسابي'}[b.dataset.v]||b.textContent.trim();
+    b.innerHTML='<span class="ni443">'+(NAV444[b.dataset.v]||'')+'</span><span>'+label+'</span>'
+     +(b.dataset.v==='messages'?'<span id="dmBadge" class="badge" '+(hidden?'hidden':'')+'>'+esc444(count)+'</span>':'');
+   });
+   var mic=document.getElementById('micNav443');
+   if(mic)mic.innerHTML=svg444('<rect x="9" y="3" width="6" height="11" rx="3" fill="#fff"/><path d="M6 11a6 6 0 0 0 12 0M12 17v4M8.5 21h7" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>','0 0 24 24');
+  }
+  var root=document.getElementById('acc443');if(!root)return;
+  var crown=root.querySelector('.crown443');
+  if(crown&&!crown.dataset.acc444){crown.dataset.acc444='1';crown.innerHTML=crown444;}
+  var bell=root.querySelector('.bell443'),gear=root.querySelector('.gear443');
+  if(bell&&!bell.dataset.acc444){bell.dataset.acc444='1';
+   bell.innerHTML=svg444('<path d="M18 16H6c1.2-1.5 2-3 2-6a4 4 0 0 1 8 0c0 3 .8 4.5 2 6ZM10 19a2 2 0 0 0 4 0" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>','0 0 24 24')
+    +'<span class="n443" id="accNotifBadge444" hidden>0</span>';}
+  if(gear&&!gear.dataset.acc444){gear.dataset.acc444='1';
+   gear.innerHTML=svg444('<circle cx="12" cy="12" r="3.2" fill="none" stroke="#fff" stroke-width="1.8"/><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/>','0 0 24 24');}
+  var un=unread444(),hb=document.getElementById('accNotifBadge444');
+  if(hb){hb.hidden=!un;hb.textContent=un;}
+  var user=(typeof me!=='undefined'&&me)?me:null;
+  root.querySelectorAll('.accCard443').forEach(function(card){
+   var key=card.dataset.acc,art=card.querySelector('.accArt443'),btn=card.querySelector('.accBtn443');
+   if(!card.dataset.acc444){
+    card.dataset.acc444='1';card.tabIndex=0;
+    card.addEventListener('keydown',function(e){
+     if(e.key==='Enter'||e.key===' '){e.preventDefault();card.click();}
+    });
+    var ps=card.querySelectorAll('p');
+    for(var i=1;i<ps.length;i++)ps[i].remove();
+    var meta=document.createElement('div');meta.className='accMeta444';
+    if(btn)card.insertBefore(meta,btn);else card.appendChild(meta);
+    if(btn){
+     var label=btn.textContent.replace('›','').trim();
+     btn.innerHTML='<span class="accBtnIco444">'+(BTN444[key]||'')+'</span><span>'+esc444(label)+'</span><span class="accChev444">›</span>';
+     btn.setAttribute('aria-label',label);
+    }
+    if(art&&ART444[key])art.innerHTML=ART444[key];
+   }
+   var metaEl=card.querySelector('.accMeta444');
+   if(key==='profile'&&art){
+    var vip=user?(user.vip||0):0;
+    art.innerHTML='<span class="avWrap444"><span class="accCrown444">'+crown444+'</span>'
+     +'<span class="av443" style="background:'+esc444(user?(user.color||'#7c3aed'):'#7c3aed')+'">'
+     +(user&&user.avatar?'<img src="'+esc444(user.avatar)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:50%">':esc444(user&&user.name?user.name[0]:'؟'))
+     +'</span><span class="accVip444">'+(vip?'VIP'+vip:'LV '+(user?(user.level||1):1))+'</span></span>';
+    if(metaEl)metaEl.textContent=user?(user.name+' • ID '+user.id+' • '+(vip?'VIP'+vip+' • ':'')+'مستوى '+(user.level||1)):'سجل دخولك لعرض حسابك';
+   }
+   if(key==='wallet'&&metaEl)metaEl.textContent=user?('🪙 '+fmt444(user.coins)+' كوينز • 💎 '+fmt444(user.diamonds)+' ماسة'):'رصيدك بعد تسجيل الدخول';
+   if(key==='notifs'){
+    if(metaEl)metaEl.textContent=un?('عندك '+un+' إشعار غير مقروء'):'لا إشعارات غير مقروءة';
+    if(art&&!art.querySelector('.accBadge444')){
+     var bd=document.createElement('span');bd.className='accBadge444';art.appendChild(bd);
+    }
+    var badge=art?art.querySelector('.accBadge444'):null;
+    if(badge){badge.hidden=!un;badge.textContent=un;}
+   }
+   if(key==='tasks'&&metaEl)metaEl.textContent=user?('⭐ مستوى '+(user.level||1)+' • '+fmt444(user.xp||user.points||0)+' نقطة'):'مهام ومكافآت يومية';
+   if(key==='store'&&metaEl)metaEl.textContent=user?((user.vip?'👑 VIP'+user.vip+' • ':'')+'💎 '+fmt444(user.diamonds)+' ماسة'):'هدايا ومظاهر مميزة';
+   if(key==='security'&&metaEl)metaEl.textContent=user?(user.verified?'☑️ حساب موثّق':(user.pinSet?'🔐 رمز PIN مفعّل':'🛡️ حماية حسابك وبياناتك')):'حماية الحساب والبيانات';
+  });
+  /* أدق تصنيف: الصورة/اللقب/الإطار للملف، وبيانات الخصوصية للإشعارات،
+     والمحظورون/الجلسات للأمان، وسجل الامتيازات للمحفظة. */
+  var titleInput=document.getElementById('pfTitle');
+  if(titleInput)move444(titleInput.closest('.card'),'profile');
+  move444(document.getElementById('account46'),'notifs');
+  ['blocked46','sessions46'].forEach(function(id){
+   var el=document.getElementById(id);
+   if(el){el.classList.add('card');move444(el,'security');}
+  });
+  var grants=document.getElementById('grants46');
+  if(grants&&grants.textContent.trim()){grants.classList.add('card');move444(grants,'wallet');}
+  addLink444('notifs','accPrivacy444','🔒 مركز الخصوصية وطلبات المراسلة','secStatus417');
+  addLink444('security','accDevices444','📱 الأجهزة والجلسات المتصلة','secDevices417');
+  addLink444('security','accKyc444','🪪 توثيق الهوية للسحب','finKyc439');
+  addLink444('tasks','accPerks444','⭐ مزايا مستواي ومكافآته','finPerks439');
+  extra444();
+ }
+
+ /* روابط داخلية ظاهرة بدل دفن الإدارة/الدعم/الأصدقاء داخل الملف */
+ window.accJump444=function(text){
+  var sec=document.getElementById('accSec443-profile');if(!sec)return;
+  var cards=sec.querySelectorAll('.card,.walletMe415');
+  for(var i=0;i<cards.length;i++){
+   if((cards[i].textContent||'').includes(text)){
+    cards[i].scrollIntoView({behavior:'smooth',block:'start'});
+    cards[i].classList.add('accFlash444');
+    setTimeout(function(el){el.classList.remove('accFlash444');},2200,cards[i]);
+    return;
+   }
+  }
+ };
+ function profileJumps444(){
+  var sec=document.getElementById('accSec443-profile');
+  if(!sec||document.getElementById('accJump444'))return;
+  var user=(typeof me!=='undefined'&&me)?me:null;
+  var d=document.createElement('div');d.id='accJump444';d.className='accJump444';
+  d.innerHTML='<button onclick="accJump444(\'روماتي\')">🎙️ روماتي</button>'
+   +'<button onclick="showView(\'friends\')">👥 أصدقائي</button>'
+   +'<button onclick="accJump444(\'الدعم الفني\')">🎧 الدعم الفني</button>'
+   +((user&&(user.isAdmin||user.isOwner||user.staffRole))
+     ?'<button onclick="accJump444(\'لوحة الإدارة\')">👑 الإدارة والإشراف</button>'
+     :'<button onclick="hub440()">🧭 أقسام المنصة</button>');
+  var back=sec.querySelector('.accBack443');
+  if(back&&back.nextSibling)sec.insertBefore(d,back.nextSibling);else sec.appendChild(d);
+ }
+ /* سجل استلام مكافآت المهام من سجل المحفظة الحقيقي */
+ function rewardLog444(){
+  var sec=document.getElementById('accSec443-tasks');
+  if(!sec||document.getElementById('accRewardLog444')||typeof me==='undefined'||!me)return;
+  var d=document.createElement('div');d.id='accRewardLog444';d.className='card';
+  d.innerHTML='<b>🎁 سجل استلام المكافآت</b><p class="mut">جاري التحميل...</p>';
+  sec.appendChild(d);
+  api('/api/wallet').then(function(j){
+   var rows=(j.tx||[]).filter(function(t){
+    return /مهمة|مهام|مكافأة|يومية|نشاط/.test((t.kind||'')+' '+(t.label||''));
+   }).slice(0,20);
+   d.innerHTML='<b>🎁 سجل استلام المكافآت</b>'+(rows.length?rows.map(function(t){
+    return '<div class="ordRow"><span>'+esc444(t.label||t.kind)+'<br><span class="mut">'
+     +new Date(t.at).toLocaleString('ar')+'</span></span><span>'+(t.amount>0?'+':'')+t.amount+' كوينز</span></div>';
+   }).join(''):'<p class="mut">لا مكافآت مستلمة بعد</p>');
+  }).catch(function(){d.innerHTML='<b>🎁 سجل استلام المكافآت</b><p class="mut">تعذر تحميل السجل</p>';});
+ }
+ /* رجوع صريح من المتجر/الأرباح إلى مربع المحفظة + إعادة محاولة للتمرير */
+ function storeBack444(){
+  var n=0,t=setInterval(function(){
+   n++;var box=document.getElementById('storeBox');
+   if(box&&!document.getElementById('accStoreBack444')){
+    var b=document.createElement('button');b.id='accStoreBack444';b.className='accLink443';
+    b.textContent='› رجوع إلى حسابي / المحفظة';
+    b.onclick=function(){if(window.goAcc444)goAcc444('wallet');};
+    box.prepend(b);clearInterval(t);
+   }else if(n>25)clearInterval(t);
+  },300);
+ }
+ var _goFin444=window.goFin442;
+ if(_goFin444)window.goFin442=function(){_goFin444();storeBack444();};
+ window.goWallet442=function(){
+  if(typeof me==='undefined'||!me){if(window.toast)toast('سجل دخولك أول عشان تشوف المحفظة');return;}
+  if(window.showView)showView('store');storeBack444();
+  var n=0,t=setInterval(function(){
+   n++;var w=document.getElementById('walletPro410');
+   if(w){clearInterval(t);w.scrollIntoView({behavior:'smooth',block:'start'});
+    w.classList.add('finFlash442');setTimeout(function(){w.classList.remove('finFlash442');},2200);}
+   else if(n>25)clearInterval(t);
+  },300);
+ };
+ function extra444(){
+  profileJumps444();rewardLog444();
+  var pin=document.getElementById('pinOld');
+  if(pin)move444(pin.closest('.card'),'security');
+  addLink444('security','accSuspend444','⏸️ إيقاف حسابي مؤقتًا','selfSuspend');
+  addLink444('store','accPurchases444','🧾 سجل مشترياتي والإيصالات','goWallet442');
+  var sec=document.getElementById('accSec443-wallet');
+  if(sec){
+   var links=Array.prototype.slice.call(sec.querySelectorAll('.accLink443'));
+   links.sort(function(a,b){
+    return (a.textContent.includes('الأرباح')?0:1)-(b.textContent.includes('الأرباح')?0:1);
+   });
+   var back=sec.querySelector('.accBack443'),ref=back?back.nextSibling:null;
+   links.forEach(function(b){sec.insertBefore(b,ref);});
+  }
+  document.querySelectorAll('.accCard443 .accBtn443').forEach(function(b){b.tabIndex=-1;});
+ }
+ function guest444(){
+  var box=document.getElementById('meBox'),view=document.getElementById('v-me');
+  if(!box||!view||!view.classList.contains('on'))return;
+  if(typeof me!=='undefined'&&me)return;
+  if(document.getElementById('acc443'))return;
+  var guestCard=box.querySelector('.card');
+  var boxes=[
+   ['wallet','المحفظة والأرصدة','أرصدتك وعملياتك المالية','عرض المحفظة'],
+   ['profile','الملف الشخصي','تعديل بياناتك وصورتك','تعديل الملف'],
+   ['notifs','الإشعارات والخصوصية','إدارة الإشعارات وخصوصيتك','إعدادات الإشعارات'],
+   ['tasks','المهام والإنجازات','أكمل المهام واربح المكافآت','عرض المهام'],
+   ['store','المتجر والمظاهر','تغيير المظهر وشراء المزايا','متجر التطبيق'],
+   ['security','الأمان والحماية','حماية حسابك وبياناتك','أمان الحساب']
+  ];
+  var root=document.createElement('div');root.id='acc443';
+  root.innerHTML='<div class="accHead443">'
+   +'<button class="ico443 bell443" aria-label="الإشعارات" onclick="location.reload()">🔔</button>'
+   +'<div class="crown443">👑</div><h2>حسابي</h2><div class="line443"></div>'
+   +'<button class="ico443 gear443" aria-label="الإعدادات" onclick="openAcc443(\'security\')">⚙️</button></div>'
+   +'<div class="accGrid443" id="accGrid443"></div>';
+  var grid=root.querySelector('#accGrid443');
+  boxes.forEach(function(b){
+   var c=document.createElement('div');c.className='accCard443';c.dataset.acc=b[0];
+   c.setAttribute('role','button');c.setAttribute('aria-label',b[1]);
+   c.innerHTML='<div class="accArt443">'+(b[0]==='profile'?'<span class="av443">؟</span>':'')+'</div>'
+    +'<h3>'+b[1]+'</h3><p>'+b[2]+'</p><button class="accBtn443">'+b[3]+' <span>›</span></button>';
+   c.onclick=function(){openAcc443(b[0]);};
+   grid.appendChild(c);
+   var sec=document.createElement('div');sec.className='accSec443';sec.id='accSec443-'+b[0];sec.style.display='none';
+   sec.innerHTML='<div class="accBack443"><button onclick="openAcc443(null)">› رجوع</button><b>'+b[1]+'</b></div>'
+    +(b[0]==='profile'?'':'<button class="accLink443" onclick="location.reload()">تسجيل دخول لفتح هذا القسم</button>');
+   root.appendChild(sec);
+  });
+  box.prepend(root);
+  if(guestCard)document.getElementById('accSec443-profile').appendChild(guestCard);
+  if(window.openAcc443)openAcc443(null);
+ }
+ setInterval(function(){try{var v=document.getElementById('v-me');var nav=document.querySelector('.nav443');if((v&&v.classList.contains('on'))||(nav&&!nav.dataset.acc444)){guest444();refresh444();}}catch(e){}},1200);
+ setTimeout(function(){try{guest444();refresh444();}catch(e){}},50);
 })();
 </script>
 </body></html>
