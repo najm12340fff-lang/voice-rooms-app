@@ -167,7 +167,7 @@ window.usdPrice429=function(x){var c=window.usdCents429(x);
  return '$'+(c%100?(c/100).toFixed(2):String(c/100));};
 window.sarHalalasFromUsd429=function(d){return Math.round((+d||0)*100*window.SAR_PER_USD429);};</script>
 <script>
-const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');
 const dmArg=s=>encodeURIComponent(String(s??'')).replace(/'/g,'%27');const dmDec=s=>{try{return decodeURIComponent(String(s??''));}catch(e){return String(s??'');}};
 let token=localStorage.token||'',me=null,following=[],blocked=[],socket=null,allRooms=[],activeUsers=[],roomTab='pop';
 let curRoom=null,mySeat=null,muted=true,forceMuted=false,stream=null,peers={},dmTarget=null,authMode='login';
@@ -1577,7 +1577,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.65.0';
+const APP_VERSION='4.66.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5500,7 +5500,7 @@ setInterval(()=>{
 /* ===== 4.17.0/4.18.0 security + mic control UI (moved out of receipt string in 4.19.0) ===== */
 /* ===== 4.17.0 security + mic control UI ===== */
 (function(){
- function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+ function esc417(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');}
  window.secStatus417=async function(){
   try{var j=await api('/api/security/status');
    panel('<h3>🛡️ الأمان والخصوصية</h3>'
@@ -7337,7 +7337,7 @@ setInterval(()=>{
  +'#fin438 input,#fin438 select{width:100%;margin:5px 0;padding:11px;border-radius:12px;border:1px solid #6d4bb8;background:#12082b;color:#fff}'
  +'.finTx438{font-size:13px;border-top:1px solid #ffffff22;padding:7px 0;color:#efe9ff}';
  document.head.appendChild(css);
- function esc438(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+ function esc438(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');}
  function fmt438(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
  function rid438(){return 'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
  var WD438={review:'قيد المراجعة',approved:'تمت الموافقة',transferring:'قيد التحويل',completed:'مكتمل ✅',rejected:'مرفوض'};
@@ -7742,7 +7742,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.65.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.66.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7916,7 +7916,7 @@ setInterval(()=>{
   });
   openAcc443(openKey443);
  }
- function esc443(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+ function esc443(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');}
  var _renderMe443=(typeof renderMe==='function')?renderMe:null;
  if(_renderMe443){renderMe=async function(){await _renderMe443();try{build443();}catch(e){}};}
  /* late cards appended by intervals (notification prefs etc.) join their box */
@@ -8033,7 +8033,7 @@ setInterval(()=>{
   messages:line444('<path d="M4 5h16v11H9l-5 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   me:line444('<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 21c.8-4.2 3.6-6.3 7.5-6.3s6.7 2.1 7.5 6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')
  };
- function esc444(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+ function esc444(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');}
  function fmt444(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
  function unread444(){
   var b=document.getElementById('bellBadge')||document.getElementById('notifBadge');
@@ -8052,7 +8052,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.65.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.66.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8276,7 +8276,7 @@ setInterval(()=>{
  +'@supports not (height:100dvh){#v-me{min-height:100vh}.accGrid443{height:min(700px,calc(100vh - 178px))}}'
  +'.accRank445{display:inline-block;background:linear-gradient(135deg,#f5c518,#b45309);color:#2a1503;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:900}';
  document.head.appendChild(st);
- function esc445(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+ function esc445(s){return String(s==null?'':s).replace(/\\/g,'\\\\').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'’');}
  /* تحديث النسخة للمثبّت المفتوح/المستأنف، لا عند التحميل فقط */
  if('serviceWorker' in navigator){
   var upd445=function(){navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});};
@@ -8536,7 +8536,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.65.0')chip.textContent='إصدار 4.65.0';
+  if(chip&&chip.textContent!=='إصدار 4.66.0')chip.textContent='إصدار 4.66.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8950,7 +8950,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.65.0')chip.textContent='إصدار 4.65.0';
+  if(chip&&chip.textContent!=='إصدار 4.66.0')chip.textContent='إصدار 4.66.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9738,7 +9738,7 @@ setInterval(()=>{
   +'<br>جلسات نشطة '+j.sessions.active+' • أجهزة '+j.sessions.devices+' • متصلون '+j.sessions.online+' • سقف الجلسات/حساب '+j.sessions.capPerUser
   +'<br>دخول فاشل 24س: '+j.failedLogins24h
   +'<br>الخادم: ذاكرة '+j.server.memoryMB+'MB • قاعدة '+Math.round(j.server.dbBytes/1024)+'KB • '+esc417(j.server.supabase)
-  +'<br>TURN: '+esc417(j.server.turn)+'<br>مفتاح المالية: '+esc417(j.server.finKey)+'<br>مفتاح التحقق: '+esc417(j.server.totpKey)
+  +'<br>TURN: '+esc417(j.server.turn)+'<br>تشفير القاعدة: '+esc417(j.server.dbEnc||'')+'<br>مفتاح المالية: '+esc417(j.server.finKey)+'<br>مفتاح التحقق: '+esc417(j.server.totpKey)
   +(j.integrity?'<br>فحص السلامة: سلسلة '+(j.integrity.chainOk?'سليمة ✅':'مكسورة ⚠️')+' • أرصدة فاسدة '+j.integrity.badBalances+' • عمليات مكررة '+j.integrity.duplicateOpIds:'')
   +'<br>النسخ: مشفرة فقط • آخر نسخة '+(j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')+'</p>'
   +'<h4>تغييرات الصلاحيات</h4>'+rows(j.permissionChanges,function(e){return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
@@ -10087,7 +10087,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.65.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
+/* ===== 4.66.0: مؤشر مايك/كاميرا واضح + الكاميرا تقف بالخلفية =====
    الصوت بالخلفية ميزة طلبها نجم وتبقى؛ الكاميرا وحدها تقف عند
    التصغير/إطفاء الشاشة ولا ترجع إلا بضغطة صاحبها. */
 (function(){
@@ -10118,7 +10118,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.65.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
+/* ===== 4.66.0: نقاط 51-60 — حرس مستقبِل + مؤشر تسجيل/بدء كاميرا + إلغاء =====
    عميل معدّل قد يتجاهل الكتم/إغلاق الكاميرا ويواصل البث P2P؛ العميل
    الصادق هنا لا يُسمع/لا يعرض إلا من حالته في sync مفتوحة فعلًا. */
 (function(){
