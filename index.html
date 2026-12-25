@@ -1576,7 +1576,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.53.2';
+const APP_VERSION='4.54.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -5492,7 +5492,7 @@ setInterval(()=>{
 /* ===== 4.17.0/4.18.0 security + mic control UI (moved out of receipt string in 4.19.0) ===== */
 /* ===== 4.17.0 security + mic control UI ===== */
 (function(){
- function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function esc417(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
  window.secStatus417=async function(){
   try{var j=await api('/api/security/status');
    panel('<h3>🛡️ الأمان والخصوصية</h3>'
@@ -7320,7 +7320,7 @@ setInterval(()=>{
  +'#fin438 input,#fin438 select{width:100%;margin:5px 0;padding:11px;border-radius:12px;border:1px solid #6d4bb8;background:#12082b;color:#fff}'
  +'.finTx438{font-size:13px;border-top:1px solid #ffffff22;padding:7px 0;color:#efe9ff}';
  document.head.appendChild(css);
- function esc438(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function esc438(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
  function fmt438(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
  function rid438(){return 'c'+Date.now().toString(36)+Math.random().toString(36).slice(2,10);}
  var WD438={review:'قيد المراجعة',approved:'تمت الموافقة',transferring:'قيد التحويل',completed:'مكتمل ✅',rejected:'مرفوض'};
@@ -7725,7 +7725,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.53.2';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.54.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -7899,7 +7899,7 @@ setInterval(()=>{
   });
   openAcc443(openKey443);
  }
- function esc443(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function esc443(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
  var _renderMe443=(typeof renderMe==='function')?renderMe:null;
  if(_renderMe443){renderMe=async function(){await _renderMe443();try{build443();}catch(e){}};}
  /* late cards appended by intervals (notification prefs etc.) join their box */
@@ -8016,7 +8016,7 @@ setInterval(()=>{
   messages:line444('<path d="M4 5h16v11H9l-5 4Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
   me:line444('<circle cx="12" cy="8" r="4" fill="none" stroke="currentColor" stroke-width="2"/><path d="M4.5 21c.8-4.2 3.6-6.3 7.5-6.3s6.7 2.1 7.5 6.3" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>')
  };
- function esc444(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function esc444(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
  function fmt444(n){return Number(n||0).toLocaleString('ar-EG-u-nu-latn');}
  function unread444(){
   var b=document.getElementById('bellBadge')||document.getElementById('notifBadge');
@@ -8035,7 +8035,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.53.2';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.54.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8259,7 +8259,7 @@ setInterval(()=>{
  +'@supports not (height:100dvh){#v-me{min-height:100vh}.accGrid443{height:min(700px,calc(100vh - 178px))}}'
  +'.accRank445{display:inline-block;background:linear-gradient(135deg,#f5c518,#b45309);color:#2a1503;border-radius:999px;padding:1px 9px;font-size:11px;font-weight:900}';
  document.head.appendChild(st);
- function esc445(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+ function esc445(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
  /* تحديث النسخة للمثبّت المفتوح/المستأنف، لا عند التحميل فقط */
  if('serviceWorker' in navigator){
   var upd445=function(){navigator.serviceWorker.getRegistration().then(function(r){if(r)r.update();}).catch(function(){});};
@@ -8519,7 +8519,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.53.2')chip.textContent='إصدار 4.53.2';
+  if(chip&&chip.textContent!=='إصدار 4.54.0')chip.textContent='إصدار 4.54.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -8933,7 +8933,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.53.2')chip.textContent='إصدار 4.53.2';
+  if(chip&&chip.textContent!=='إصدار 4.54.0')chip.textContent='إصدار 4.54.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -9450,7 +9450,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.2: إكمال نقاط الهدايا — منع تكرار كل المسارات، جماعية باللوح الجديد، إخفاء إدارة قديمة عن غير المالك ===== */
+/* ===== 4.54.0: إكمال نقاط الهدايا — منع تكرار كل المسارات، جماعية باللوح الجديد، إخفاء إدارة قديمة عن غير المالك ===== */
 (function(){
  function guard451(name){var f=window[name];if(typeof f!=='function'||f._g451)return;
   var busy=false;var w=function(){if(busy)return;busy=true;
@@ -9469,7 +9469,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.2: قسم الإيموجيات مثل فيديو نجم — لوح داكن أسفل الغرفة،
+/* ===== 4.54.0: قسم الإيموجيات مثل فيديو نجم — لوح داكن أسفل الغرفة،
    تبويبات فئات فوق (المختار بالذهبي)، شبكة كبيرة 5 أعمدة × 3 صفوف،
    صفحات بنقاط وسحب، والإيموجي يظهر كبيرًا متحركًا فوق مقعد المرسل
    يراه الجميع ثم يختفي. إيموجياتنا وتصميمنا، لا رسوم تطبيق آخر.
@@ -9594,7 +9594,7 @@ setInterval(()=>{
 })();
 </script>
 <script>
-/* ===== 4.53.2: إصلاح إيموجيات 4.52.0 بعد فيديو نجم — كان غير جالس
+/* ===== 4.54.0: إصلاح إيموجيات 4.52.0 بعد فيديو نجم — كان غير جالس
    (المقاعد مقفلة وهو صاحب الغرفة) فالإيموجي يطير كبيرًا لوسط
    الشاشة فوق التكست، وحتى الجالس يُمسح إيموجيه عند أي مزامنة
    تعيد رسم المقاعد ويُقصّ أعلى الصف الأول بحاوية التمرير.
@@ -9708,6 +9708,37 @@ setInterval(()=>{
    if(p&&!p.hidden&&p.querySelector('.emTabs452')){closeEmoji453();return;}
    if(typeof openEmoji452==='function')openEmoji452();};}
  setInterval(bind453,700);bind453();
+})();
+</script>
+<script>
+/* ===== 4.54.0: owner security report button ===== */
+(function(){
+ window.secReport454=async function(){try{var j=await api('/api/owner/security-report454');
+  function rows(l,f){return l&&l.length?l.map(f).join(''):'<p class="mut">لا شيء</p>';}
+  panel('<h3>🛡️ تقرير ومراقبة الأمان</h3>'
+  +'<p class="mut">الأدوار: مالك '+j.roles.owner+' • إدارة '+j.roles.admins+' • طاقم '+j.roles.staff+' • مشرفو غرف '+j.roles.roomMods+' • مستخدمون '+j.roles.users
+  +'<br>'+j.roles.matrix.map(esc417).join('<br>')
+  +'<br>جلسات نشطة '+j.sessions.active+' • أجهزة '+j.sessions.devices+' • متصلون '+j.sessions.online+' • سقف الجلسات/حساب '+j.sessions.capPerUser
+  +'<br>دخول فاشل 24س: '+j.failedLogins24h
+  +'<br>الخادم: ذاكرة '+j.server.memoryMB+'MB • قاعدة '+Math.round(j.server.dbBytes/1024)+'KB • '+esc417(j.server.supabase)
+  +'<br>TURN: '+esc417(j.server.turn)+'<br>مفتاح المالية: '+esc417(j.server.finKey)+'<br>مفتاح التحقق: '+esc417(j.server.totpKey)
+  +(j.integrity?'<br>فحص السلامة: سلسلة '+(j.integrity.chainOk?'سليمة ✅':'مكسورة ⚠️')+' • أرصدة فاسدة '+j.integrity.badBalances+' • عمليات مكررة '+j.integrity.duplicateOpIds:'')
+  +'<br>النسخ: مشفرة فقط • آخر نسخة '+(j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')+'</p>'
+  +'<h4>تغييرات الصلاحيات</h4>'+rows(j.permissionChanges,function(e){return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
+  +'<h4>محاولات وصول مرفوضة</h4>'+rows(j.deniedAttempts,function(e){return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+  +'<h4>دخول الإدارة</h4>'+rows(j.adminLogins,function(e){return '<div class="card">'+esc417(e.detail)+' <span class="mut">'+new Date(e.at).toLocaleString('ar')+'</span></div>';})
+  +'<h4>عمليات مالية غير طبيعية (24س)</h4>'+rows(j.abnormalFinancial,function(x){return '<div class="card">'+esc417(x.kind||'')+' 🪙 '+(x.coinsDelta||0)+' <span class="mut">مستخدم '+x.userId+'</span></div>';})
+  +'<h4>نتائج الفحص</h4>'+rows(j.findings,function(f){return '<div class="card"><b>'+esc417(f.sev)+'</b> — '+esc417(f.text)+'</div>';})
+  +'<h4>يحتاج خارجيًا</h4><p class="mut">'+j.external.map(esc417).join('<br>')+'</p>');
+ }catch(e){toast(e.message);}};
+ var iv=setInterval(function(){
+  var btns=document.querySelectorAll('button');
+  for(var i=0;i<btns.length;i++){var b=btns[i];
+   if(b.textContent.indexOf('مركز الأمان')>=0&&b.parentNode&&!document.getElementById('secReportBtn454')){
+    var nb=document.createElement('button');nb.id='secReportBtn454';nb.className=b.className;
+    nb.textContent='🛡️ تقرير ومراقبة الأمان';nb.onclick=function(){secReport454();};
+    b.parentNode.insertBefore(nb,b.nextSibling);break;}}
+ },1500);
 })();
 </script>
 </body>
