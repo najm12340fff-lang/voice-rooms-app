@@ -180,6 +180,9 @@ function showEntrance(m){if(m.vip>=1){const d=document.createElement('div');d.cl
 function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.appendChild(d);setTimeout(()=>d.remove(),3200);}
 const _FIN418=['/api/fin/admin/settings438','/api/fin/admin/earnings-approve438','/api/fin/withdraw438','/api/fin/transfer439','/api/gifts/send','/api/support/send','/api/gifts/group','/api/support/room','/api/wallet/convert','/api/shop/buy','/api/vip/renew','/api/dms/gift','/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide','/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/event-save','/api/admin/task-cfg439','/api/admin/level-cfg439'];
 const _apiCache419={};
+function csrf477(){try{const m=document.cookie.match(/(?:^|; )mltq_csrf=([^;]*)/);return m?decodeURIComponent(m[1]):'';}catch(e){return '';}}
+function authHeaders477(method){const hd={};if(token&&token!=='cookie')hd.Authorization='Bearer '+token; /* 4.77: توكن قديم قبل الترحيل فقط */
+ if(method&&method!=='GET'){const c=csrf477();if(c)hd['X-CSRF-Token']=c;}return hd;}
 async function api(path,body,_retry418){
  if(!body&&path==='/api/home'&&_apiCache419.home&&Date.now()-_apiCache419.home.at<2500)return _apiCache419.home.j;
  if(body)delete _apiCache419.home;
@@ -191,7 +194,7 @@ async function api(path,body,_retry418){
    window._idem420[_k]={id:_id,at:_now};body=Object.assign({},body,{clientRequestId:_id});}}
  let r;const ctl=('AbortController' in window)?new AbortController():null;
  const timer=ctl?setTimeout(()=>ctl.abort(),20000):null;
- try{r=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined});}
+ try{r=await fetch(path,{method:body?'POST':'GET',credentials:'same-origin',headers:Object.assign({'Content-Type':'application/json'},authHeaders477(body?'POST':'GET')),body:body?JSON.stringify(body):undefined,signal:ctl?ctl.signal:undefined});}
  catch(e){if(timer)clearTimeout(timer);const er=new Error(e&&e.name==='AbortError'?'انتهت مهلة الاتصال، تحقق من الشبكة وحاول مرة ثانية':'تعذر الاتصال بالشبكة، تحقق من الإنترنت وحاول مرة ثانية');er.status=0;throw er;}
  if(timer)clearTimeout(timer);
  const j=await r.json().catch(()=>({}));
@@ -213,12 +216,17 @@ $('tabReg').onclick=()=>{authMode='register';$('tabReg').classList.add('on');$('
 $('authBtn').onclick=async()=>{const _body={username:$('authUser').value,name:$('authName').value,password:$('authPass').value,email:($('authEmail')?$('authEmail').value:''),age:($('authAge')?+$('authAge').value:0),terms:($('authTerms')?$('authTerms').checked:false),avatar:window._authAvatar||''};
  try{let j;try{j=await api('/api/'+authMode,_body);}
  catch(e){if(e&&e.data&&e.data.needTotp){const code=prompt('اكتب رمز التحقق بخطوتين من تطبيق المصادقة 🔐');if(!code)throw e;_body.totp=code.trim();j=await api('/api/'+authMode,_body);}else throw e;}
- token=j.token;localStorage.token=token;me=j.user;following=j.following||[];blocked=j.blocked||[];startApp();}catch(e){toast(e.message);}};
+ token='cookie';localStorage.removeItem('token'); /* 4.77: الجلسة في كوكي HttpOnly، لا توكن في JS */me=j.user;following=j.following||[];blocked=j.blocked||[];startApp();}catch(e){toast(e.message);}};
 $('guestBtn').onclick=()=>{me=null;token='';startApp();};
-async function boot(){if(token){try{const j=await api('/api/me');me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}else toast('تعذر الاتصال، جلستك محفوظة — حدّث الصفحة لما ترجع الشبكة');}}}
+async function boot(){const _legacy477=!!token;
+ if(_legacy477){try{await api('/api/session/migrate',{});token='cookie';localStorage.removeItem('token');} /* 4.77: ترحيل جلسة localStorage القديمة دون طرد */
+  catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}}}
+ try{const j=await api('/api/me');token='cookie';me=j.user;following=j.following;blocked=j.blocked;startApp(j.notifs);return;}
+ catch(e){if(e&&e.status===401){token='';localStorage.removeItem('token');}
+  else if(_legacy477)toast('تعذر الاتصال، جلستك محفوظة — حدّث الصفحة لما ترجع الشبكة');}}
 function startApp(notifs){$('authView').hidden=true;$('appView').hidden=false;connect();renderMe();loadPeople();renderNotifs(notifs||[]);
  const rid=new URLSearchParams(location.search).get('room');if(rid)setTimeout(()=>joinRoom(rid),700);checkPaymentReturn();}
-function connect(){if(socket)socket.disconnect();socket=io({auth:{token},reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,timeout:20000});
+function connect(){if(socket)socket.disconnect();socket=io({withCredentials:true,auth:{token:token==='cookie'?'':token}, /* 4.77: الكوكي في handshake */reconnection:true,reconnectionAttempts:Infinity,reconnectionDelay:1000,reconnectionDelayMax:10000,timeout:20000});
  socket.on('rooms',rs=>{allRooms=rs;renderRooms();});
  socket.on('active',us=>{activeUsers=us;renderActive();});
  socket.on('sync',onSync);socket.on('chat',m=>{if(window.renderChatMsg)renderChatMsg(m);else bubble(vipBadge(m.vip)+'<b>'+esc(m.name)+':</b> '+esc(m.text));});
@@ -350,11 +358,11 @@ $('voiceBtn').onclick=async()=>{if(window._voiceBusy463)return;if(recorder&&reco
 /* mic + webrtc */
 let iceServers=[{urls:['stun:stun.l.google.com:19302','stun:stun1.l.google.com:19302','stun:stun.cloudflare.com:3478']}];
 let iceLoaded=false,iceForToken=null,icePromise=null,iceRelay465=false,iceLoadedAt474=0;
-async function loadIce(force475){const _tk=localStorage.token||'';
+async function loadIce(force475){const _tk=token||'';
  if(iceLoaded&&iceForToken===_tk&&Date.now()-iceLoadedAt474<50*60*1000)return; /* 4.74: بيانات TURN المؤقتة تنتهي بساعة */
  if(icePromise&&iceForToken===_tk){if(force475&&!iceLoaded)return icePromise.then(()=>loadIce(true));return icePromise;} /* 4.75: طلب ما قبل الغرفة (turn:false) لا يُعاد استخدامه بعد الدخول */
  iceForToken=_tk;
- icePromise=(async()=>{try{const r=await fetch('/api/ice',{headers:{Authorization:'Bearer '+_tk}});const j=await r.json();
+ icePromise=(async()=>{try{const r=await fetch('/api/ice',{credentials:'same-origin',headers:authHeaders477('GET')});const j=await r.json();
   if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;iceLoadedAt474=Date.now();iceRelay465=!!j.turn; /* 4.65: تمرير عبر TURN يخفي IP عن أعضاء الروم */
    window._iceDiag475={turn:!!j.turn,broken:!!j.turnBroken,protos:j.turnProtos||[],at:Date.now()};
    if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
@@ -594,10 +602,10 @@ $('coverFile').onchange=()=>{const f=$('coverFile').files[0];if(!f)return;compre
 window.removeCover=async()=>{try{const j=await api('/api/profile',{cover:''});me=j.user;toast('انحذفت الخلفية');renderMe();}catch(e){toast(e.message);}};
 window.setColor=async c=>{const j=await api('/api/profile',{color:c});me=j.user;renderMe();};
 window.saveProfile=async()=>{try{const j=await api('/api/profile',{name:$('pfName').value,bio:$('pfBio').value});me=j.user;toast('انحفظ ✓');renderMe();}catch(e){toast(e.message);}};
-window.changePw=async()=>{if($('newPw2')&&$('newPw2').value!==$('newPw').value)return toast('تأكيد كلمة السر مو مطابق');try{const j=await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});if(j&&j.token){token=j.token;localStorage.setItem('token',token);}toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
-window.logout=async()=>{try{await api('/api/logout',{});}catch(e){}localStorage.removeItem('token');location.reload();};
+window.changePw=async()=>{if($('newPw2')&&$('newPw2').value!==$('newPw').value)return toast('تأكيد كلمة السر مو مطابق');try{const j=await api('/api/password',{old:$('oldPw').value,next:$('newPw').value});token='cookie';localStorage.removeItem('token'); /* 4.77 */toast('تغيرت كلمة السر ✓');}catch(e){toast(e.message);}};
+window.logout=async()=>{try{await api('/api/logout',{});}catch(e){}token='';localStorage.removeItem('token');location.reload();};
 window.deleteAccount=async()=>{if(!confirm('حذف نهائي لا يمكن التراجع عنه. متأكد؟'))return;const pw=prompt('اكتب كلمة سرك لتأكيد حذف الحساب');if(!pw)return;
- try{await api('/api/delete-account',{password:pw});localStorage.removeItem('token');location.reload();}catch(e){toast(e.message);}};
+ try{await api('/api/delete-account',{password:pw});token='';localStorage.removeItem('token');location.reload();}catch(e){toast(e.message);}};
 window.loadAdmin=async()=>{try{const j=await api('/api/admin');
  $('adminBox').innerHTML='<p>المستخدمون '+j.stats.users+' • الرومات '+j.stats.rooms+' • بلاغات جديدة '+j.stats.reports+' • متصل الآن '+j.stats.online+'</p>'+
  '<b>البلاغات</b>'+(j.reports.length?j.reports.map(r=>'<div class="row" style="margin:6px 0"><span class="grow">'+esc(r.fromName)+': '+esc(r.reason)+(r.done?' ✓':'')+'</span>'+(r.done?'':'<button class="small" onclick="adminReportDone448('+r.id+')">تم</button>')+'</div>').join(''):'<p class="mut">لا بلاغات</p>')+
@@ -1109,7 +1117,7 @@ const setNet=()=>{net.style.display=navigator.onLine?'none':'block';};
 addEventListener('offline',setNet);addEventListener('online',()=>{setNet();toast('رجع الاتصال ✅');});setNet();
 let errSent=0;
 function reportErr(msg){if(!token||errSent>=5)return;errSent++;
- try{fetch('/api/client-error',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+ try{fetch('/api/client-error',{method:'POST',credentials:'same-origin',headers:Object.assign({'Content-Type':'application/json'},authHeaders477('POST')),
  body:JSON.stringify({msg:String(msg).slice(0,300)})}).catch(()=>{});}catch(e){}}
 addEventListener('error',e=>reportErr(e.message||'error'));
 addEventListener('unhandledrejection',e=>reportErr((e.reason&&e.reason.message)||'promise'));
@@ -1584,7 +1592,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.76.0';
+const APP_VERSION='4.77.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -3895,7 +3903,7 @@ api=function(path,body){
      password:$id('authPass').value,email:($id('authEmail')?$id('authEmail').value:''),
      phone:inp.value,age:($id('authAge')?+$id('authAge').value:0),
      terms:($id('authTerms')?$id('authTerms').checked:false),avatar:window._authAvatar||''});
-    token=j.token;localStorage.token=token;me=j.user;following=j.following;blocked=j.blocked;startApp();
+    token='cookie';localStorage.removeItem('token'); /* 4.77: الجلسة في كوكي HttpOnly، لا توكن في JS */me=j.user;following=j.following;blocked=j.blocked;startApp();
    }catch(e){toast(e.message);}
    return;}
   return orig&&orig();};
@@ -5537,7 +5545,7 @@ setInterval(()=>{
   var np=prompt('كلمة السر الجديدة (8 أحرف على الأقل)');if(!np)return;
   var cf=prompt('أعد كتابة كلمة السر الجديدة للتأكيد');if(cf!==np)return toast('التأكيد مو مطابق');
   try{var j=await api('/api/password',{old:old,next:np});
-   if(j&&j.token){token=j.token;localStorage.setItem('token',token);}
+   token='cookie';localStorage.removeItem('token'); /* 4.77 */
    toast('تغيرت كلمة السر ✓ وأُنهيت جلساتك الأخرى');secStatus417();}catch(e){toast(e.message);}};
  window.sec2faSetup417=async function(){
   var pw=prompt('اكتب كلمة سرك لتفعيل التحقق بخطوتين');if(!pw)return;
@@ -5867,7 +5875,7 @@ setInterval(()=>{
    +'<button class="btn2" onclick="micOpenRespond417(0)">لا، خله مغلق</button>');});
   socket.on('micOpenResult',function(v){toast(v.name+(v.accept?' وافق وفتح مايكه 🎙️':' رفض فتح المايك'));});
   socket.on('micSessionRevoked',function(v){toast(v.reason||'انسحبت صلاحية تحكمك بالمايك');});
-  socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');localStorage.removeItem('token');
+  socket.on('forceLogout',function(v){toast(v.reason||'أُنهيت جلستك');token='';localStorage.removeItem('token');
    setTimeout(function(){location.reload();},900);});}
  window.micOpenRespond417=function(accept){
   socket.emit('micOpenRespond',{accept:!!accept},async function(r){
@@ -7633,7 +7641,7 @@ setInterval(()=>{
    toast('اختيار غير صحيح');
   }catch(e){toast(e.message);}};
  window.finCsv439=async function(){
-  try{var res=await fetch('/api/fin/admin/report439?format=csv',{headers:{Authorization:'Bearer '+(localStorage.getItem('token')||'')}});
+  try{var res=await fetch('/api/fin/admin/report439?format=csv',{credentials:'same-origin',headers:authHeaders477('GET')});
    if(!res.ok)throw new Error('تعذر تنزيل التقرير ('+res.status+')');
    var blob=await res.blob();var a=document.createElement('a');
    a.href=URL.createObjectURL(blob);a.download='finance-report.csv';a.click();
@@ -7802,7 +7810,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.76.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.77.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8112,7 +8120,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.76.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.77.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8596,7 +8604,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.76.0')chip.textContent='إصدار 4.76.0';
+  if(chip&&chip.textContent!=='إصدار 4.77.0')chip.textContent='إصدار 4.77.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9010,7 +9018,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.76.0')chip.textContent='إصدار 4.76.0';
+  if(chip&&chip.textContent!=='إصدار 4.77.0')chip.textContent='إصدار 4.77.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10338,7 +10346,7 @@ setInterval(()=>{
    var mine=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users&&typeof socket!=='undefined')
     ?lastSync.users.find(function(x){return x.id===socket.id;}):null;
    var track=(typeof stream!=='undefined'&&stream)?stream.getAudioTracks()[0]:null;
-   var head='<p>الإصدار 4.76.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
+   var head='<p>الإصدار 4.77.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
     +'<br>مقعدي: '+((typeof mySeat!=='undefined'&&mySeat!==null)?(mySeat+1):'مستمع')
     +' • حالة مايكي عند الخادم: '+esc475(mine?mine.micState:'—')
     +'<br>مايكي المحلي: '+(track?(track.readyState+(track.enabled?' • مفتوح':' • مكتوم')+(track.muted?' • صامت من الجهاز':'')):'غير مفتوح')
