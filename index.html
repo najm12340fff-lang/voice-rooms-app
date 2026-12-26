@@ -1592,7 +1592,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.78.0';
+const APP_VERSION='4.79.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1757,7 +1757,7 @@ window.openGroup=async function(id,name){
  curGroup={id,name};
  panel('<h3>👥 '+esc(name)+'</h3><div id="grpBox"></div><div class="row"><input id="grpInput" class="field grow" placeholder="اكتب رسالتك..."><button class="small" onclick="sendGroup()">إرسال</button></div>');
  try{await api('/api/dms/read',{groupId:id});const j=await api('/api/groups/'+id+'/messages');
-  document.getElementById('grpBox').innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'"><b>'+esc(m.fromName||'')+'</b><br>'+esc(m.text||'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+'</div></div>').join('');
+  document.getElementById('grpBox').innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'"><b>'+esc(m.fromName||'')+'</b><br>'+(m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name||'')+': '+esc(m.replyTo.text||'')+'</div>':'')+esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+(m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+'<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(!m.mine&&m.id?' <button class="small2" onclick="dmReport47(\''+m.id+'\','+m.from+')">🚩 بلاغ</button>':'')+'</div></div>').join(''); /* 4.79: إبلاغ داخل المجموعة */
  }catch(e){toast(e.message);}
  const inp=document.getElementById('grpInput');if(inp)inp.addEventListener('keydown',e=>{if(e.key==='Enter')sendGroup();});
 };
@@ -2235,7 +2235,7 @@ window.openDmRead=async function(id,name){await _openDmReadV5(id,name);
  try{const j=await api('/api/dms/'+id);
   b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+
    (m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
-   esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+
+   esc(m.text||'')+(m.sticker?'<span style="font-size:30px">'+esc(m.sticker)+'</span>':'')+(m.audio?'<audio controls src="'+m.audio+'"></audio>':'')+
    (m.image&&m.image!=='(صورة)'?'<img src="'+m.image+'">':'')+
    '<div class="mut" style="font-size:10px">'+new Date(m.at).toLocaleTimeString('ar')+(m.mine?' • '+(m.read?'✓✓ مقروءة':'✓ مرسلة'):'')+
    ' <button class="small2" onclick="dmReplyV5(\''+(m.id||'')+'\',\''+dmArg(m.mine?(me?me.name:'أنا'):name)+'\',\''+esc((m.text||m.sticker||'').slice(0,60))+'\')">رد</button>'+
@@ -2926,7 +2926,7 @@ window.openDmRead=async function(id,name){
   btn.onclick=dmGiftPanel;b.parentNode.insertBefore(btn,b);}
  /* re-render with gift messages */
  try{const j=await api('/api/dms/'+id);
-  if(j.messages.some(m=>m.gift)){
+  if(j.messages.length){ /* 4.79: أزرار الرد/الحذف/البلاغ ظاهرة في كل محادثة لا مع الهدايا فقط */
    b.innerHTML=j.messages.map(m=>'<div class="dmMsg'+(m.mine?' me':'')+'">'+
     (m.replyTo?'<div class="mut" style="font-size:11px">↩️ '+esc(m.replyTo.name)+': '+esc(m.replyTo.text)+'</div>':'')+
     (m.gift?'<div style="font-size:30px">'+esc(m.gift.icon)+'</div><b>هدية: '+esc(m.gift.title)+'</b>'+(m.gift.cost?' <span class="mut">('+m.gift.cost+' كوينز)</span>':' <span class="mut">(مجانية)</span>'):'')+
@@ -7812,7 +7812,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.78.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.79.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8122,7 +8122,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.78.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.79.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8606,7 +8606,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.78.0')chip.textContent='إصدار 4.78.0';
+  if(chip&&chip.textContent!=='إصدار 4.79.0')chip.textContent='إصدار 4.79.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9020,7 +9020,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.78.0')chip.textContent='إصدار 4.78.0';
+  if(chip&&chip.textContent!=='إصدار 4.79.0')chip.textContent='إصدار 4.79.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10348,7 +10348,7 @@ setInterval(()=>{
    var mine=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users&&typeof socket!=='undefined')
     ?lastSync.users.find(function(x){return x.id===socket.id;}):null;
    var track=(typeof stream!=='undefined'&&stream)?stream.getAudioTracks()[0]:null;
-   var head='<p>الإصدار 4.78.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
+   var head='<p>الإصدار 4.79.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
     +'<br>مقعدي: '+((typeof mySeat!=='undefined'&&mySeat!==null)?(mySeat+1):'مستمع')
     +' • حالة مايكي عند الخادم: '+esc475(mine?mine.micState:'—')
     +'<br>مايكي المحلي: '+(track?(track.readyState+(track.enabled?' • مفتوح':' • مكتوم')+(track.muted?' • صامت من الجهاز':'')):'غير مفتوح')
