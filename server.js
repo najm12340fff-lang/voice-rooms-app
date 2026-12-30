@@ -26,7 +26,7 @@ function reuseCheck477(token,ip){/* 4.77 (6): إعادة استخدام توكن
  try{const h=tokHash(token);const t=db.revokedSessions477&&db.revokedSessions477[h];if(!t||!t.userId)return false;
   const age=Date.now()-(t.at||0);
   if(typeof secLogThrottle470==='function')secLogThrottle470('reuse|'+h,'session-reuse',t.userId,t.userId,'محاولة استعمال جلسة ملغاة/مُدوَّرة ('+t.reason+')',ip,'high');
-  if(age>120000&&t.ip&&ip&&String(ip)!==String(t.ip)&&(t.reason==='migrate'||t.reason==='password'||t.reason==='recover')){
+  if(age>120000&&t.ip&&ip&&String(ip)!==String(t.ip)&&!['cap','reuse-revoke'].includes(t.reason)){
    let n=0;for(const k in db.sessions)if(db.sessions[k]===t.userId){tombstone477(k,t.userId,'reuse-revoke',ip);delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];n++;}
    if(n){if(typeof disconnectSessions417==='function')disconnectSessions417(t.userId,null);
     if(typeof secLog417==='function')secLog417('session-reuse-revoke',t.userId,t.userId,'أُلغيت كل الجلسات ('+n+') لإعادة استخدام جلسة مُدوَّرة من اتصال مختلف',ip,'high');
@@ -43,6 +43,17 @@ function loginFailIp477(ip){db.loginFails=db.loginFails||{};const k='ipfail|'+(i
  db.loginFails[k]=x;save();}
 
 const io=new Server(server,{pingInterval:25000,pingTimeout:60000,maxHttpBufferSize:2e6,cors:{origin:false},allowRequest:(q,cb)=>{try{const o=q.headers.origin;if(!o)return cb(null,true);const h=new URL(o).host;return cb(null,h===q.headers.host);}catch(e){return cb(null,false);}}});
+/* 4.91 (21): فحص انتهاء/إلغاء جلسة السوكت عند كل حدث — لا يعيش حتى المسح الدوري */
+io.use((s,next)=>{s.use((packet,next2)=>{try{
+ if(s.data&&s.data.userId&&s.data.tokenHash){
+  const m=(db.sessionMeta||{})[s.data.tokenHash];
+  const exp=m?(m.expiresAt||((m.at||0)+SESSION_TTL_MS)):0;
+  if(db.sessions[s.data.tokenHash]!==s.data.userId||!m||Date.now()>exp||Date.now()-((m&&m.lastActivity)||(m&&m.at)||0)>SESSION_IDLE_MS){
+   delete db.sessions[s.data.tokenHash];if(db.sessionMeta)delete db.sessionMeta[s.data.tokenHash];
+   try{s.emit('forceLogout',{reason:'انتهت جلستك، سجّل دخولك مرة ثانية 🔐'});}catch(e){}
+   try{s.disconnect(true);}catch(e){}save();
+   return next2(new Error('session-expired'));}}
+ }catch(e){}return next2();});return next();});
 app.use((q,r,n)=>{try{const p=q.path||'';if(/^\/api\/(login|register|recover|client-error)/.test(p)&&+(q.headers['content-length']||0)>65536)return r.status(413).json({error:'الطلب كبير زيادة'});}catch(e){}n();});
 /* 4.85 (13): حدود جسم فعلية أثناء القراءة — chunked لا يتجاوزها */
 app.use(['/api/login','/api/register','/api/recover','/api/recover/code','/api/client-error'],express.json({limit:'64kb'}));
@@ -651,7 +662,7 @@ async function sendEmail489(to,subject,text){const c=emailCfg489();if(!c.enabled
   const r=await fetch((process.env.RESEND_API_URL||'https://api.resend.com/emails').trim(),
    {method:'POST',signal:ctrl.signal,headers:{Authorization:'Bearer '+c.key,'Content-Type':'application/json'},
     body:JSON.stringify({from:c.from,to:[to],subject,text})});clearTimeout(t);return r.ok;}catch(e){return false;}}
-const E2EE_NOTE489='الرسائل الخاصة ليست مشفرة طرفًا لطرف (لا E2EE): محمية بنقل HTTPS وبصلاحيات خادمية للمشاركين فقط، والخادم يستطيع قراءتها تقنيًا (ومالك التطبيق يرى نص رسالة مُبلَّغ عنها فقط). لا ترسل أسرارًا حساسة جدًا.';
+const E2EE_NOTE489='الرسائل الخاصة ليست مشفرة طرفًا لطرف (لا E2EE): محمية بنقل HTTPS وبصلاحيات خادمية للمشاركين فقط، والخادم يستطيع قراءتها تقنيًا (ومالك التطبيق يرى نص رسالة مُبلَّغ عنها، والنسخة الاحتياطية المشفرة بيد المالك تشمل الرسائل كاملة، ومقتطف البلاغ يبقى دليلًا إشرافيًا حتى بعد حذف الرسالة). لا ترسل أسرارًا حساسة جدًا.';
 const regHits=new Map();
 app.post('/api/register',async(q,r)=>{const _ip=q.ip||'';const _now=Date.now();const _hits=(regHits.get(_ip)||[]).filter(x=>_now-x<3600000);if(_hits.length>=10)return r.status(429).json({error:'محاولات تسجيل كثيرة، حاول بعد ساعة'});_hits.push(_now);regHits.set(_ip,_hits);
  if(captchaCfg489().enabled&&!(await captchaOk489(q.body.captchaToken,q.ip)))return r.status(400).json({error:'أكمل التحقق CAPTCHA وحاول مرة ثانية',captchaRequired:true}); /* 4.89 (11) */
@@ -1334,7 +1345,7 @@ function roomPerms432(r,userId){
  return out;}
 function canPerm432(r,userId,perm){return !!roomPerms432(r,userId)[perm];}
 /* 4.58.0: قفل التكست للمشرف أو صاحب الغرفة فقط (ومالك التطبيق) */
-function canChatLock457(r,userId){if(!r||!userId)return false;if(canOwner(r,userId))return true;const role=roomRole(r,userId);return (role==='manager'||role==='mod')&&canPerm432(r,userId,'chat');}
+function canChatLock457(r,userId){if(!r||!userId)return false;if(canOwner(r,userId))return true;return canPerm432(r,userId,'chat');} /* 4.91 (22): منح chat الصريح من صاحب الغرفة يكفي أي دور (مضيف/مدير عام) — بلا منح = صفر */
 /* 4.70 (121): قرار صاحب الغرفة نهائي — من فرض قفلًا/كتمًا لا يفكه إلا هو أو الأعلى رتبة أو صاحب الغرفة/مالك التطبيق */
 function canUndoDecision470(r,actorId,byId470){
  if(!byId470)return true;
@@ -1539,7 +1550,7 @@ app.get('/api/home',auth,(q,r)=>{const list=roomList(q.user).filter(x=>!x.suspen
 app.get('/api/dms/:id',auth,(q,r)=>{const other=+q.params.id;const _ot=byId(other);if(!_ot||other===q.user.id)return r.status(404).json({error:'المحادثة غير موجودة'});
  if(_ot){const _deny=dmDenyReason(q.user,_ot);
   const _has=db.dms.some(m=>!m.groupId&&((m.from===q.user.id&&m.to===other)||(m.from===other&&m.to===q.user.id)));
-  if(_deny==='blocked'||_deny==='none'||(_deny&&!_has))
+  if(_deny==='blocked'||(_deny&&_deny!=='none'&&!_has)) /* 4.91 (23): إغلاق الاستقبال يمنع الإرسال لا قراءة تاريخك القائم */
    return r.status(403).json({error:DM_DENY_TEXT[_deny]||'ما تقدر تفتح هذه المحادثة',reason:_deny});}const _all=db.dms.filter(m=>((m.from===q.user.id&&m.to===other)||(m.from===other&&m.to===q.user.id))&&!(m.deletedFor||[]).includes(q.user.id));const _bi=q.query.before?_all.findIndex(m=>String(m.id||'')===String(q.query.before)):-1;const list=(_bi>0?_all.slice(0,_bi):_all)
   .filter(m=>!q.query.before||String(m.id||'')!==String(q.query.before)).slice(-100).map(m=>({id:m.id||null,from:m.from,to:m.to,text:m.text,sticker:m.sticker||null,replyTo:sanitizeReply479(m,q.user),image:m.image,audio:m.audio||null,editedAt:m.editedAt||null,gift:m.gift||null,at:m.at,mine:m.from===q.user.id,read:(m.readBy||[]).includes(m.to),delivered:!!m.deliveredAt||(m.readBy||[]).includes(m.to),status:(m.readBy||[]).includes(m.to)?'read':(m.deliveredAt?'delivered':'sent')}));
  r.json({messages:list,hasMore:(_bi>100)||(!q.query.before&&_all.length>100)});});
@@ -2702,7 +2713,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.90.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.91.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2786,7 +2797,7 @@ app.post('/api/account/self-suspend',auth,(q,r)=>{
  {const _pg=pwGate468(q,q.body.password,'account-sensitive');if(!_pg.ok)return r.status(_pg.locked?429:400).json({error:_pg.locked?'محاولات كثيرة غلط، انتظر 10 دقائق':'كلمة السر غلط'});}
  const days=Math.max(1,Math.min(90,Math.floor(+q.body.days||7)));
  q.user.selfSuspendedUntil=Date.now()+days*86400000;
- for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token))delete db.sessions[t];
+ for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){tombstone477(t,q.user.id,'self-suspend',q.ip);delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}
  save();r.json({ok:true,until:q.user.selfSuspendedUntil,days});});
 app.post('/api/account/reactivate',(q,r)=>{
  const ident=clean(q.body.username,80).toLowerCase();const lk='react:'+(q.ip||'')+'|'+ident;
@@ -3518,8 +3529,8 @@ app.get('/api/conversations',auth,(q,r)=>{
   if(m.groupId)continue;
   if(m.from!==q.user.id&&m.to!==q.user.id)continue;
   if((m.deletedFor||[]).includes(q.user.id))continue;
-  const other=m.from===q.user.id?m.to:m.from;if(!other)continue;
-  if(!conv[other]||m.at>conv[other].at)conv[other]={userId:other,at:m.at,last:_hide467?'🔒 رسالة خاصة':(String(m.text||'').slice(0,80)||(m.sticker?m.sticker+' ملصق':'📷 صورة')),unread:conv[other]?conv[other].unread:0};
+  const other=m.from===q.user.id?m.to:m.from;if(!other)continue;const _ou491=byId(other);const _blk491=(q.user.blocked||[]).includes(other)||(_ou491&&(_ou491.blocked||[]).includes(q.user.id)); /* 4.91 (23): لا معاينة نص بعد الحظر */
+  if(!conv[other]||m.at>conv[other].at)conv[other]={userId:other,at:m.at,last:(_hide467||_blk491)?'🔒 رسالة خاصة':(String(m.text||'').slice(0,80)||(m.sticker?m.sticker+' ملصق':'📷 صورة')),unread:conv[other]?conv[other].unread:0};
   if(m.to===q.user.id&&!(m.readBy||[]).includes(q.user.id))conv[other].unread++;
  }
  const list=Object.values(conv).sort((a,b)=>b.at-a.at).map(c=>{const u=byId(c.userId);
@@ -3769,7 +3780,7 @@ app.post('/api/sessions/revoke-one',auth,(q,r)=>{
  return q.user.totpEnabled&&!totpGate418(q.user,String(q.body.totp||''),q.ip,'revoke-one').ok;})())return r.status(403).json({error:'إنهاء جلسة يحتاج كلمة السر أو رمز التحقق 🔐',needStepUp:true,needTotp:!!q.user.totpEnabled&&(!!q.body.password||!!q.body.confirmPassword)});
  const prefix=clean(q.body.id,20);let n=0;const dead=[];
  for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t.startsWith(prefix)&&t!==tokHash(q.token)){
-  delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;dead.push(t);}
+  tombstone477(t,q.user.id,'revoke-one',q.ip);delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;dead.push(t);}
  if(typeof disconnectSessions417==='function')dead.forEach(h=>disconnectSessions417(q.user.id,null,h));
  if(n&&typeof secLog417==='function')secLog417('sessions-revoke-one',q.user.id,q.user.id,'إنهاء جلسة واحدة من الأمان والخصوصية',q.ip,'warn'); /* 4.69 (117) */
  save();r.json({ok:true,revoked:n});});
@@ -6273,13 +6284,13 @@ app.post('/api/security/2fa/enable',auth,(q,r)=>{
   save();return r.status(403).json({error:'الرمز غلط، جرّب الرمز الحالي'});}
  q.user.totpSecret=totpEnc418(totpDec418(q.user.totpPending));q.user.totpPending=null;q.user.totpPendingAt468=null;q.user.totpPendingFails468=0;q.user.totpEnabled=true;q.user._totpLastCtr468=_ctr468;
  secLog417('2fa-enable',q.user.id,q.user.id,'تفعيل التحقق بخطوتين',q.ip,'warn');
- for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}if(typeof disconnectSessions417==='function')disconnectSessions417(q.user.id,tokHash(q.token));notify(q.user.id,'تم تفعيل التحقق بخطوتين 🔐 وأُنهيت جلساتك الأخرى','security');save();r.json({ok:true});});
+ for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){tombstone477(t,q.user.id,'totp-change',q.ip);delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}if(typeof disconnectSessions417==='function')disconnectSessions417(q.user.id,tokHash(q.token));notify(q.user.id,'تم تفعيل التحقق بخطوتين 🔐 وأُنهيت جلساتك الأخرى','security');save();r.json({ok:true});});
 app.post('/api/security/2fa/disable',auth,(q,r)=>{
  {const _pg=pwGate468(q,q.body.password,'account-sensitive');if(!_pg.ok)return r.status(_pg.locked?429:403).json({error:_pg.locked?'محاولات كثيرة غلط، انتظر 10 دقائق':'كلمة السر غلط'});}
  if(q.user.totpEnabled){const _g=totpGate418(q.user,String(q.body.code||''),q.ip,'2fa-disable');if(!_g.ok)return r.status(_g.locked?429:403).json({error:_g.locked?'انقفل رمز التحقق مؤقتًا، انتظر 10 دقائق':'اكتب رمز التحقق الحالي لإيقافه',locked:!!_g.locked});}
  q.user.totpEnabled=false;q.user.totpSecret=null;q.user.totpPending=null;q.user.totpPendingAt468=null;q.user.backupCodesHash=[]; /* 4.68: إيقاف MFA يبطل رموز الاستعادة */
  secLog417('2fa-disable',q.user.id,q.user.id,'إيقاف التحقق بخطوتين',q.ip,'high');
- for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}if(typeof disconnectSessions417==='function')disconnectSessions417(q.user.id,tokHash(q.token));notify(q.user.id,'تم إيقاف التحقق بخطوتين ⚠️ وأُنهيت جلساتك الأخرى','security');save();r.json({ok:true});});
+ for(const t in db.sessions)if(db.sessions[t]===q.user.id&&t!==tokHash(q.token)){tombstone477(t,q.user.id,'totp-change',q.ip);delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];}if(typeof disconnectSessions417==='function')disconnectSessions417(q.user.id,tokHash(q.token));notify(q.user.id,'تم إيقاف التحقق بخطوتين ⚠️ وأُنهيت جلساتك الأخرى','security');save();r.json({ok:true});});
 /* --- devices & login history --- */
 app.get('/api/security/devices',auth,(q,r)=>{
  const list=Object.entries(db.sessionMeta||{})
@@ -6291,7 +6302,7 @@ app.post('/api/security/sessions/revoke-all',auth,(q,r)=>{
  const _pg468=pwGate468(q,q.body.password||q.body.confirmPassword,'revoke-all');if(!_pg468.ok)return r.status(_pg468.locked?429:403).json({error:_pg468.locked?'محاولات كثيرة غلط، انتظر 10 دقائق':'إنهاء كل الجلسات يحتاج كلمة السر 🔐'});
  if(q.user.totpEnabled&&!totpGate418(q.user,String(q.body.totp||''),q.ip,'revoke-all').ok)
   return r.status(403).json({error:'اكتب رمز التحقق بخطوتين 🔐',needStepUp:true,needTotp:true});
- let n=0;for(const t in db.sessions)if(db.sessions[t]===q.user.id){delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;}
+ let n=0;for(const t in db.sessions)if(db.sessions[t]===q.user.id){tombstone477(t,q.user.id,'revoke-all',q.ip);delete db.sessions[t];if(db.sessionMeta)delete db.sessionMeta[t];n++;}
  disconnectSessions417(q.user.id,null);
  secLog417('sessions-revoke-all',q.user.id,q.user.id,'إنهاء كل الجلسات ('+n+')',q.ip,'high');clearSessionCookies477(q,r);
  save();r.json({ok:true,revoked:n});});
@@ -7646,13 +7657,31 @@ function envWarnings480(){ /* 4.80: تحذير مالك عند غياب مفات
  const ownRaw=String(process.env.APP_OWNER_USERNAME||process.env.OWNER_USERNAME||'').trim(),own=ownerEnv476();
  const ownUser=own?(db.users||[]).find(u=>u.username===own):null;
  return [
-  {key:'DB_ENC_REQUIRED',ok:!DB_ENC_REQUIRED488||dbk.length>=16,text:DB_ENC_REQUIRED488?(dbk.length>=16?'مفعّل والمفتاح مضبوط — التشفير إلزامي ✅':'مفعّل والمفتاح غائب/قصير — الخادم يرفض الإقلاع 🔴'):'غير مفعّل — التشفير اختياري؛ فعّله DB_ENC_REQUIRED=1 بعد ضبط المفتاح وحفظه بأمان'},
-  {key:'DB_CAS484',ok:true,text:process.env.DB_CAS484==='1'?'مفعّل — حفظ مشروط بالمراجعة ويعمل مع التشفير (غلاف v2) ✅':'غير مفعّل — آخر كاتب يفوز عند تعدد النسخ ⚠️ فعّله DB_CAS484=1 بعد التحقق'},
+  {key:'DB_ENC_REQUIRED',ok:!!DB_ENC_REQUIRED488&&dbk.length>=16,text:DB_ENC_REQUIRED488?(dbk.length>=16?'مفعّل والمفتاح مضبوط — التشفير إلزامي ✅':'مفعّل والمفتاح غائب/قصير — الخادم يرفض الإقلاع 🔴'):'غير مفعّل — التشفير اختياري؛ فعّله DB_ENC_REQUIRED=1 بعد ضبط المفتاح وحفظه بأمان'},
+  {key:'DB_CAS484',ok:process.env.DB_CAS484==='1',text:process.env.DB_CAS484==='1'?'مفعّل — حفظ مشروط بالمراجعة ويعمل مع التشفير (غلاف v2) ✅':'غير مفعّل — آخر كاتب يفوز عند تعدد النسخ ⚠️ فعّله DB_CAS484=1 بعد التحقق'},
   {key:'DB_ENC_KEY',ok:dbk.length>=16,text:dbk.length>=16?'مضبوط — القاعدة مشفرة عند التخزين ✅':dbk?'قصير (أقل من 16) — التشفير متوقف ⚠️ اضبطه 16+ حرفًا في Render Environment':'غير مضبوط — القاعدة JSON صريح ⚠️ اضبطه في Render Environment واحفظه بأمان أولًا: فقدانه بعد التفعيل يعني فقدان البيانات'},
   {key:'FIN_ENC_KEY',ok:!!fin,text:fin?'مضبوط ✅':'غير مضبوط ⚠️ تشفير المالية يقع على بديل/مفتاح داخل القاعدة — اضبطه في Render Environment'},
   {key:'TOTP_ENC_KEY',ok:!!totp,text:totp?'مضبوط ✅':'غير مضبوط ⚠️ سر التحقق بخطوتين يقع على مفتاح بديل — اضبطه في Render Environment'},
   {key:'TURN_SECRET',ok:!!turn,text:turn?'مضبوط — بيانات TURN مؤقتة ✅':(process.env.TURN_URLS?'غير مضبوط ⚠️ بيانات TURN ثابتة مشتركة — اضبطه لبيانات مؤقتة بساعة':'غير مضبوط ولا TURN_URLS ⚠️ الصوت بلا TURN عبر الشبكات المختلفة')},
-  {key:'APP_OWNER_USERNAME',ok:!!(own&&ownUser&&ownUser.id===db.firstAdminId),text:own&&ownUser&&ownUser.id===db.firstAdminId?'مضبوط ويطابق حساب المالك ✅':own&&ownUser?'مضبوط لكن الحساب ليس المالك المخزّن حاليًا ⚠️ لا انتقال تلقائيًا — النقل بعلم APP_OWNER_TRANSFER=1 لمرة واحدة':own?'مضبوط لكن لا يطابق حسابًا موجودًا بعد ⚠️ المالك المخزّن يبقى كما هو':ownRaw?'مضبوط بصيغة غير صالحة ⚠️ اسم مستخدم إنجليزي 3-30':'غير مضبوط ⚠️ المالك المخزّن الحالي يبقى، ويُنصح بضبطه على اسم حسابك في Render Environment'}];}
+  {key:'APP_OWNER_USERNAME',ok:!!(own&&ownUser&&ownUser.id===db.firstAdminId),text:own&&ownUser&&ownUser.id===db.firstAdminId?'مضبوط ويطابق حساب المالك ✅':own&&ownUser?'مضبوط لكن الحساب ليس المالك المخزّن حاليًا ⚠️ لا انتقال تلقائيًا — النقل بعلم APP_OWNER_TRANSFER=1 لمرة واحدة':own?'مضبوط لكن لا يطابق حسابًا موجودًا بعد ⚠️ المالك المخزّن يبقى كما هو':ownRaw?'مضبوط بصيغة غير صالحة ⚠️ اسم مستخدم إنجليزي 3-30':'غير مضبوط ⚠️ المالك المخزّن الحالي يبقى، ويُنصح بضبطه على اسم حسابك في Render Environment'},
+  /* 4.91 (24): حالة كل متغيرات Render صراحة — مضبوط/ناقص/غير مضبوط، أسماء فقط بلا قيم */
+  ...(()=>{const E=k=>(process.env[k]||'').trim();
+   const boot=E('APP_OWNER_BOOTSTRAP_SECRET'),supaUrlRaw=E('SUPABASE_URL'),supaKey=E('SUPABASE_SERVICE_ROLE_KEY');
+   const moyPk=E('MOYASAR_PUBLISHABLE_KEY'),moySk=E('MOYASAR_SECRET_KEY'),moyWh=E('MOYASAR_WEBHOOK_SECRET');
+   const tUrls=E('TURN_URLS'),tUser=E('TURN_USERNAME'),tCred=E('TURN_CREDENTIAL');
+   const lk=[E('LIVEKIT_URL'),E('LIVEKIT_API_KEY'),E('LIVEKIT_API_SECRET')].filter(Boolean).length;
+   const bkUrl=E('BACKUP484_URL'),bkTok=E('BACKUP484_TOKEN');let bkOk=false;try{bkOk=new URL(bkUrl).protocol==='https:';}catch(e){}
+   const cap=captchaCfg489();
+   return [
+  {key:'APP_OWNER_BOOTSTRAP_SECRET',ok:boot.length>=16,text:boot.length>=16?'مضبوط (16+) ✅':boot?'قصير (أقل من 16) — كالغائب فعليًا ⚠️':'غير مضبوط ⚠️ ادّعاء اسم مالك البيئة بعد وجود مستخدمين مغلق — اضبطه في Render إن احتجته'},
+  {key:'APP_OWNER_TRANSFER',ok:E('APP_OWNER_TRANSFER')!=='1',text:E('APP_OWNER_TRANSFER')==='1'?'مفعّل =1 ⚠️ نقل ملكية لمرة واحدة عند الإقلاع — أزله بعد النقل':'غير مفعّل — لا نقل ملكية تلقائي ✅'},
+  {key:'SUPABASE',ok:!!(typeof SUPA_ON!=='undefined'&&SUPA_ON),text:(typeof SUPA_ON!=='undefined'&&SUPA_ON)?'SUPABASE_URL وSUPABASE_SERVICE_ROLE_KEY مضبوطان ✅':supaUrlRaw&&!supaKey?'ناقص: SUPABASE_SERVICE_ROLE_KEY غائب ⚠️ حفظ محلي':!supaUrlRaw&&supaKey?'ناقص: SUPABASE_URL غائب ⚠️ حفظ محلي':supaUrlRaw&&supaKey?'الرابط مرفوض (https ومضيف supabase.co) ⚠️ حفظ محلي':'غير مضبوط — حفظ محلي، البيانات لا تنجو إعادة النشر ⚠️'},
+  {key:'MOYASAR',ok:!!(typeof MOY_ON!=='undefined'&&MOY_ON),text:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل بمفاتيح متطابقة ✅':(moyPk||moySk)?'إعداد ناقص/مرفوض ⚠️ تحقق من MOYASAR_PUBLISHABLE_KEY وMOYASAR_SECRET_KEY بصيغة ووضع متطابقين (وMOYASAR_ALLOW_TEST=1 للاختبار)':'غير مفعّل — لا مفاتيح دفع'},
+  {key:'MOYASAR_WEBHOOK_SECRET',ok:!!moyWh,text:moyWh?'مضبوط ✅':'غير مضبوط ⚠️ الويبهوك مغلق حتى ضبطه'},
+  {key:'TURN',ok:!!(tUrls&&(turn||(tUser&&tCred))),text:tUrls&&(turn||(tUser&&tCred))?'TURN_URLS وبيانات الاعتماد مضبوطة ✅':tUrls?'ناقص ⚠️ TURN_URLS مضبوط بلا TURN_USERNAME/TURN_CREDENTIAL وبلا TURN_SECRET — relay مقفل فعليًا':'غير مضبوط — STUN فقط، الصوت عبر شبكات مختلفة قد يفشل ⚠️'},
+  {key:'LIVEKIT',ok:lk===3,text:lk===3?'LIVEKIT_URL/API_KEY/API_SECRET مضبوطة — SFU مفعّل ✅':lk?'ناقص ⚠️ '+lk+'/3 من LIVEKIT_URL وLIVEKIT_API_KEY وLIVEKIT_API_SECRET — SFU معطّل':'غير مضبوط — الصوت Mesh'},
+  {key:'BACKUP484_URL',ok:bkOk&&!!bkTok,text:bkOk&&bkTok?'وجهة https وBACKUP484_TOKEN مضبوطان ✅':bkUrl&&!bkOk?'غير صالح ⚠️ يجب أن يكون https':bkOk?'ناقص ⚠️ BACKUP484_TOKEN غائب':'غير مضبوط — لا نسخ خارجي تلقائي ⚠️'},
+  {key:'CAPTCHA',ok:cap.enabled,text:cap.enabled?'Turnstile مفعّل ويُتحقق خادميًا ✅':cap.misconfigured?'إعداد ناقص ⚠️ اضبط CAPTCHA_PROVIDER=turnstile وTURNSTILE_SITE_KEY وTURNSTILE_SECRET_KEY كلها':'غير مفعّل — حد محاولات فقط، لا حماية CAPTCHA'}];})()];}
 app.get('/api/owner/security-report454',auth,ownerOnly,(q,r)=>{
  const log=db.securityLog||[],day=Date.now()-86400000;
  const sess=Object.entries(db.sessionMeta||{}).filter(([t,m])=>db.sessions[t]===m.userId);
