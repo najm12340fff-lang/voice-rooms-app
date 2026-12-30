@@ -2,7 +2,7 @@ const express=require('express'),http=require('http'),fs=require('fs'),path=requ
 const {Server}=require('socket.io');
 const app=express(),server=http.createServer(app);app.disable('x-powered-by');app.set('env','production'); /* 4.67: لا stack من finalhandler */
 app.set('trust proxy',1);
-app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
+app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com https://challenges.cloudflare.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
 /* 4.65 (77): نقل مشفر — أي طلب وصل البروكسي بـhttp يُحوَّل https (المحلي مستثنى) */
 app.use((q,r,n)=>{try{const _proto=String(q.headers['x-forwarded-proto']||'').split(',')[0].trim();
  const _host=String(q.headers.host||'').split(':')[0].toLowerCase();
@@ -196,7 +196,7 @@ function sendIndex(q,r){try{const f=path.join(__dirname,'index.html');const st=f
     لا 304 ولا تخزين للهيكل حتى لا يختلف nonce المخزن عن الترويسة */
  const _nonce487=crypto.randomBytes(18).toString('base64');
  r.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Encoding',
-  'Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' 'nonce-"+_nonce487+"' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com https://challenges.cloudflare.com; script-src-attr 'unsafe-inline'; style-src 'self' 'nonce-"+_nonce487+"' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});
  const _shell487=Buffer.from(_indexCache.toString('utf8').split('__CSP_NONCE487__').join(_nonce487),'utf8');
  const _ae482=String(q.headers['accept-encoding']||'');
  if(/\bbr\b/.test(_ae482)&&!/\bbr\s*;\s*q=0/.test(_ae482)){r.set('Content-Encoding','br');return r.send(zlib.brotliCompressSync(_shell487,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}}));}
@@ -589,8 +589,39 @@ function reservedName485(name){const n=normName485(name);if(RESERVED_NAMES485.ha
  for(const r of RESERVED_NAMES485)if(r.length>=7&&n.includes(r))return true;return false;}
 function reservedUsername486(username){const base=String(username||'').toLowerCase().replace(/[0-9_.-]+$/,'');
  return ['admin','owner','support','system','moderator','official','najm','root','security','supervisor'].includes(base);} /* 4.86: admin1/najm1 محجوزة */
+
+/* ===== 4.89 (11-13): CAPTCHA/بريد استعادة — تكامل حقيقي معطّل افتراضيًا بمفاتيح بيئة فقط،
+   وحالة صريحة عند غيابها. لا ادعاء حماية/بريد يعمل دون ضبط المزود. ===== */
+function captchaCfg489(){const provider=(process.env.CAPTCHA_PROVIDER||'').trim().toLowerCase();
+ const siteKey=(process.env.TURNSTILE_SITE_KEY||'').trim(),secret=(process.env.TURNSTILE_SECRET_KEY||'').trim();
+ const wanted=provider==='turnstile'||!!siteKey||!!secret;
+ const enabled=provider==='turnstile'&&!!siteKey&&!!secret;
+ return{provider,siteKey,secret,enabled,misconfigured:wanted&&!enabled};}
+async function captchaOk489(token,ip){const c=captchaCfg489();if(!c.enabled)return true;
+ if(!token||typeof token!=='string'||token.length>2048)return false;
+ try{const body=new URLSearchParams({secret:c.secret,response:token});if(ip)body.set('remoteip',String(ip));
+  const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),8000);
+  const r=await fetch((process.env.TURNSTILE_VERIFY_URL||'https://challenges.cloudflare.com/turnstile/v0/siteverify').trim(),
+   {method:'POST',body,signal:ctrl.signal});clearTimeout(t);
+  const j=await r.json().catch(()=>null);return !!(r.ok&&j&&j.success===true);}catch(e){return false;}} /* فشل تحقق/شبكة = رفض، لا فتح */
+app.get('/api/captcha/config',(q,r)=>{const c=captchaCfg489();r.set('Cache-Control','no-store');
+ r.json({enabled:c.enabled,provider:c.enabled?'turnstile':null,siteKey:c.enabled?c.siteKey:null,misconfigured:c.misconfigured,
+  note:c.enabled?'CAPTCHA (Turnstile) مفعّل ويُتحقق منه خادميًا عند التسجيل ✅'
+   :'CAPTCHA غير مفعّل — التسجيل محمي بحد المحاولات فقط، ولا حماية CAPTCHA حاليًا'});});
+function emailCfg489(){const provider=(process.env.EMAIL_PROVIDER||'').trim().toLowerCase();
+ const key=(process.env.RESEND_API_KEY||'').trim(),from=(process.env.EMAIL_FROM||'').trim();
+ const wanted=provider==='resend'||!!key||!!from;
+ const enabled=provider==='resend'&&!!key&&!!from;
+ return{provider,key,from,enabled,misconfigured:wanted&&!enabled};}
+async function sendEmail489(to,subject,text){const c=emailCfg489();if(!c.enabled)return false;
+ try{const ctrl=new AbortController();const t=setTimeout(()=>ctrl.abort(),10000);
+  const r=await fetch((process.env.RESEND_API_URL||'https://api.resend.com/emails').trim(),
+   {method:'POST',signal:ctrl.signal,headers:{Authorization:'Bearer '+c.key,'Content-Type':'application/json'},
+    body:JSON.stringify({from:c.from,to:[to],subject,text})});clearTimeout(t);return r.ok;}catch(e){return false;}}
+const E2EE_NOTE489='الرسائل الخاصة ليست مشفرة طرفًا لطرف (لا E2EE): محمية بنقل HTTPS وبصلاحيات خادمية للمشاركين فقط، والخادم يستطيع قراءتها تقنيًا (ومالك التطبيق يرى نص رسالة مُبلَّغ عنها فقط). لا ترسل أسرارًا حساسة جدًا.';
 const regHits=new Map();
-app.post('/api/register',(q,r)=>{const _ip=q.ip||'';const _now=Date.now();const _hits=(regHits.get(_ip)||[]).filter(x=>_now-x<3600000);if(_hits.length>=10)return r.status(429).json({error:'محاولات تسجيل كثيرة، حاول بعد ساعة'});_hits.push(_now);regHits.set(_ip,_hits);
+app.post('/api/register',async(q,r)=>{const _ip=q.ip||'';const _now=Date.now();const _hits=(regHits.get(_ip)||[]).filter(x=>_now-x<3600000);if(_hits.length>=10)return r.status(429).json({error:'محاولات تسجيل كثيرة، حاول بعد ساعة'});_hits.push(_now);regHits.set(_ip,_hits);
+ if(captchaCfg489().enabled&&!(await captchaOk489(q.body.captchaToken,q.ip)))return r.status(400).json({error:'أكمل التحقق CAPTCHA وحاول مرة ثانية',captchaRequired:true}); /* 4.89 (11) */
  const username=clean(q.body.username,30).toLowerCase(),name=clean(q.body.name,30),pass=String(q.body.password||'');
  const email=clean(q.body.email,80).toLowerCase(),age=Math.floor(+q.body.age||0);const phoneRaw=clean(q.body.phone,25);const phone=phoneRaw?normalizePhone(phoneRaw):'';
  if(!/^[a-z0-9_.-]{3,30}$/.test(username))return r.status(400).json({error:'اسم المستخدم إنجليزي 3 أحرف على الأقل'});
@@ -1281,14 +1312,56 @@ function roomBadges436(r,pts,lv){const b=[];if(lv>=3)b.push('🏅 غرفة نش�
 function roomSupporters436(r){const m={};for(const g of db.gifts){if(g.status==='reversed'||g.roomId!==r.id||(g.type!=='gift'&&g.type!=='support'))continue;const k=g.fromId;if(!m[k])m[k]={userId:k,name:g.fromName,total:0,count:0};m[k].total+=g.cost||0;m[k].count++;}
  return Object.values(m).sort((a,b)=>b.total-a.total).slice(0,10).map((x,i)=>{const u=byId(x.userId);return Object.assign(x,{rank:i+1,avatar:avatarOf465(u),avatarEmoji:u?(u.avatarEmoji||''):'',color:u?(u.color||'#7c3aed'):'#7c3aed',vip:u?vipLevel(u):0});});}
 const LEGAL={terms:'باستخدامك «ملتقى الأحبة» توافق على: الاحترام المتبادل، منع التحرش والتنمر والإساءة، منع انتحال الشخصية، عدم نشر محتوى مخالف للقانون، وأن النقاط والهدايا افتراضية داخل التطبيق وليست قابلة للسحب؛ أرباح الهدايا المعتمدة تُسحب وفق شروط الأهلية والتوثيق وحدود السحب المعلنة. قد يُوقف الحساب المخالف وفق سياسة الإشراف.',
- privacy:'نحفظ بيانات حسابك (الاسم، اسم المستخدم، البريد/الجوال اختياري، النقاط والعمليات) لتشغيل التطبيق فقط، ولا نبيع بياناتك ولا نستخدمها للإعلانات ولا توجد أدوات تحليلات/تتبع. كلمات السر مشفرة ولا تُعرض، ولا نخزن بيانات البطاقات البنكية؛ الدفع عبر Moyasar عند الشراء فقط وتصله بيانات الطلب اللازمة لإتمام الدفع. جهات التشغيل: Render لاستضافة الخادم، Supabase لقاعدة البيانات، وMetered TURN وخوادم STUN (Google/Cloudflare) لتمرير/اكتشاف اتصال الصوت — عند فتح المايك قد يظهر عنوان IP لخوادم الاتصال، والاتصال الصوتي المباشر قد يكشفه لأعضاء الروم إن تعذر التمرير عبر TURN. لا نجمع موقعك الجغرافي GPS. الرسائل الخاصة والجماعية لا يراها إلا أطرافها، ونحتفظ بآخر 2000 رسالة لكل محادثة؛ حذف رسالتك يمسح محتواها عند الطرفين، وحذف المحادثة يخفيها من واجهتك فقط حتى يحذفها الطرف الآخر فيُمسح المحتوى، وحذف الحساب يحذف رسائلك. نص رسالة مُبلَّغ عنها لا يراه إلا مالك التطبيق. يمكنك حذف حسابك من الإعدادات. التطبيق لا يسجل الغرف ولا يشارك الشاشة، لكن أي مشارك قد يسجل الصوت/الفيديو من جهازه أو ببرنامج خارجي دون أن نستطيع كشفه — لا تفتح مايكك أو كاميرتك إلا وأنت موافق على أن الحاضرين يسمعونك/يرونك.',
+ privacy:'نحفظ بيانات حسابك (الاسم، اسم المستخدم، البريد/الجوال اختياري، النقاط والعمليات) لتشغيل التطبيق فقط، ولا نبيع بياناتك ولا نستخدمها للإعلانات ولا توجد أدوات تحليلات/تتبع. كلمات السر مشفرة ولا تُعرض، ولا نخزن بيانات البطاقات البنكية؛ الدفع عبر Moyasar عند الشراء فقط وتصله بيانات الطلب اللازمة لإتمام الدفع. جهات التشغيل: Render لاستضافة الخادم، Supabase لقاعدة البيانات، وMetered TURN وخوادم STUN (Google/Cloudflare) لتمرير/اكتشاف اتصال الصوت — عند فتح المايك قد يظهر عنوان IP لخوادم الاتصال، والاتصال الصوتي المباشر قد يكشفه لأعضاء الروم إن تعذر التمرير عبر TURN. لا نجمع موقعك الجغرافي GPS. الرسائل الخاصة والجماعية لا يراها إلا أطرافها، ونحتفظ بآخر 2000 رسالة لكل محادثة؛ حذف رسالتك يمسح محتواها عند الطرفين، وحذف المحادثة يخفيها من واجهتك فقط حتى يحذفها الطرف الآخر فيُمسح المحتوى، وحذف الحساب يحذف رسائلك. نص رسالة مُبلَّغ عنها لا يراه إلا مالك التطبيق. يمكنك حذف حسابك من الإعدادات. التطبيق لا يسجل الغرف ولا يشارك الشاشة، لكن أي مشارك قد يسجل الصوت/الفيديو من جهازه أو ببرنامج خارجي دون أن نستطيع كشفه — لا تفتح مايكك أو كاميرتك إلا وأنت موافق على أن الحاضرين يسمعونك/يرونك. الرسائل الخاصة ليست مشفرة طرفًا لطرف (لا E2EE): محمية بنقل HTTPS وبصلاحيات خادمية للمشاركين فقط، والخادم يستطيع قراءتها تقنيًا.',
  rules:'قواعد السلوك: لا تحرش ولا تنمر ولا تهديد. لا محتوى جنسي مع القاصرين إطلاقًا. لا إزعاج متكرر. استخدم زر الإبلاغ والحظر. المخالفة قد تؤدي للكتم أو الإخراج أو إيقاف الحساب.'};
 LEGAL.refund='سياسة الاسترداد: المشتريات الرقمية (كوينز/ماسات/VIP) تُضاف بعد تأكيد الدفع من الخادم. إذا دفعت ولم تُضف الباقة، أو حدث خصم مكرر موثّق، افتح تذكرة دعم برقم الطلب ويتم التحقق من بوابة الدفع؛ عند ثبوت الخطأ يُسترد المبلغ لنفس وسيلة الدفع عبر Moyasar أو تُضاف الباقة. الهدايا المرسلة لمستلم لا تُسترد بعد وصولها. الاسترداد قد يستغرق أيام عمل حسب البنك.';
 app.get('/api/legal',(q,r)=>r.json(LEGAL));
 app.get('/api/content',auth,(q,r)=>r.json({categories:(db.content&&db.content.categories&&db.content.categories.length)?db.content.categories:CATEGORIES,
  backgrounds:BG_CATALOG.concat((db.content&&db.content.backgrounds)||[]),frames:FRAMES.concat((db.content&&db.content.frames)||[]),
  badges:BADGE_DEFS.concat((db.content&&db.content.badges)||[]),announcements:(db.announcements||[]).slice(0,20)}));
-app.post('/api/recover',(q,r)=>r.status(503).json({error:'استعادة الحساب بالبريد تحتاج خدمة بريد غير مفعّلة بعد. تواصل مع إدارة التطبيق.'}));
+app.get('/api/recover/status',(q,r)=>{const e=emailCfg489();r.set('Cache-Control','no-store');
+ r.json({emailEnabled:e.enabled,emailMisconfigured:e.misconfigured,backupCode:true,
+  note:e.enabled?'استعادة البريد مفعّلة: رمز لمرة واحدة صالح 30 دقيقة يصلك بالبريد'
+   :'استعادة الحساب بالبريد غير متاحة حاليًا (لا مزود بريد مفعّل) — استخدم رمز الاستعادة الاحتياطي إن حفظته، أو تواصل مع إدارة التطبيق'});});
+const _recoverHits489=new Map();
+app.post('/api/recover',async(q,r)=>{const e=emailCfg489();
+ if(!e.enabled)return r.status(503).json({error:'استعادة الحساب بالبريد غير متاحة حاليًا — لا مزود بريد مفعّل بعد. استخدم «استعادة برمز احتياطي» إن حفظت رموزك، أو تواصل مع إدارة التطبيق.',emailEnabled:false,backupCode:true});
+ const email=clean(q.body.email,80).toLowerCase();
+ const _k='recover489|'+(q.ip||'')+'|'+email;const _now=Date.now();
+ const _hits=(_recoverHits489.get(_k)||[]).filter(x=>_now-x<3600000);
+ if(_hits.length>=3)return r.status(429).json({error:'طلبات استعادة كثيرة، حاول بعد ساعة'});
+ _hits.push(_now);_recoverHits489.set(_k,_hits);
+ const u=email?db.users.find(x=>(x.email||'').toLowerCase()===email):null;
+ if(u){const token=crypto.randomBytes(24).toString('hex');
+  db.emailRecover489=db.emailRecover489||{};
+  for(const h in db.emailRecover489)if(db.emailRecover489[h].userId===u.id||db.emailRecover489[h].exp<_now)delete db.emailRecover489[h];
+  const th=crypto.createHash('sha256').update(token).digest('hex');
+  db.emailRecover489[th]={userId:u.id,exp:_now+30*60000};save();
+  const sent=await sendEmail489(email,'رمز استعادة حساب ملتقى الأحبة',
+   'رمز استعادة حسابك (لمرة واحدة، صالح 30 دقيقة):\n'+token+'\nإذا لم تطلب الاستعادة تجاهل هذه الرسالة.');
+  if(!sent){delete db.emailRecover489[th];save();
+   if(typeof secLog417==='function')secLog417('recover-email-send-fail',null,u.id,'فشل إرسال بريد الاستعادة من المزود',q.ip,'high');}
+  else if(typeof secLog417==='function')secLog417('recover-email-sent',null,u.id,'أُرسل رمز استعادة بالبريد',q.ip,'warn');}
+ /* رد عام دائمًا: لا كشف هل البريد مسجل */
+ r.json({ok:true,note:'إذا كان البريد مسجلًا عندنا، وصلك رمز استعادة صالح 30 دقيقة'});});
+app.post('/api/recover/email',(q,r)=>{const token=clean(q.body.token,80);const np=String(q.body.newPassword||'');
+ if(np.length<8||np.length>128||_COMMON_PW454.has(np.toLowerCase()))return r.status(400).json({error:'كلمة سر جديدة قوية 8 أحرف على الأقل ومو شائعة'});
+ const th=crypto.createHash('sha256').update(token).digest('hex');
+ const rec=(db.emailRecover489||{})[th];
+ const u=rec?byId(rec.userId):null;
+ if(!rec||!u||rec.exp<Date.now()){if(rec){delete db.emailRecover489[th];save();}
+  if(typeof secLog417==='function')secLog417('recover-email-fail',null,u?u.id:null,'رمز استعادة بريد غلط/منتهٍ',q.ip,'high');
+  return r.status(403).json({error:'رمز الاستعادة غلط أو انتهت صلاحيته'});}
+ delete db.emailRecover489[th];
+ for(const h in db.emailRecover489)if(db.emailRecover489[h].userId===u.id)delete db.emailRecover489[h];
+ const _hadTotp=!!u.totpEnabled;u.pass=hash(np);u.totpEnabled=false;u.totpSecret=null;u.totpPending=null;
+ if(db.totpFails)delete db.totpFails[u.id];
+ for(const k in db.sessions)if(db.sessions[k]===u.id){tombstone477(k,u.id,'recover-email',q.ip);delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}
+ clearSessionCookies477(q,r);
+ if(typeof disconnectSessions417==='function')disconnectSessions417(u.id,null);
+ if(typeof secLog417==='function')secLog417('recover-email-ok',u.id,u.id,'استعادة حساب برمز بريد'+(_hadTotp?' + تعطيل تحقق بخطوتين':''),q.ip,'high');
+ notify(u.id,'تمت استعادة حسابك برمز البريد وتغيير كلمة السر'+(_hadTotp?' وتعطيل التحقق بخطوتين — فعّله من جديد من الأمان':'')+' 🔐','security');
+ save();r.json({ok:true,totpDisabled:_hadTotp});});
 const _clientErr471=new Map();
 app.post('/api/client-error',auth,(q,r)=>{const now=Date.now();const arr=(_clientErr471.get(q.user.id)||[]).filter(x=>now-x<60000);
  if(arr.length>=10)return r.status(429).json({error:'تقارير أخطاء كثيرة، انتظر لحظة'});arr.push(now);_clientErr471.set(q.user.id,arr);
@@ -2589,7 +2662,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.88.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.89.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -6128,7 +6201,7 @@ function exportData417(q,r){const u=q.user;const me=Object.assign({},u);
 /* --- 2FA endpoints --- */
 app.get('/api/security/status',auth,(q,r)=>r.json({totpEnabled:!!q.user.totpEnabled,
  sessions:Object.entries(db.sessionMeta||{}).filter(([t,m])=>m.userId===q.user.id&&db.sessions[t]===q.user.id).length,
- backupCodes:(q.user.backupCodesHash||[]).length,isOwner:isOwnerUser(q.user),role:roleOf469(q.user),rolePerms:rolePerms469(q.user),roleMatrix:ROLE_PERMS_469})); /* 4.69 (118-120) */
+ backupCodes:(q.user.backupCodesHash||[]).length,messages:{e2ee:false,protection:E2EE_NOTE489},captcha:{enabled:captchaCfg489().enabled},emailRecovery:{enabled:emailCfg489().enabled},isOwner:isOwnerUser(q.user),role:roleOf469(q.user),rolePerms:rolePerms469(q.user),roleMatrix:ROLE_PERMS_469})); /* 4.69 (118-120) */
 app.post('/api/security/2fa/setup',auth,(q,r)=>{
  const _pg468=pwGate468(q,q.body.password,'2fa-setup');if(!_pg468.ok)return r.status(_pg468.locked?429:403).json({error:_pg468.locked?'محاولات كثيرة غلط، انتظر 10 دقائق':'كلمة السر غلط'});
  if(q.user.totpEnabled)return r.status(400).json({error:'التحقق بخطوتين مفعّل أصلًا'});
@@ -6439,7 +6512,7 @@ app.get('/api/owner/security-center',auth,ownerOnly,(q,r)=>{
    snapshotAvailable:!!global._preRestoreSnapshot},
   services:{supabase:(typeof SUPA_ON!=='undefined'&&SUPA_ON)?'مضبوط':'غير مضبوط — حفظ محلي',
    turn:process.env.TURN_URLS?'مضبوط (للمسجلين فقط)':'غير مضبوط — STUN فقط',
-   moyasar:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل':'غير مفعّل'},
+   moyasar:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل':'غير مفعّل',captcha:captchaCfg489().enabled?'Turnstile مفعّل ويُتحقق خادميًا ✅':(captchaCfg489().misconfigured?'إعداد ناقص ⚠️ اضبط CAPTCHA_PROVIDER=turnstile وTURNSTILE_SITE_KEY وTURNSTILE_SECRET_KEY كلها':'غير مفعّل — حد محاولات فقط'),emailRecovery:emailCfg489().enabled?'بريد Resend مفعّل ✅':(emailCfg489().misconfigured?'إعداد ناقص ⚠️ اضبط EMAIL_PROVIDER=resend وRESEND_API_KEY وEMAIL_FROM كلها':'غير مفعّل — رموز احتياطية فقط'),voice:(process.env.TURN_URLS?'TURN مضبوط ('+(process.env.TURN_SECRET?'بيانات مؤقتة':'بيانات ثابتة')+')':'بلا TURN — STUN فقط')+' • SFU/LiveKit '+(sfuCfg484().enabled?'مفعّل':'غير مفعّل (Mesh)')},
   largeWalletOps24h:largeOps,
   suspiciousAccounts:Object.entries(reportCounts).filter(([,n])=>n>=3)
    .map(([id,n])=>({id:+id,name:(byId(+id)||{}).name||'محذوف',reports:n})),
@@ -6451,8 +6524,8 @@ app.get('/api/owner/security-center',auth,ownerOnly,(q,r)=>{
   updateStatus:'الإصدار '+APP_VERSION+' • فحص تبعيات npm audit يحتاج تشغيله يدويًا عند كل تحديث (لا يُشغّل تلقائيًا)',
   killSwitches:db.killSwitches||{},
   external:{moyasar:(typeof MOY_ON!=='undefined'&&MOY_ON)?'مفعّل':'غير مفعّل — يحتاج حساب تاجر ومفاتيح',
-   smsEmail:'غير مفعّل — يحتاج خدمة SMS/بريد',push:'غير مفعّل — يحتاج VAPID/FCM',
-   biometric:'غير مفعّل — يحتاج WebAuthn على جهاز المستخدم',captcha:'غير مفعّل'}});});
+   smsEmail:emailCfg489().enabled?'بريد الاستعادة مفعّل (Resend) ✅ • SMS غير مفعّل':'غير مفعّل — يحتاج خدمة SMS/بريد',push:'غير مفعّل — يحتاج VAPID/FCM',e2ee:E2EE_NOTE489,
+   biometric:'غير مفعّل — يحتاج WebAuthn على جهاز المستخدم',captcha:captchaCfg489().enabled?'Turnstile مفعّل ✅':'غير مفعّل — لا حماية CAPTCHA على التسجيل'}});});
 app.post('/api/owner/security/kill',auth,ownerOnly,(q,r)=>{
  if(!stepUpOk417(q))
   return r.status(403).json({error:'مفاتيح الإيقاف تحتاج تأكيد كلمة السر أو رمز التحقق 🔐',needStepUp:true,needTotp:!!q.user.totpEnabled});

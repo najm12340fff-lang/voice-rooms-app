@@ -782,6 +782,7 @@ extra.innerHTML='<div id="regExtra" hidden>'+
  '<label class="chk"><input type="checkbox" id="authTerms"><span>أوافق على <a href="#" onclick="showLegal(\'terms\');return false">شروط الاستخدام</a> و<a href="#" onclick="showLegal(\'privacy\');return false">سياسة الخصوصية</a> و<a href="#" onclick="showLegal(\'rules\');return false">قواعد السلوك</a></span></label>'+
  '<button class="btn2" onclick="document.getElementById(\'authAvatarFile\').click()">📷 اختيار صورة شخصية</button>'+
  '<input type="file" id="authAvatarFile" accept="image/*" hidden></div>'+
+ '<div id="captchaBox489"></div><p class="mut" id="captchaNote489" style="text-align:center"></p>'+
  '<button class="btn2" onclick="recoverAccount()">نسيت كلمة السر؟ استعادة الحساب</button>'+
  '<p class="mut" style="text-align:center">الدخول برقم الهاتف يحتاج مزود رسائل SMS غير مفعّل بعد.</p>';
 authBox.appendChild(extra);
@@ -790,8 +791,25 @@ const _tabReg=$('tabReg').onclick,_tabLogin=$('tabLogin').onclick;
 $('tabReg').onclick=()=>{_tabReg();$('regExtra').hidden=false;};
 $('tabLogin').onclick=()=>{_tabLogin();$('regExtra').hidden=true;};
 window.showLegal=async k=>{try{const j=await api('/api/legal');panel('<h3>'+(k==='terms'?'شروط الاستخدام':k==='privacy'?'سياسة الخصوصية':'قواعد السلوك')+'</h3><p style="line-height:1.9">'+esc(j[k])+'</p><button class="btn" onclick="closePanel()">تمام</button>');}catch(e){toast(e.message);}};
-window.recoverAccount=async()=>{const em=prompt('اكتب بريدك الإلكتروني المسجل');if(!em)return;
- try{await api('/api/recover',{email:em});}catch(e){toast(e.message);}};
+window.recoverAccount=async()=>{try{const st=await api('/api/recover/status');
+  if(!st.emailEnabled){toast(st.note);return;}
+  const em=prompt('اكتب بريدك الإلكتروني المسجل');if(!em)return;
+  const j=await api('/api/recover',{email:em});toast(j.note||'إذا كان البريد مسجلًا وصلك رمز الاستعادة');
+  const tok=prompt('اكتب رمز الاستعادة اللي وصلك بالبريد (صالح 30 دقيقة)');if(!tok)return;
+  const np=prompt('كلمة السر الجديدة (8 أحرف على الأقل)');if(!np)return;
+  await api('/api/recover/email',{token:tok.trim(),newPassword:np});
+  toast('تمت الاستعادة ✅ سجل دخولك بكلمة السر الجديدة');
+ }catch(e){toast(e.message);}};
+/* 4.89 (11): CAPTCHA Turnstile — يظهر فقط إن فعّله المالك بمفاتيح البيئة، وإلا ملاحظة صريحة */
+window._captchaToken489='';
+(async()=>{try{const c=await api('/api/captcha/config');const note=document.getElementById('captchaNote489');
+  if(!c.enabled){if(note)note.textContent='CAPTCHA غير مفعّل حاليًا — التسجيل محمي بحد المحاولات فقط.';return;}
+  if(note)note.textContent='';
+  const sc=document.createElement('script');
+  sc.src='https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';sc.async=true;
+  sc.onload=()=>{try{window.turnstile.render('#captchaBox489',{sitekey:c.siteKey,theme:'dark',
+    callback:t=>{window._captchaToken489=t;},'expired-callback':()=>{window._captchaToken489='';}});}catch(e){}};
+  document.head.appendChild(sc);}catch(e){}})();
 /* top bar: avatar + balance + notifications */
 const topSpan=document.querySelector('.top span');
 const topMe=document.createElement('span');topMe.id='topMe';topSpan.prepend(topMe);
@@ -3904,7 +3922,7 @@ api=function(path,body){
    try{const j=await api('/api/register',{username:$id('authUser').value,name:$id('authName').value,
      password:$id('authPass').value,email:($id('authEmail')?$id('authEmail').value:''),
      phone:inp.value,age:($id('authAge')?+$id('authAge').value:0),
-     terms:($id('authTerms')?$id('authTerms').checked:false),avatar:window._authAvatar||''});
+     terms:($id('authTerms')?$id('authTerms').checked:false),avatar:window._authAvatar||'',captchaToken:window._captchaToken489||''});
     token='cookie';localStorage.removeItem('token'); /* 4.77: الجلسة في كوكي HttpOnly، لا توكن في JS */me=j.user;following=j.following;blocked=j.blocked;startApp();
    }catch(e){toast(e.message);}
    return;}
@@ -5540,7 +5558,7 @@ setInterval(()=>{
    +'<button class="btnR" onclick="secDelete469()">🗑️ حذف حسابي وبياناتي</button>'
    +'<p class="mut">دورك: '+esc417(j.role||'user')+' — الصلاحيات تُفرض من الخادم لكل عملية، لا بإخفاء الأزرار.</p>'
    +(j.isOwner?'<button class="btn" onclick="secCenter417()">🚨 مركز الأمان للمالك</button>':'')
-   +'<p class="mut">البصمة وSMS والبريد وPush غير مفعّلة بعد — تحتاج إعدادًا خارجيًا.</p>');
+   +'<p class="mut">'+esc417((j.messages&&j.messages.protection)||'')+'</p>'+'<p class="mut">CAPTCHA: '+((j.captcha&&j.captcha.enabled)?'مفعّل ✅':'غير مفعّل — حد محاولات فقط')+' • استعادة البريد: '+((j.emailRecovery&&j.emailRecovery.enabled)?'مفعّلة ✅':'غير متاحة — رمز احتياطي فقط')+' • البصمة وSMS وPush غير مفعّلة بعد.</p>');
   }catch(e){toast(e.message);}};
  window.secChangePw468=async function(){
   var old=prompt('كلمة السر الحالية');if(!old)return;
@@ -5716,7 +5734,7 @@ setInterval(()=>{
    +'<h4>هدايا مشبوهة/معكوسة</h4>'+rows(j.suspiciousGifts,function(g){
      return '<div class="card">'+esc417(g.fromName||'')+' ← '+esc417(g.toName||'')+' 🪙 '+(g.cost||0)+' '+esc417(g.status||'')+'</div>';})
    +'<p class="mut">النسخ الاحتياطي: مشفر فقط (النصي معطّل) • آخر نسخة: '+(j.backup&&j.backup.lastBackupAt?new Date(j.backup.lastBackupAt).toLocaleString('ar'):'—')
-   +'<br>الخدمات: قاعدة البيانات '+esc417(j.services?j.services.supabase:'')+' • TURN '+esc417(j.services?j.services.turn:'')+' • الدفع '+esc417(j.services?j.services.moyasar:'')
+   +'<br>الخدمات: قاعدة البيانات '+esc417(j.services?j.services.supabase:'')+' • TURN '+esc417(j.services?j.services.turn:'')+' • الدفع '+esc417(j.services?j.services.moyasar:'')+'<br>CAPTCHA '+esc417(j.services?j.services.captcha:'')+' • بريد الاستعادة '+esc417(j.services?j.services.emailRecovery:'')+' • الصوت '+esc417(j.services?j.services.voice:'')
    +'<br>سلسلة السجل: '+esc417(j.chain?j.chain.note:'')+'</p>'
    +'<h4>سجل إداري</h4>'+rows(j.adminLog,function(e){
      return '<div class="card">'+esc417(e.action||'')+' — '+esc417(e.detail||'')+' <span class="mut">'+esc417(e.adminName||'')+'</span></div>';})
@@ -5724,7 +5742,7 @@ setInterval(()=>{
      return '<div class="card">'+esc417(e.type)+' — '+esc417(e.detail)+'<br><span class="mut">'
      +new Date(e.at).toLocaleString('ar')+'</span></div>';})
    +'<h4>الخدمات الخارجية</h4><p class="mut">الدفع: '+esc417(j.external.moyasar)
-   +'<br>'+esc417(j.external.smsEmail)+'<br>'+esc417(j.external.push)+'<br>'+esc417(j.external.biometric)+'</p>'
+   +'<br>'+esc417(j.external.smsEmail)+'<br>'+esc417(j.external.push)+'<br>'+esc417(j.external.biometric)+'<br>CAPTCHA: '+esc417(j.external.captcha||'—')+'<br>'+esc417(j.external.e2ee||'')+'</p>'
    +'<button class="btn2" onclick="secLogExport471()">تنزيل سجل الأمان كاملًا 📜</button>'
    +'<button class="btn2" onclick="secReconcile417()">تسوية المحفظة 🧮</button>'
    +'<button class="btn2" onclick="secBackupEnc417()">نسخة احتياطية مشفرة 🔐</button>'
