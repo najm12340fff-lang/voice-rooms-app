@@ -10055,10 +10055,10 @@ setInterval(()=>{
  };
  window.setRoomCode457=function(){
   var d=(typeof lastSync!=='undefined')?lastSync:null;if(!d)return;
-  var code=prompt(d.private?'اكتب رمز دخول الروم الجديد (3 أرقام/حروف على الأقل) 🔐':'اكتب رمز دخول الروم (3 أرقام/حروف على الأقل) 🔐');
+  var code=prompt(d.private?'اكتب رمز دخول الروم الجديد (6 أرقام/حروف على الأقل) 🔐':'اكتب رمز دخول الروم (6 أرقام/حروف على الأقل) 🔐');
   if(code===null)return;
   code=String(code).trim();
-  if(code.length<3||code.length>50)return toast('رمز الروم من 6 إلى 50 رقم/حرف 🔐');
+  if(code.length<6||code.length>50)return toast('رمز الروم من 6 إلى 50 رقم/حرف 🔐');
   socket.emit('setRoomCode457',{code:code},function(r){
    if(r&&r.ok){try{window._roomCodes457[curRoom]=code;}catch(e){}
     toast('انقفل الروم بالرمز 🔐');}
@@ -10111,7 +10111,7 @@ setInterval(()=>{
     if(send)send.disabled=false;
    }
    var nr=document.getElementById('nrPass');
-   if(nr)nr.placeholder='رمز دخول الروم (اختياري، 3+ أرقام/حروف = روم مقفل برمز 🔐)';
+   if(nr)nr.placeholder='رمز دخول الروم (اختياري، 6+ أرقام/حروف = روم مقفل برمز 🔐)';
    var er=document.getElementById('erPass');
    if(er)er.placeholder='رمز دخول جديد (فارغ = يبقى الحالي)';
   }catch(e){}

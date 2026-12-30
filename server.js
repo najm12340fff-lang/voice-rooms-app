@@ -154,7 +154,11 @@ app.get('/sw.js',(q,r)=>{r.set('Cache-Control','no-cache');r.type('application/j
    4.84.1 إصلاح عاجل: style-src يبقى فيه unsafe-inline لأن الواجهة تحقن
    39 كتلة <style> وقت التشغيل (طبقات التصميم: تنقل/حسابي/محفظة...)،
    وإزالته في 4.84.0 حجبها كلها فصارت الأيقونات والمربعات عملاقة.
-   إزالته كاملة تحتاج نقل تلك الطبقات لملفات خارجية — بند لاحق صريح. */
+   4.87 (5): إزالة آمنة بالـnonce — سكربت خارجي صغير (csp487.js) يُحقن
+   أول رأس الصفحة ويختم كل <style> يُنشأ وقت التشغيل بـnonce الطلب،
+   فتُحذف unsafe-inline من style-src في رد الصفحة فقط. تبقى في
+   style-src-attr (سمات style مولّدة) وscript-src-attr (761 onclick)
+   — إزالتهما إعادة كتابة واجهة تدريجية، بند لاحق صريح. */
 let _assets484=new Map();
 function extractAssets484(html){
  const assets=new Map();let n=0;
@@ -168,7 +172,15 @@ function extractAssets484(html){
    etag:'"'+hash+'"',gzip:zlib.gzipSync(buf,{level:6}),brotli:br,hash});
   return isCss?'<link rel="stylesheet" href="/assets/'+name+'?v='+hash+'">'
               :'<script src="/assets/'+name+'?v='+hash+'"></script>';});
- _assets484=assets;return out;}
+ /* 4.87 (5): خاتم nonce لطبقات CSS وقت التشغيل — يُقرأ من data-nonce
+    في وسم السكربت نفسه (قيمة لكل طلب يضعها sendIndex)، فيعمل أيضًا
+    مع نسخة Service Worker المخزنة لأن nonceها يطابق ترويستها المخزنة */
+ const _csp487=Buffer.from("(function(){var cs=document.currentScript;var n=cs&&cs.dataset?cs.dataset.nonce:'';if(!n)return;var orig=document.createElement.bind(document);document.createElement=function(tag,opts){var el=orig(tag,opts);if(String(tag).toLowerCase()==='style'){try{el.nonce=n;}catch(e){}}return el;};})();",'utf8');
+ const _cspHash487=crypto.createHash('sha256').update(_csp487).digest('hex').slice(0,16);
+ assets.set('csp487.js',{buf:_csp487,type:'application/javascript; charset=utf-8',
+  etag:'"'+_cspHash487+'"',gzip:zlib.gzipSync(_csp487,{level:6}),brotli:null,hash:_cspHash487});
+ _assets484=assets;
+ return out.replace(/<head>/i,'<head><script src="/assets/csp487.js?v='+_cspHash487+'" data-nonce="__CSP_NONCE487__"></script>');}
 app.get('/assets/:name',(q,r)=>{const a=_assets484.get(String(q.params.name||''));
  if(!a)return r.status(404).send('not found');
  r.set({'Content-Type':a.type,'Cache-Control':'public, max-age=31536000, immutable','ETag':a.etag,'Vary':'Accept-Encoding'});
@@ -180,12 +192,16 @@ app.get('/assets/:name',(q,r)=>{const a=_assets484.get(String(q.params.name||'')
 let _indexCache=null,_indexMtime=0,_indexGzip=null,_indexBrotli482=null; /* 4.82 (12) */
 function sendIndex(q,r){try{const f=path.join(__dirname,'index.html');const st=fs.statSync(f);
  if(!_indexCache||st.mtimeMs!==_indexMtime){_indexCache=Buffer.from(extractAssets484(fs.readFileSync(f,'utf8').split('0.00.0').join(APP_VERSION)),'utf8'); /* 4.83 حقن الإصدار */_indexMtime=st.mtimeMs;_indexGzip=zlib.gzipSync(_indexCache,{level:6});try{_indexBrotli482=zlib.brotliCompressSync(_indexCache,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9}});}catch(e){_indexBrotli482=null;}} /* 4.82 (12): Brotli أصغر بنحو الربع من gzip، يُحسب مرة ويُخزَّن */
- r.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','ETag':'"'+st.size+'-'+Math.floor(st.mtimeMs)+'"','Vary':'Accept-Encoding'});
- if(q.headers['if-none-match']===r.get('ETag'))return r.status(304).end();
+ /* 4.87 (5): nonce جديد لكل طلب صفحة + CSP بلا unsafe-inline في style-src.
+    لا 304 ولا تخزين للهيكل حتى لا يختلف nonce المخزن عن الترويسة */
+ const _nonce487=crypto.randomBytes(18).toString('base64');
+ r.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Encoding',
+  'Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' 'nonce-"+_nonce487+"' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});
+ const _shell487=Buffer.from(_indexCache.toString('utf8').split('__CSP_NONCE487__').join(_nonce487),'utf8');
  const _ae482=String(q.headers['accept-encoding']||'');
- if(_indexBrotli482&&/\bbr\b/.test(_ae482)&&!/\bbr\s*;\s*q=0/.test(_ae482)){r.set('Content-Encoding','br');return r.send(_indexBrotli482);}
- if(/gzip/.test(_ae482)){r.set('Content-Encoding','gzip');return r.send(_indexGzip);}
- return r.send(_indexCache);}catch(e){return r.sendFile(path.join(__dirname,'index.html'));}}
+ if(/\bbr\b/.test(_ae482)&&!/\bbr\s*;\s*q=0/.test(_ae482)){r.set('Content-Encoding','br');return r.send(zlib.brotliCompressSync(_shell487,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}}));}
+ if(/gzip/.test(_ae482)){r.set('Content-Encoding','gzip');return r.send(zlib.gzipSync(_shell487,{level:6}));}
+ return r.send(_shell487);}catch(e){return r.sendFile(path.join(__dirname,'index.html'));}}
 app.get('/',sendIndex);
 app.get('/payment-return',sendIndex);
 // ICE servers for WebRTC voice. STUN always; TURN only if configured in env
@@ -2487,7 +2503,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.86.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.87.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
