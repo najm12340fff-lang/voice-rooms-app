@@ -363,12 +363,12 @@ async function loadIce(force475){const _tk=token||'';
  if(icePromise&&iceForToken===_tk){if(force475&&!iceLoaded)return icePromise.then(()=>loadIce(true));return icePromise;} /* 4.75: طلب ما قبل الغرفة (turn:false) لا يُعاد استخدامه بعد الدخول */
  iceForToken=_tk;
  icePromise=(async()=>{try{const r=await fetch('/api/ice',{credentials:'same-origin',headers:authHeaders477('GET')});const j=await r.json();
-  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;iceLoadedAt474=Date.now();iceRelay465=!!j.turn; /* 4.65: تمرير عبر TURN يخفي IP عن أعضاء الروم */
+  if(j&&Array.isArray(j.iceServers)&&j.iceServers.length){iceServers=j.iceServers;iceLoaded=!!j.turn;iceLoadedAt474=Date.now();iceRelay465=!!j.turn&&localStorage.hideIpRelay481==='1';window._turnAvail481=!!j.turn; /* 4.81 (1/2): مباشر أولًا توفيرًا لحصة TURN، وrelay الدائم خيار خصوصية صريح يخفي IP */
    window._iceDiag475={turn:!!j.turn,broken:!!j.turnBroken,protos:j.turnProtos||[],at:Date.now()};
    if(j.turn)Object.entries(peers).forEach(([id,pc])=>{try{
      if(pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')return;
      if(pc._relayFallback465)return; /* 4.75: تجديد TURN لا يلغي رجوعًا مباشرًا ناجحًا */
-     pc.setConfiguration({iceServers,iceTransportPolicy:iceRelay465?'relay':'all'});pc.restartIce();pc._restart474=true;
+     pc.setConfiguration({iceServers,iceTransportPolicy:(iceRelay465||pc._relayEsc481)?'relay':'all'});pc.restartIce();pc._restart474=true;
      if(pc.signalingState==='stable')negotiate(id);else pc._needNeg=true;
     }catch(e){}});}
  }catch(e){}finally{icePromise=null;}})();
@@ -474,7 +474,7 @@ setInterval(()=>{try{if(!curRoom||!socket||!socket.connected)return;
    first: a recvonly offer gets an inactive answer in Chrome. */
 function isPolite(id){return socket.id>id;}
 function ensurePeer(id){if(peers[id])return peers[id];
- const _dead475=window._turnDead475&&Date.now()-window._turnDead475<10*60*1000;const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4,iceTransportPolicy:(iceRelay465&&!_dead475)?'relay':'all'});peers[id]=p;if(_dead475)p._relayFallback465=true;p._born475=Date.now(); /* 4.75: داخل جديد لا يعيد دورة TURN الميت */
+ const _dead475=window._turnDead475&&Date.now()-window._turnDead475<10*60*1000;const p=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4,iceTransportPolicy:(iceRelay465&&!_dead475)?'relay':'all'});peers[id]=p;if(_dead475&&iceRelay465)p._relayFallback465=true;p._born475=Date.now(); /* 4.81 (1): الجديد مباشر أولًا، TURN عند الفشل فقط */
  p._makingOffer=false;p._iceQueue=[];
  const track=(mySeat!==null&&stream)?stream.getAudioTracks()[0]:null;
  if(track){p._sender=p.addTrack(track,stream);
@@ -508,7 +508,7 @@ async function negotiate(id){const p=peers[id];if(!p)return;
  if(p.signalingState==='have-local-offer'&&p._restart474){try{await p.setLocalDescription({type:'rollback'});}catch(e){}}
  if(p.signalingState!=='stable'){p._needNeg=true;return;}
  p._makingOffer=true;
- try{const o=await p.createOffer(p._restart474?{iceRestart:true}:undefined);p._restart474=false;if(p.signalingState!=='stable'){p._needNeg=true;return;}
+ try{const o=await p.createOffer(p._restart474?{iceRestart:true}:undefined);if(window.tuneSdp481&&o&&o.sdp)o.sdp=window.tuneSdp481(o.sdp);p._restart474=false; /* 4.81 (6) */if(p.signalingState!=='stable'){p._needNeg=true;return;}
   await p.setLocalDescription(o);socket.emit('signal',{to:id,data:{sdp:p.localDescription}});
   clearTimeout(p._offerTimer);p._offerTimer=setTimeout(()=>{if(peers[id]===p&&p.signalingState==='have-local-offer'&&p.localDescription)
    socket.emit('signal',{to:id,data:{sdp:p.localDescription}});},3000);}
@@ -519,8 +519,8 @@ function closePeer(id){const p=peers[id];if(p){try{p.close();}catch(e){}delete p
 function closeAllPeers(){Object.keys(peers).forEach(closePeer);}
 async function onSignal({from,data}){if(!data)return;if(!curRoom){window._pendingSig475=window._pendingSig475||[];if(window._pendingSig475.length<50)window._pendingSig475.push({from,data});return;} /* 4.75: إشارة مبكرة تُحفظ لا تُسقط */
  const p=ensurePeer(from);
- if(data.relayFallback){const _u475=lastSync&&lastSync.users?lastSync.users.find(x=>x.id===from):null;
-  if(_u475&&_u475.seat!==null&&_u475.seat!==undefined&&_u475.micState==='open'&&p.iceConnectionState!=='connected'&&p.iceConnectionState!=='completed'&&window._relayFallback475)window._relayFallback475(from,false);return;} /* 4.75: رجوع منسّق للطرفين، من جالس مفتوح المايك فقط */
+ if(data.relayFallback||data.relayEscalate481){const _u475=lastSync&&lastSync.users?lastSync.users.find(x=>x.id===from):null;
+  if(_u475&&_u475.seat!==null&&_u475.seat!==undefined&&_u475.micState==='open'&&p.iceConnectionState!=='connected'&&p.iceConnectionState!=='completed'&&window._relayFallback475)window._relayFallback475(from,false);return;} /* 4.81 (3): تصعيد/رجوع منسّق للطرفين، من جالس مفتوح المايك فقط */
  try{
   if(data.renegotiate){negotiate(from);return;}
   if(data.sdp){
@@ -530,7 +530,7 @@ async function onSignal({from,data}){if(!data)return;if(!curRoom){window._pendin
    if(collision){try{await p.setLocalDescription({type:'rollback'});}catch(e){}}
    await p.setRemoteDescription(data.sdp);
    for(const c of p._iceQueue.splice(0)){try{await p.addIceCandidate(c);}catch(e){}}
-   if(data.sdp.type==='offer'){const a=await p.createAnswer();await p.setLocalDescription(a);
+   if(data.sdp.type==='offer'){const a=await p.createAnswer();if(window.tuneSdp481&&a&&a.sdp)a.sdp=window.tuneSdp481(a.sdp);await p.setLocalDescription(a); /* 4.81 (6) */
     socket.emit('signal',{to:from,data:{sdp:p.localDescription}});}
    if(p._needNeg){p._needNeg=false;requestReneg(from);}}
   else if(data.ice){
@@ -821,7 +821,7 @@ const _renderRooms=renderRooms;
 renderRooms=function(){let rs=allRooms.filter(r=>r.name.includes($('roomSearch').value.trim()));
  if(catFilter!=='الكل')rs=rs.filter(r=>(r.category||'عام')===catFilter);
  if(roomTab==='mine')rs=rs.filter(r=>me&&r.ownerId===me.id);
- $('roomsGrid').innerHTML=rs.length?rs.map((r,i)=>'<div class="room"><div class="cover" style="'+(r.cover?'background:url('+r.cover+') center/cover':'background:'+COVERS[i%4])+'">🎙️</div><b>'+esc(r.name)+(r.private?' 🔒':'')+(r.locked?' 🔐':'')+'</b><span>'+r.count+' موجود • المضيف '+esc(r.ownerName||'')+'<br>'+esc(r.category||'عام')+' • '+(r.seatsCount||9)+' مقاعد'+(r.desc?'<br>'+esc(r.desc):'')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')
+ $('roomsGrid').innerHTML=rs.length?rs.map((r,i)=>'<div class="room"><div class="cover" style="'+(r.cover?'background:url('+r.cover+') center/cover':'background:'+COVERS[i%4])+'">🎙️</div><b>'+(r.pinned?'📌 ':'')+esc(r.name)+(r.private?' 🔒':'')+(r.locked?' 🔐':'')+'</b><span>'+r.count+' موجود • المضيف '+esc(r.ownerName||'')+'<br>'+esc(r.category||'عام')+' • '+(r.seatsCount||9)+' مقاعد'+(r.desc?'<br>'+esc(r.desc):'')+'</span><button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button></div>').join('')
  :'<p class="mut">لا رومات بهذا التصنيف</p>';};
 window.showRankings=async()=>{try{const j=await api('/api/rankings');
  const rows=(list,f)=>list&&list.length?list.map(f).join(''):'<p class="mut">لا بيانات بعد</p>';
@@ -1592,7 +1592,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.80.0';
+const APP_VERSION='4.81.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1700,7 +1700,7 @@ window.loadDiscover=async function(){
  try{const c=await api('/api/content');if(c.categories)cats=['الكل'].concat(c.categories);}catch(e){}
  document.getElementById('discCats').innerHTML=cats.map(c=>'<button class="small2" onclick="discCatGo(\''+esc(c)+'\')">'+esc(c)+'</button>').join('');
  let rs=allRooms.filter(r=>(!discCat||discCat==='الكل'||r.category===discCat)&&(!q||r.name.includes(q)));
- rs=rs.slice().sort((a,b)=>b.count-a.count);
+ rs=rs.slice().sort((a,b)=>(b.score481||0)-(a.score481||0)||b.count-a.count); /* 4.81 (12) */
  let html='<h3>الرومات ('+rs.length+')</h3><div class="grid">'+rs.map(r=>
   '<div class="room"><div class="cover">'+(r.cover?'<img src="'+r.cover+'" style="width:100%;height:100%;object-fit:cover;border-radius:13px">':'🎙️')+'</div><b>'+esc(r.name)+(r.private?' 🔒':'')+'</b><span>'+r.count+' موجود • '+(r.speakers||0)+' متحدث • المضيف '+esc(r.ownerName||'')+'<br>'+esc(r.category||'عام')+' • '+esc(r.desc||'')+'</span>'+
   '<button class="joinBtn" onclick="joinRoom(\''+r.id+'\')">انضمام</button>'+
@@ -7446,8 +7446,11 @@ setInterval(()=>{
       +' • '+new Date(x.at).toLocaleString('ar')+(x.decisionReason?' • '+esc438(x.decisionReason):'')
       +(x.status==='review'?'<div class="finRow438"><button class="btn2" onclick="finWithdrawCancel440(\''+x.id+'\')">إلغاء الطلب</button></div>':'')
       +'</div>';}).join(''):'')
+   +((w.hostEarningsByRoom481||[]).length?'<h4 style="margin:12px 0 4px">🏠 أرباحي لكل غرفة</h4>'+w.hostEarningsByRoom481.map(function(x){
+      return '<div class="finTx438">🏠 '+esc438(x.roomName)+' • '+fmt438(x.count)+' هدية • قيمة '+fmt438(x.value)
+      +' • ربح '+fmt438(x.earn)+' (⏳ '+fmt438(x.pending)+' • ✅ '+fmt438(x.approved)+' • 💸 '+fmt438(x.paid)+')</div>';}).join(''):'')
    +((w.earnings||[]).length?'<h4 style="margin:12px 0 4px">أرباح الهدايا</h4>'+w.earnings.slice(0,15).map(function(e){
-      return '<div class="finTx438">'+esc438(e.title)+' من '+esc438(e.fromName)+' إلى '+esc438(e.toName||'')+' • قيمة '+fmt438(e.value)
+      return '<div class="finTx438">'+esc438(e.title)+' من '+esc438(e.fromName)+' إلى '+esc438(e.toName||'')+(e.roomName?' • 🏠 '+esc438(e.roomName):'')+' • قيمة '+fmt438(e.value)
       +' • ربحك '+fmt438(e.earn)+' ('+e.rate+'%) • '+({pending:'معلقة',approved:'معتمدة',rejected:'مرفوضة',reversed:'معكوسة'}[e.status]||e.status)
       +' • '+new Date(e.at).toLocaleString('ar')+'</div>';}).join(''):'');
   }catch(e){box.innerHTML='<h3>💰 الأرباح والسحب</h3><p>'+esc438(e.message)+'</p>';}
@@ -7813,7 +7816,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.80.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.81.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8123,7 +8126,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.80.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.81.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8607,7 +8610,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.80.0')chip.textContent='إصدار 4.80.0';
+  if(chip&&chip.textContent!=='إصدار 4.81.0')chip.textContent='إصدار 4.81.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9021,7 +9024,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.80.0')chip.textContent='إصدار 4.80.0';
+  if(chip&&chip.textContent!=='إصدار 4.81.0')chip.textContent='إصدار 4.81.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10294,7 +10297,7 @@ setInterval(()=>{
     var id=en[0],p=en[1],now=Date.now(),st=p.iceConnectionState;
     if(st==='checking'||st==='new'){
      if(!p._checkSince475)p._checkSince475=now;
-     else if(now-p._checkSince475>8000&&typeof iceRelay465!=='undefined'&&iceRelay465&&!p._relayFallback465){
+     else if(now-p._checkSince475>8000&&!p._relayFallback465){ /* 4.81 (3): مباشر عالق يصعد لـTURN، وrelay عالق يرجع للمباشر */
       p._checkSince475=now;window._relayFallback475(id,true); /* TURN ميت/حصة: لا انتظار failed */
      }
     }else p._checkSince475=0;
@@ -10350,13 +10353,13 @@ setInterval(()=>{
    var mine=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users&&typeof socket!=='undefined')
     ?lastSync.users.find(function(x){return x.id===socket.id;}):null;
    var track=(typeof stream!=='undefined'&&stream)?stream.getAudioTracks()[0]:null;
-   var head='<p>الإصدار 4.80.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
+   var head='<p>الإصدار 4.81.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
     +'<br>مقعدي: '+((typeof mySeat!=='undefined'&&mySeat!==null)?(mySeat+1):'مستمع')
     +' • حالة مايكي عند الخادم: '+esc475(mine?mine.micState:'—')
     +'<br>مايكي المحلي: '+(track?(track.readyState+(track.enabled?' • مفتوح':' • مكتوم')+(track.muted?' • صامت من الجهاز':'')):'غير مفتوح')
     +'<br>TURN: '+(d.turn?('وصل ✅ ('+esc475((d.protos||[]).join('/')||'؟')+')'):(d.broken?'إعداده ناقص بالخادم ⚠️':'ما وصل ❌ (ضيف أو خارج غرفة)'))
     +(d.at?' • من '+Math.max(0,Math.round((Date.now()-d.at)/60000))+' دقيقة':'')
-    +'<br>مسار الصوت: '+((typeof iceRelay465!=='undefined'&&iceRelay465&&!(window._turnDead475&&Date.now()-window._turnDead475<600000))?'عبر TURN (relay)':'مباشر/مختلط')+'</p>';
+    +'<br>مسار الصوت: '+((typeof iceRelay465!=='undefined'&&iceRelay465)?'عبر TURN دائمًا (وضع إخفاء IP)':'مباشر أولًا، TURN عند فشل الاتصال فقط')+'</p>'; /* 4.81 (4) */
    var ids=(typeof peers!=='undefined')?Object.keys(peers):[];
    if(!ids.length){el.innerHTML=head+'<p class="mut">لا اتصالات صوتية بعد — ادخل غرفة فيها جالسون على المايك.</p>';return;}
    Promise.all(ids.map(function(id){
@@ -10381,7 +10384,7 @@ setInterval(()=>{
       +' • اتصال: '+esc475(p.iceConnectionState)+' • تفاوض: '+esc475(p.signalingState)
       +'<br>المسار: '+esc475(st.pair)+' • مرشحاتي: '+esc475(Object.entries(p._cand475||{}).map(function(e){return e[0]+'×'+e[1];}).join(' ')||'لا شيء بعد')
       +(p._iceErr475?' • خطأ مرشح: '+esc475(p._iceErr475):'')
-      +(p._relayFallback465?' • رجعنا للمباشر':'')
+      +(p._relayEsc481?' • صعدنا لـTURN بعد فشل المباشر':'')+(p._relayFallback465?' • رجعنا للمباشر':'')+(p._adapt481?' • بت ريت تكيفي '+Math.round(p._adapt481/1000)+'k':'')
       +'<br>صوت وارد: '+st.inB+' بايت'+(inUp?' (يزيد ✅)':'')+(st.inLvl!=null?' • مستوى '+st.inLvl.toFixed(3):'')
       +'<br>صوت صادر: '+st.outB+' بايت'+(outUp?' (يزيد ✅)':'')+(st.outLvl!=null?' • مستوى مايكي '+st.outLvl.toFixed(3):'')
       +'<br>مستقبِل: '+(recv?(recv.readyState+(recv.enabled?' • مفعّل':' • مطفأ بالحارس')+(recv.muted?' • صامت':' • يستقبل')):'لا يوجد')
@@ -10400,6 +10403,134 @@ setInterval(()=>{
   if(navigator.clipboard&&t)navigator.clipboard.writeText(t).then(function(){toast('اننسخ تقرير الصوت 📋');});
   else toast('افتح حالة الصوت أول');
  };
+})();
+</script>
+
+
+<script>
+/* ===== 4.81.0 الدفعة الثانية: مباشر أولًا + جودة تكيفية + مؤثرات هدايا ===== */
+(function(){
+ /* 4.81 (6): Opus DTX/FEC في SDP — صمت بلا إرسال كامل وتصحيح فقد الحزم */
+ window.tuneSdp481=function(sdp){
+  try{
+   var cap=(typeof audioBitrate49==='function')?audioBitrate49():40000;
+   var lines=String(sdp||'').split(/\r\n|\n/);var opusPt=null;
+   lines.forEach(function(l){var m=/^a=rtpmap:(\d+) opus\/48000/i.exec(l);if(m)opusPt=m[1];});
+   if(!opusPt)return sdp;
+   var seen=false;
+   lines=lines.map(function(l){
+    if(l.indexOf('a=fmtp:'+opusPt+' ')!==0)return l;
+    seen=true;
+    var params=l.slice(('a=fmtp:'+opusPt+' ').length).split(';').map(function(x){return x.trim();}).filter(Boolean)
+     .filter(function(x){return !/^(usedtx|useinbandfec|maxaveragebitrate|stereo|maxplaybackrate)=/i.test(x);});
+    params.push('usedtx=1','useinbandfec=1','maxaveragebitrate='+cap,'stereo=0','maxplaybackrate=48000');
+    return 'a=fmtp:'+opusPt+' '+params.join(';');});
+   if(!seen){
+    var idx=lines.findIndex(function(l){return l.indexOf('a=rtpmap:'+opusPt+' ')===0;});
+    if(idx>=0)lines.splice(idx+1,0,'a=fmtp:'+opusPt+' usedtx=1;useinbandfec=1;maxaveragebitrate='+cap+';stereo=0;maxplaybackrate=48000');}
+   return lines.join('\r\n');
+  }catch(e){return sdp;}};
+ /* 4.81 (3): تصعيد منسّق لـTURN عند فشل المباشر، ورجوع للمباشر إن
+    فشل TURN نفسه (حصة منتهية) — بلا حلقة: تصعيد مرة ثم رجوع مرة. */
+ var _oldFallback475=window._relayFallback475;
+ window._relayFallback475=function(id,notify){
+  try{
+   var p=(typeof peers!=='undefined')?peers[id]:null;if(!p)return;
+   var turnOk=!!window._turnAvail481&&!(window._turnDead475&&Date.now()-window._turnDead475<600000);
+   if(!p._relayEsc481&&!iceRelay465&&turnOk){
+    p._relayEsc481=true;p._relayFallback465=false;
+    try{p.setConfiguration({iceServers:iceServers,iceTransportPolicy:'relay'});}catch(e){}
+    p._restart474=true;try{p.restartIce();}catch(e){}
+    if(p.getTransceivers().length)negotiate(id);
+    else if(typeof socket!=='undefined'&&socket)socket.emit('signal',{to:id,data:{renegotiate:true}});
+    if(notify&&typeof socket!=='undefined'&&socket)socket.emit('signal',{to:id,data:{relayEscalate481:true}});
+    return;}
+   if(_oldFallback475)_oldFallback475(id,notify);
+  }catch(e){}};
+ /* 4.81 (5): بت ريت تكيفي من إحصاءات الاتصال داخل سقف اختيار المستخدم */
+ var _oldTune49=window.tuneSender49;
+ window.tuneSender49=function(sender,peer){
+  if(!sender||!sender.setParameters)return;
+  try{var pr=sender.getParameters();if(!pr.encodings||!pr.encodings.length)pr.encodings=[{}];
+   var cap=(typeof audioBitrate49==='function')?audioBitrate49():40000;
+   pr.encodings[0].maxBitrate=(peer&&peer._adapt481)?Math.min(cap,peer._adapt481):cap;
+   pr.encodings[0].priority='high';pr.encodings[0].networkPriority='high';
+   var r=sender.setParameters(pr);if(r&&r.catch)r.catch(function(){});}catch(e){}};
+ setInterval(function(){
+  try{
+   if(typeof peers==='undefined'||typeof curRoom==='undefined'||!curRoom)return;
+   var cap=(typeof audioBitrate49==='function')?audioBitrate49():40000;
+   Object.values(peers).forEach(function(p){
+    if(!p||!p.getStats)return;
+    p.getStats().then(function(rep){
+     var loss=null,rtt=null,avail=null;
+     rep.forEach(function(r){
+      if(r.type==='remote-inbound-rtp'&&r.kind==='audio'){
+       if(r.fractionLost!=null)loss=r.fractionLost;
+       if(r.roundTripTime!=null)rtt=r.roundTripTime;}
+      if(r.type==='candidate-pair'&&r.nominated&&r.state==='succeeded'&&r.availableOutgoingBitrate!=null)
+       avail=r.availableOutgoingBitrate;});
+     var cur=p._adapt481||cap;var next=cur;
+     if((loss!=null&&loss>0.08)||(rtt!=null&&rtt>0.4))next=Math.max(16000,Math.floor(cur*0.7));
+     else if((loss==null||loss<0.02)&&(avail==null||avail>cap*1.5))next=Math.min(cap,Math.floor(cur*1.25)+1000);
+     else next=Math.min(cap,cur+2000);
+     if(next!==cur){p._adapt481=next;
+      if(p._sender)window.tuneSender49(p._sender,p);
+      else if(p.getSenders)p.getSenders().forEach(function(sd){
+       if(sd.track&&sd.track.kind==='audio')window.tuneSender49(sd,p);});}
+    }).catch(function(){});
+   });
+  }catch(e){}},4000);
+ /* 4.81 (2): خيار إخفاء IP عبر TURN دائمًا في إعدادات الصوت */
+ var _snd481=window.soundSettings;
+ window.soundSettings=function(){if(_snd481)_snd481();
+  var p=document.getElementById('panel');if(!p||document.getElementById('hideIp481'))return;
+  var d=document.createElement('div');d.id='hideIp481';
+  d.innerHTML='<label class="chk"><input type="checkbox" '+(localStorage.hideIpRelay481==='1'?'checked':'')
+   +' onchange="localStorage.hideIpRelay481=this.checked?\'1\':\'0\';toast(this.checked?\'الصوت عبر TURN دائمًا لإخفاء IP — يستهلك الحصة أسرع 🔐\':\'الصوت مباشر أولًا وTURN عند الحاجة 🎙️\')">'
+   +'<span>🔐 إخفاء IP: الصوت عبر TURN دائمًا (يستهلك حصة TURN أسرع)</span></label>';
+  p.appendChild(d);};
+ /* 4.81 (13/14): مؤثرات هدايا أغنى بدرجات — جسيمات وحلقة وكمية/قيمة،
+    بلا تغيير التصميم، تحترم إيقاف المؤثرات وتقليل الحركة، سقف DOM وتنظيف */
+ var st=document.createElement('style');
+ st.textContent='.giftFx481{position:fixed;inset:0;pointer-events:none;z-index:9998;overflow:hidden}'
+  +'.giftFx481 .pt481{position:absolute;left:50%;top:62%;font-size:22px;animation:pt481 2.4s ease-out both}'
+  +'.giftFx481 .ring481{position:absolute;left:50%;top:58%;width:90px;height:90px;margin:-45px;border-radius:50%;'
+  +'border:4px solid rgba(245,197,24,.85);animation:ring481 1.8s ease-out both}'
+  +'.giftFx481 .tier481{position:absolute;left:50%;top:74%;transform:translateX(-50%);background:rgba(20,8,40,.82);'
+  +'color:#ffd95e;font-weight:900;padding:7px 18px;border-radius:999px;font-size:15px;white-space:nowrap;animation:pt481 2.6s ease both}'
+  +'@keyframes pt481{0%{transform:translate(-50%,0) scale(.5);opacity:0}18%{opacity:1}'
+  +'100%{transform:translate(calc(-50% + var(--dx481,0px)),-46vh) scale(1.15) rotate(var(--rot481,0deg));opacity:0}}'
+  +'@keyframes ring481{0%{transform:scale(.4);opacity:.95}100%{transform:scale(3.2);opacity:0}}';
+ document.head.appendChild(st);
+ var _fxCount481=0;
+ function giftTier481(m){
+  var total=m.total||m.cost||0;
+  if(m.rarity==='legendary'||total>=5000)return{label:'👑 هدية أسطورية',n:36,icons:['👑','✨','🎆','💎','⭐']};
+  if(m.rarity==='rare'||m.effect==='burst'||total>=1000)return{label:'🎆 هدية نادرة',n:26,icons:['🎆','✨','⭐','🎉']};
+  if(m.animated||m.effect==='glow'||total>=200)return{label:'✨ هدية مميزة',n:16,icons:['✨','⭐','💛']};
+  return{label:'',n:8,icons:['✨','💛']};}
+ function attachGiftFx481(){
+  if(typeof socket==='undefined'||!socket||socket._giftFx481)return;
+  socket._giftFx481=true;
+  socket.on('gift',function(m){
+   try{
+    if(!m||localStorage.giftFx437==='0'||localStorage.reduceMotion==='1')return;
+    if(_fxCount481>=3)return; /* سقف مؤثرات متزامنة */
+    var tier=giftTier481(m);var qty=m.qty||1;
+    var d=document.createElement('div');d.className='giftFx481';
+    var html='<div class="ring481"></div>';
+    for(var i=0;i<tier.n;i++){
+     var dx=Math.round((Math.random()-0.5)*320),rot=Math.round((Math.random()-0.5)*160);
+     html+='<span class="pt481" style="--dx481:'+dx+'px;--rot481:'+rot+'deg;animation-delay:'+(i*45)+'ms">'
+      +tier.icons[i%tier.icons.length]+'</span>';}
+    var label=tier.label+(qty>1?' ×'+qty:'')+((m.total||m.cost)?' • '+(m.total||m.cost)+' كوينز':'');
+    if(label.trim())html+='<div class="tier481">'+label.replace(/[<>&"]/g,'')+'</div>';
+    d.innerHTML=html;document.body.appendChild(d);_fxCount481++;
+    setTimeout(function(){d.remove();_fxCount481=Math.max(0,_fxCount481-1);},
+     tier.n>=26?3400:2700);
+   }catch(e){}});}
+ setInterval(attachGiftFx481,1500);attachGiftFx481();
 })();
 </script>
 
