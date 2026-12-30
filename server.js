@@ -2,7 +2,7 @@ const express=require('express'),http=require('http'),fs=require('fs'),path=requ
 const {Server}=require('socket.io');
 const app=express(),server=http.createServer(app);app.disable('x-powered-by');app.set('env','production'); /* 4.67: لا stack من finalhandler */
 app.set('trust proxy',1);
-app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
+app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
 /* 4.65 (77): نقل مشفر — أي طلب وصل البروكسي بـhttp يُحوَّل https (المحلي مستثنى) */
 app.use((q,r,n)=>{try{const _proto=String(q.headers['x-forwarded-proto']||'').split(',')[0].trim();
  const _host=String(q.headers.host||'').split(':')[0].toLowerCase();
@@ -85,7 +85,11 @@ app.get('/sw.js',(q,r)=>{r.set('Cache-Control','no-cache');r.type('application/j
 
 /* 4.84 (6/7): تقسيم الصفحة عند التقديم — كتل CSS/JS المضمّنة تصير ملفات
    /assets/* ببصمة محتوى وتخزين مؤقت طويل، بنفس الترتيب والمواضع، فتعمل
-   CSP بلا unsafe-inline في script-src/style-src دون تغيير شكل أو سلوك. */
+   CSP بلا unsafe-inline في script-src دون تغيير شكل أو سلوك.
+   4.84.1 إصلاح عاجل: style-src يبقى فيه unsafe-inline لأن الواجهة تحقن
+   39 كتلة <style> وقت التشغيل (طبقات التصميم: تنقل/حسابي/محفظة...)،
+   وإزالته في 4.84.0 حجبها كلها فصارت الأيقونات والمربعات عملاقة.
+   إزالته كاملة تحتاج نقل تلك الطبقات لملفات خارجية — بند لاحق صريح. */
 let _assets484=new Map();
 function extractAssets484(html){
  const assets=new Map();let n=0;
@@ -2369,7 +2373,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.84.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.84.1'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
