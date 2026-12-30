@@ -278,7 +278,7 @@ function applyEnvOwner476(source,body485){
   const _sec485=String(process.env.APP_OWNER_BOOTSTRAP_SECRET||'');
   const _given485=String((body485&&body485.ownerBootstrap)||'');
   const _secretOk485=_sec485.length>=16&&_given485.length===_sec485.length&&crypto.timingSafeEqual(Buffer.from(_given485),Buffer.from(_sec485));
-  if(!_secretOk485&&(db.users||[]).length!==1)return false;
+  if(!_secretOk485&&(_sec485.length>=16||(db.users||[]).length!==1))return false; /* 4.90 (17): سر مضبوط يُشترط حتى لأول حساب */
  }
  const un=ownerEnv476();if(!un)return false;
  const u=(db.users||[]).find(x=>String(x.username||'').toLowerCase()===un);
@@ -286,7 +286,7 @@ function applyEnvOwner476(source,body485){
  const prev=db.firstAdminId||null;
  /* 4.86 (1-6): لا نقل ملكية من مالك مخزّن عند إعادة التشغيل لمجرد حجز الاسم —
     النقل الموثّق يحتاج APP_OWNER_BOOTSTRAP_SECRET مضبوطًا في البيئة أيضًا */
- if(source!=='register'&&prev&&prev!==u.id&&String(process.env.APP_OWNER_BOOTSTRAP_SECRET||'').length<16){
+ if(source!=='register'&&prev!==u.id&&((prev&&process.env.APP_OWNER_TRANSFER!=='1')||(!prev&&String(process.env.APP_OWNER_BOOTSTRAP_SECRET||'').length<16&&(db.users||[]).length>1&&!u.isAdmin))){ /* 4.90 (17): وجود السر وحده لا ينقل ملكية قائمة عند الإقلاع — النقل بعلم APP_OWNER_TRANSFER=1 لمرة واحدة؛ وغياب مالك مع مستخدمين يحتاج سرًا */
   try{if(typeof secLog417==='function')secLog417('perm-change',prev,prev,'رُفض نقل ملكية التطبيق عند الإقلاع لاسم البيئة @'+u.username+' بلا سر إقلاع موثّق','','high');}catch(e){}
   return false;}
  u.isAdmin=true;u.verified=true;u.suspended=false;u.vip=10;
@@ -319,7 +319,7 @@ function normalizeDb(){
  if(db.firstAdminId&&!db.users.some(u=>u.id===db.firstAdminId)){const _dangling476=db.firstAdminId;db.firstAdminId=null;try{if(typeof secLog417==='function')secLog417('perm-change',null,null,'مالك معلّق بلا حساب صُفّر: '+_dangling476,'','high');}catch(e){}}
  if(db.firstAdminId){const fa=db.users.find(u=>u.id===db.firstAdminId);if(fa){fa.isAdmin=true;fa.verified=true;fa.suspended=false;fa.vip=10;}}
 }
-normalizeDb();applyEnvOwner476('startup');
+normalizeDb();if(applyEnvOwner476('startup')&&typeof save==='function')try{save();}catch(e){} /* 4.90 (17): تعيين الإقلاع يُحفظ فورًا */
 // --- Supabase persistence (optional) ---
 // If SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are set, the whole db object is
 // stored in public.app_state (id=1, data jsonb) so accounts survive redeploys.
@@ -574,21 +574,54 @@ function auth(q,r,next){const _rt477=reqToken477(q);const t=_rt477.token;const i
  if(u.suspended)return r.status(403).json({error:'حسابك موقوف من الإدارة'+(u.suspendReason?': '+u.suspendReason:'')+(u.suspendUntil?' حتى '+new Date(u.suspendUntil).toLocaleString('ar'):'')});
  if(db.sessionMeta&&db.sessionMeta[tokHash(t)]&&Date.now()-(db.sessionMeta[tokHash(t)].lastActivity||0)>60000){db.sessionMeta[tokHash(t)].lastActivity=Date.now();save();}if(u.selfSuspendedUntil&&u.selfSuspendedUntil>Date.now())return r.status(403).json({error:'حسابك موقوف مؤقتًا بطلبك حتى '+new Date(u.selfSuspendedUntil).toLocaleDateString('ar')});q.user=u;q.token=t;q.authVia477=_rt477.via;next();}
 
-/* 4.85 (8): تطبيع أسماء ضد انتحال الإدارة بصيغ قريبة (مسافات/ترقيم/تشكيل) */
+/* 4.85 (8) + 4.90 (16): تطبيع شامل ضد انتحال الإدارة — NFKC (صور حروف/عرض)،
+   تشكيل/تطويل/محارف خفية، صور عربية (أإآ/ى/ة/ؤ/ئ/گ/پ/چ)، أرقام عربية/فارسية،
+   متشابهات لاتينية (سيريلية/يونانية) وleet داخل كلمة لاتينية. الحجز بالرمز الكامل
+   أو عبارة، لا باحتواء قصير — أسماء بريئة مثل «نجم محمد» و«مالك أحمد» وsupporter تمر. */
+const _HOMO490={'а':'a','е':'e','о':'o','р':'p','с':'c','у':'y','х':'x','к':'k','м':'m','н':'h','т':'t','в':'b','і':'i','ї':'i','ј':'j','ѕ':'s','һ':'h','ԁ':'d','ɡ':'g','ο':'o','α':'a','е':'e','ρ':'p','τ':'t','ν':'v','κ':'k','χ':'x','ω':'w','ß':'ss','æ':'ae','ø':'o','ł':'l','đ':'d'};
 function normName485(s){
- return String(s||'').toLowerCase()
-  .replace(/[ً-ٰٟـ]/g,'')
-  .replace(/[​-‏‪-‮﻿]/g,'')
-  .replace(/[أإآ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
-  .replace(/[^a-z0-9\u0600-\u06ff]+/g,' ')
-  .replace(/\s+/g,' ').trim();
-}
+ let t=String(s||'').normalize('NFKC').toLowerCase();
+ t=t.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0));
+ t=t.replace(/[ً-ٰٟـۖ-ۭؐ-ؚ]/g,'').replace(/[​-‏‪-‮⁦-⁩﻿­]/g,'');
+ t=t.replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي')
+    .replace(/گ/g,'ك').replace(/پ/g,'ب').replace(/چ/g,'ج').replace(/ڨ/g,'ق').replace(/ڭ/g,'ك').replace(/ی/g,'ي').replace(/ھ/g,'ه').replace(/ک/g,'ك');
+ t=t.split('').map(c=>_HOMO490[c]||c).join('');
+ t=t.replace(/[@$]/g,c=>c==='@'?'a':'s');
+ /* leet فقط داخل رمز فيه حرف لاتيني: adm1n→admin، و1234 يبقى رقمًا */
+ t=t.replace(/(?<=[a-z])[013457](?=[a-z])/g,d=>({'0':'o','1':'i','3':'e','4':'a','5':'s','7':'t'}[d])); /* رقم بين حرفين فقط: supporter1 بريء */
+ return t.replace(/[^a-z0-9\u0600-\u06ff]+/g,' ').replace(/\s+/g,' ').trim();}
 const RESERVED_NAMES485=new Set(['نجم','نجم الدين','المالك','صاحب التطبيق','المشرف','المشرف العام','الاداره','اداره التطبيق','الدعم','دعم فني','فريق الدعم','admin','owner','support','system','moderator','official','security','staff','help'].map(normName485));
-function reservedName485(name){const n=normName485(name);if(RESERVED_NAMES485.has(n))return true;
- /* 4.86: صيغ الاحتواء لعبارات الإدارة الطويلة (نجم الدين الرسمي...) */
- for(const r of RESERVED_NAMES485)if(r.length>=7&&n.includes(r))return true;return false;}
-function reservedUsername486(username){const base=String(username||'').toLowerCase().replace(/[0-9_.-]+$/,'');
- return ['admin','owner','support','system','moderator','official','najm','root','security','supervisor'].includes(base);} /* 4.86: admin1/najm1 محجوزة */
+/* رموز قوية تُحجز كرمز كامل أينما ظهرت في الاسم (المشرف محمد، the admin، support team) */
+const RESERVED_TOKENS490=new Set(['المشرف','مشرف','الاداره','اداره','الدعم','الاشراف','ادمن','الادمن','اونر','الاونر','سبورت','سيستم','مودريتور','اوفيشال','admin','administrator','owner','support','moderator','official','system','security','staff','supervisor','helpdesk','webmaster','mod','root','najm'].map(normName485));
+/* عبارات انتحال تُحجز أينما ظهرت متصلة (مالك التطبيق، مدير التطبيق، نجم الدين الرسمي) */
+const RESERVED_PHRASES490=['نجم الدين','صاحب التطبيق','مالك التطبيق','مدير التطبيق','مشرف التطبيق','مسؤول التطبيق','المشرف العام','المدير العام','اداره التطبيق','فريق الدعم','فريق الاداره','دعم فني','خدمه العملاء','الحساب الرسمي','حساب رسمي','المالك الرسمي','المشرف الرسمي','الدعم الرسمي','ادمن التطبيق','app owner','app admin'].map(normName485);
+function reservedName485(name){const n=normName485(name);if(!n)return false;
+ if(RESERVED_NAMES485.has(n))return true;
+ const toks=n.split(' ');
+ if(toks.some(t=>RESERVED_TOKENS490.has(t)))return true;
+ const padded=' '+n+' ';
+ if(RESERVED_PHRASES490.some(ph=>padded.includes(' '+ph+' ')))return true;
+ /* ملتصق بلا فواصل: نجم الدين الرسمي بصيغة مضغوطة أو adminali */
+ const compact=n.replace(/ /g,'');
+ if(compact.includes('نجمالدين'))return true;
+ /* هيكل مضغوط: فواصل داخل الكلمة وتكرار حروف (a d m i n / نجججم الدين) */
+ const skel=compact.replace(/(.)\1+/g,'$1');
+ if(['admin','owner','support','moderator','official','system','security','supervisor','helpdesk','نجمالدين','المالك','المشرف','الاداره'].some(w=>skel===w||skel.startsWith(w+'الرسمي')||skel.includes('نجمالدين')))return true;
+ return false;}
+function reservedUsername486(username){
+ const raw=String(username||'').toLowerCase();
+ const toks=normName485(raw).split(' ').filter(Boolean);
+ const strong=['admin','administrator','owner','support','system','moderator','official','najm','root','security','supervisor','staff','helpdesk','webmaster'];
+ if(toks.some(t=>strong.includes(t)))return true;
+ /* ملتصق: adminahmed/adm1n/xadmin — بداية أو نهاية قوية ببقية قصيرة/اسم،
+    مع إعفاء كلمات بريئة معروفة (supporter/officially/ownership...) */
+ const compact=toks.join('').replace(/\d+$/,''); /* لاحقة رقمية لا تصنع انتحالًا: supporter1 */
+ if(['supporter','supporters','officially','ownership','administer','administration'].includes(compact))return false;
+ if(strong.includes(compact))return true; /* admin1 بعد نزع اللاحقة الرقمية */
+ for(const w of strong){
+  if(compact.startsWith(w)&&compact.length>w.length)return true;
+  if(compact.endsWith(w)&&compact.length>w.length&&compact.length-w.length<=3)return true;}
+ return false;} /* 4.86+4.90 (16) */
 
 /* ===== 4.89 (11-13): CAPTCHA/بريد استعادة — تكامل حقيقي معطّل افتراضيًا بمفاتيح بيئة فقط،
    وحالة صريحة عند غيابها. لا ادعاء حماية/بريد يعمل دون ضبط المزود. ===== */
@@ -636,9 +669,10 @@ app.post('/api/register',async(q,r)=>{const _ip=q.ip||'';const _now=Date.now();c
  const _envOwn486=ownerEnv476();const _boot486=String(process.env.APP_OWNER_BOOTSTRAP_SECRET||'');const _given486=String(q.body.ownerBootstrap||'');
  const _bootOk486=_boot486.length>=16&&_given486.length===_boot486.length&&crypto.timingSafeEqual(Buffer.from(_given486),Buffer.from(_boot486));
  /* 4.86 (1-5): لا حجز اسم مالك البيئة بعد وجود مستخدمين/مالك إلا بسر الإقلاع */
- if(_envOwn486&&username===_envOwn486&&!_bootOk486&&(db.firstAdminId||db.users.length))return r.status(400).json({error:'اسم المستخدم هذا محجوز لإدارة التطبيق، اختر اسمًا ثانيًا'});
+ if(_envOwn486&&username===_envOwn486&&!_bootOk486&&(db.firstAdminId||db.users.length||_boot486.length>=16))return r.status(400).json({error:'اسم المستخدم هذا محجوز لإدارة التطبيق، اختر اسمًا ثانيًا'}); /* 4.90 (17) */
  if(!(username===_envOwn486&&(_bootOk486||!db.users.length))&&reservedName485(name))return r.status(400).json({error:'هذا الاسم محجوز لإدارة التطبيق، اختر اسمًا ثانيًا'}); /* 4.76/4.86: الحجز دائم */
  if(username!==_envOwn486&&reservedUsername486(username))return r.status(400).json({error:'اسم المستخدم هذا محجوز لإدارة التطبيق، اختر اسمًا ثانيًا'}); /* 4.86 */
+ if(db.users.some(u=>(u.id===db.firstAdminId||u.isAdmin)&&normName485(u.name)===normName485(name)))return r.status(400).json({error:'هذا الاسم مستخدم من إدارة التطبيق، اختر اسمًا ثانيًا'}); /* 4.90 (16): لا نسخ اسم مالك/مدير حرفيًا */
  const avatar=(validImg(q.body.avatar)&&q.body.avatar.length<400000)?q.body.avatar:'';
  const u={id:++db.seq,username,name,pass:hash(pass),color:COLORS[db.seq%COLORS.length],bio:'',points:0,coins:0,diamonds:0,verified:false /* 4.76: لا توثيق تلقائي لأول حساب */,favRooms:[],xp:0,title:'',frame:'none',badges:[],avatar,email,phone:phone||'',age,interests:Array.isArray(q.body.interests)?q.body.interests.map(x=>clean(x,30)).filter(Boolean).slice(0,10):[],termsAt:Date.now(),following:[],blocked:[],notifs:[],friends:[],friendReqIn:[],friendReqOut:[],privacy:{showProfile:true,showAvatar:true,allowDm:false,showLastSeen:true,showOnline:true,showRoomPresence:true,showDetails:false,showFollowers:true,showFollowing:true,accountPrivate:age<18,dmFrom:age<18?'friends':'follow',followFrom:age<18?'friends':'all',roomInviteFrom:age<18?'friends':'all',mentionFrom:age<18?'friends':'all',commentFrom:age<18?'friends':'all',hideMsgPreview:true} /* 4.82 (10): حساب القاصر يبدأ بأشد خصوصية، ويغيّرها بنفسه لاحقًا */,notifPrefs:{friend:true,invite:true,gift:true,dm:true,announce:true,payment:true,follow:true,roomJoin:true,roomLeave:true,friendRoom:true,vip:true,grant:true,event:true,security:true,support:true,badge:true,level:true,info:true},suspended:false,isAdmin:false,vip:0, /* 4.76: أول حساب يسجل عضو عادي — المالك من إعدادات الخادم فقط */created:Date.now(),lastSeen:Date.now()};
  db.users.push(u);applyEnvOwner476('register',q.body); /* 4.76: صاحب اسم البيئة وحده يُعيَّن مالكًا عند تسجيله */if(typeof secLog417==='function')secLog417('account-created',u.id,u.id,'إنشاء حساب جديد @'+u.username,q.ip,'info'); /* 4.70 (126) */const _iss477=issueSession477(q,r,u.id);u.lastLoginIp477=q.ip||'';save();
@@ -701,8 +735,8 @@ app.post('/api/profile',auth,(q,r)=>{
   q.user.birthdate=bd;}
  if(q.body.age!==undefined&&q.body.birthdate===undefined){const _ag=Math.floor(+q.body.age||0);
   if(!(_ag>=13&&_ag<=120))return r.status(400).json({error:'اكتب عمرًا صحيحًا (13 سنة فأكثر)'});q.user.age=_ag;}
- if(q.body.name){const _nn462=clean(q.body.name,30);if(!isOwnerUser(q.user)&&reservedName485(_nn462))return r.status(400).json({error:'هذا الاسم محجوز لإدارة التطبيق'});q.user.name=_nn462;}if(q.body.bio!==undefined)q.user.bio=clean(q.body.bio,120);if(COLORS.includes(q.body.color))q.user.color=q.body.color;
- if(q.body.title!==undefined){const _tt=clean(q.body.title,30);if(!isOwnerUser(q.user)&&/(صاحب الغرفة|مالك التطبيق|المشرف العام|إدارة التطبيق)/.test(_tt))return r.status(400).json({error:'هذا اللقب محجوز لإدارة التطبيق'});const _shopTitles=(typeof shopItems==='function'?shopItems().filter(x=>x.kind==='title').map(x=>x.value):['نجم المجلس','ملك الرومات','الأسطورة']);if(_shopTitles.includes(_tt)&&!(typeof shopItems==='function'&&shopItems().some(x=>x.kind==='title'&&x.value===_tt&&ownsItem(q.user,x.id))))return r.status(403).json({error:'هذا اللقب من المتجر، اشترِه أول'});q.user.title=_tt;}
+ if(q.body.name){const _nn462=clean(q.body.name,30);if(!isOwnerUser(q.user)&&(reservedName485(_nn462)||db.users.some(u=>u.id!==q.user.id&&(u.id===db.firstAdminId||u.isAdmin)&&normName485(u.name)===normName485(_nn462))))return r.status(400).json({error:'هذا الاسم محجوز لإدارة التطبيق'});q.user.name=_nn462;} /* 4.90 (16) */if(q.body.bio!==undefined)q.user.bio=clean(q.body.bio,120);if(COLORS.includes(q.body.color))q.user.color=q.body.color;
+ if(q.body.title!==undefined){const _tt=clean(q.body.title,30);if(!isOwnerUser(q.user)&&(reservedName485(_tt)||normName485(_tt)==='صاحب الغرفه'))return r.status(400).json({error:'هذا اللقب محجوز لإدارة التطبيق'}); /* 4.90 (16): اللقب بنفس فحص الاسم */const _shopTitles=(typeof shopItems==='function'?shopItems().filter(x=>x.kind==='title').map(x=>x.value):['نجم المجلس','ملك الرومات','الأسطورة']);if(_shopTitles.includes(_tt)&&!(typeof shopItems==='function'&&shopItems().some(x=>x.kind==='title'&&x.value===_tt&&ownsItem(q.user,x.id))))return r.status(403).json({error:'هذا اللقب من المتجر، اشترِه أول'});q.user.title=_tt;}
   if(q.body.avatarEmoji!==undefined)q.user.avatarEmoji=clean(q.body.avatarEmoji,8);
  if(q.body.frame!==undefined){const _fr=clean(q.body.frame,30)||'none';const _freeFrames=['none','rose'].concat(((db.content&&db.content.frames)||[]).map(x=>x.id));if(!_freeFrames.includes(_fr)&&!(typeof ownsItem==='function'&&(ownsItem(q.user,'frame-'+_fr)||ownsItem(q.user,_fr))))return r.status(403).json({error:'هذا الإطار من المتجر، اشترِه أول'});q.user.frame=_fr;}
  let _contactChanged460=false;if(q.body.email!==undefined){const em=clean(q.body.email,80).toLowerCase();if(em&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(em))return r.status(400).json({error:'البريد غير صحيح'});if(em&&db.users.some(u=>u.id!==q.user.id&&(u.email||'')===em))return r.status(400).json({error:'تعذر حفظ البريد بهذه البيانات — جرّب بيانات مختلفة'});if(em!==(q.user.email||''))_contactChanged460=true;q.user.email=em;}
@@ -851,24 +885,28 @@ app.get('/api/myrooms',auth,(q,r)=>r.json(db.rooms.filter(x=>x.ownerId===q.user.
 const MOY_PK=(process.env.MOYASAR_PUBLISHABLE_KEY||'').trim();
 const MOY_SK=(process.env.MOYASAR_SECRET_KEY||'').trim();
 const MOY_BASE_RAW=(process.env.MOYASAR_API_BASE||'https://api.moyasar.com').trim().replace(/\/+$/,'');
-const MOY_BASE=(()=>{try{const u=new URL(MOY_BASE_RAW);
- if(u.protocol==='https:'&&(u.hostname==='api.moyasar.com'||u.hostname.endsWith('.moyasar.com')))return MOY_BASE_RAW;
- if(u.protocol==='http:'&&['localhost','127.0.0.1','::1'].includes(u.hostname))return MOY_BASE_RAW; // local mock only
-}catch(e){}console.error('MOYASAR_API_BASE rejected (must be https Moyasar or localhost): payment disabled');return '';})();
 const MOY_TEST=/^pk_test_/.test(MOY_PK)||/^sk_test_/.test(MOY_SK);
+/* 4.90 (18): قفل إعداد الدفع — مفاتيح بصيغة ووضع متطابقين، القاعدة الحية
+   api.moyasar.com حرفيًا، والمحاكاة المحلية بمفاتيح اختبار وعلم صريح فقط؛
+   إعداد فاسد/مختلط يعطّل الدفع بدل منح عملات ببوابة وهمية */
+const MOY_KEYS_OK490=(/^pk_(?:test)_\S+$/.test(MOY_PK)&&/^sk_(?:test)_\S+$/.test(MOY_SK))||(/^pk_(?:live)_\S+$/.test(MOY_PK)&&/^sk_(?:live)_\S+$/.test(MOY_SK));
+const MOY_BASE=(()=>{try{const u=new URL(MOY_BASE_RAW);
+ if(u.protocol==='https:'&&u.hostname==='api.moyasar.com'&&MOY_KEYS_OK490)return MOY_BASE_RAW;
+ if(u.protocol==='http:'&&['localhost','127.0.0.1','::1'].includes(u.hostname)&&MOY_TEST&&MOY_KEYS_OK490&&process.env.MOYASAR_ALLOW_TEST==='1'&&process.env.NODE_ENV!=='production')return MOY_BASE_RAW; // local mock only, test keys only
+}catch(e){}if(MOY_PK||MOY_SK)console.error('Moyasar config rejected (key format/mode mismatch or bad API base): payment disabled');return '';})();
 /* 4.65 (71): مفاتيح الاختبار لا تعمل إلا بعلم صريح — حتى لا تُشترى عملات ببطاقات تجريبية */
-const MOY_ON=!!(MOY_PK&&MOY_SK&&MOY_BASE&&(!MOY_TEST||process.env.MOYASAR_ALLOW_TEST==='1'));
+const MOY_ON=!!(MOY_KEYS_OK490&&MOY_BASE&&(!MOY_TEST||process.env.MOYASAR_ALLOW_TEST==='1'));
 if(MOY_TEST&&MOY_PK&&process.env.MOYASAR_ALLOW_TEST!=='1')console.error('Moyasar test keys present but MOYASAR_ALLOW_TEST!=1: payment disabled');
 const PAY_TERMINAL=['failed','expired','refunded','voided','cancelled','canceled'];
 const payMethodAr=m=>({'creditcard':'بطاقة ائتمانية','credit-card':'بطاقة ائتمانية','mada':'مدى','applepay':'Apple Pay','apple-pay':'Apple Pay','stcpay':'STC Pay','stc-pay':'STC Pay'}[String(m||'').toLowerCase()]||m||null);
 function recordWrongPayment(o,pid,pay,byUser){o.wrongPayments=o.wrongPayments||[];
  if(!o.wrongPayments.some(x=>x.paymentId===pid)){o.wrongPayments.push({paymentId:pid,amount:pay.amount,currency:pay.currency,status:pay.status,at:Date.now()});
   const owner=byId(db.firstAdminId);if(owner&&(!byUser||owner.id!==byUser.id))notify(owner.id,'⚠️ دفعة بمبلغ لا يطابق الطلب '+o.id+' ('+(pay.amount/100)+' '+(pay.currency||'')+') — ما انربطت، راجعها للاسترداد من قائمة الدفعات','payment');
-  if(typeof logAdmin==='function')logAdmin(byUser||owner||{name:'moyasar'},'wrong-amount-payment',o.id+' '+pid+' '+(pay.amount/100));save();return true;}return false;}
+  if(typeof logAdmin==='function')logAdmin(owner||{id:0,name:'moyasar'},'wrong-amount-payment',o.id+' '+pid+' '+(pay.amount/100));save();return true;}return false;}
 function recordDuplicatePayment(o,pid,pay,byUser){o.duplicatePayments=o.duplicatePayments||[];
  if(!o.duplicatePayments.some(x=>x.paymentId===pid)){o.duplicatePayments.push({paymentId:pid,amount:pay.amount,currency:pay.currency,status:pay.status,at:Date.now()});
   const owner=byId(db.firstAdminId);if(owner&&(!byUser||owner.id!==byUser.id))notify(owner.id,'⚠️ دفعة مكررة على الطلب '+o.id+' — راجعها للاسترداد من قائمة الدفعات','payment');
-  if(typeof logAdmin==='function')logAdmin(byUser||owner||{name:'moyasar'},'duplicate-payment',o.id+' '+pid);save();return true;}return false;}
+  if(typeof logAdmin==='function')logAdmin(owner||{id:0,name:'moyasar'},'duplicate-payment',o.id+' '+pid);save();return true;}return false;}
 async function oldBindingReplaceable(o,newPid){ // true if existing binding is terminal non-paid (de-poison)
  if(!o.paymentId||o.paymentId===newPid)return true;
  try{const old=await moyFetchPayment(o.paymentId);
@@ -1013,6 +1051,8 @@ app.post('/api/store/verify',auth,async(q,r)=>{
      return r.json({ok:true,terminal:true,status:pay.status,order:orderPub(o),user:pub(q.user,true)});}
    o.paymentId=pid;save();
    return r.status(402).json({error:'الدفع لم يكتمل ('+pay.status+') — ما انضافت عملات، تقدر تعيد المحاولة',order:orderPub(o)});}
+ if(pay.refunded&&pay.refunded>=o.amount){o.lastFailedPaymentId=pid;o.lastFailedStatus='refunded';if(o.paymentId===pid)o.paymentId=null;o.refundId=pay.refund_reference||o.refundId||null;save();
+   return r.json({ok:true,refunded:true,terminal:true,order:orderPub(o),user:pub(q.user,true)});} /* 4.90 (18): مدفوع ومسترد كاملًا قبل المنح = لا منح */
  o.paymentId=pid;
  o.payMethod=pay.source&&pay.source.type?String(pay.source.type):(o.payMethod||null);
  grantPaidOrder(o,pid,pay);
@@ -2662,7 +2702,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.89.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.90.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2736,7 +2776,7 @@ app.post('/api/account/username',auth,(q,r)=>{
  {const _pg=pwGate468(q,q.body.password,'account-sensitive');if(!_pg.ok)return r.status(_pg.locked?429:400).json({error:_pg.locked?'محاولات كثيرة غلط، انتظر 10 دقائق':'كلمة السر غلط'});}
  if(!/^[a-z0-9_.-]{3,30}$/.test(nu))return r.status(400).json({error:'اسم المستخدم إنجليزي 3 أحرف على الأقل'});
  if(db.users.some(u=>u.id!==q.user.id&&u.username===nu))return r.status(400).json({error:'اسم المستخدم مستخدم'});
- if(q.user.id!==db.firstAdminId&&(nu===ownerEnv476()||['admin','owner','support','system','moderator','mod','help','official','multaqa','najm','root','staff','security','supervisor'].includes(nu)))return r.status(400).json({error:'اسم المستخدم هذا محجوز لإدارة التطبيق'}); /* 4.73/4.76: لا ترقية نفس بتغيير الاسم لاسم المالك */
+ if(q.user.id!==db.firstAdminId&&(nu===ownerEnv476()||reservedUsername486(nu)||['mod','help','multaqa'].includes(nu)))return r.status(400).json({error:'اسم المستخدم هذا محجوز لإدارة التطبيق'}); /* 4.73/4.76+4.90 (16): نفس فحص التسجيل عند تغيير الاسم */
  const wait=30*24*3600*1000-(Date.now()-(q.user.usernameChangedAt||0));
  if(q.user.usernameChangedAt&&wait>0&&!q.user.isAdmin)return r.status(429).json({error:'تقدر تغير اسم المستخدم مرة كل 30 يوم، باقي '+Math.ceil(wait/86400000)+' يوم'});
  const old=q.user.username;q.user.username=nu;q.user.usernameChangedAt=Date.now();if(typeof secLog417==='function')secLog417('username-change',q.user.id,q.user.id,'تغيير اسم المستخدم '+old+' ← '+nu,q.ip,'warn');notify(q.user.id,'تم تغيير اسم مستخدمك إلى '+nu+' 🔐','security');save();
@@ -4940,7 +4980,7 @@ function finClawEarnings441(buyer,shortCoins,byName){
   if(budget<=0)break;
   if(e.fromId!==buyer.id||!['pending','approved'].includes(e.status))continue;
   const base=e.earnBase441!==undefined?e.earnBase441:e.value;if(!(base>0))continue;
-  const portion=Math.min(base,budget);budget-=portion;
+  const _remainBase490=Math.max(0,base-(e.clawedBase490||0));if(!(_remainBase490>0))continue;const portion=Math.min(_remainBase490,budget);budget-=portion;e.clawedBase490=(e.clawedBase490||0)+portion; /* 4.90 (20): لا خصم أساس أرباح مرتين */
   const earnClaw=Math.min(e.earn,Math.floor(e.earn*portion/base));if(!(earnClaw>0))continue;
   const recip=byId(e.userId);const w=recip?finWallet438(recip):null;let left=earnClaw;
   if(w&&e.status==='pending'){const d=Math.min(w.earnPending,left);w.earnPending-=d;left-=d;}
@@ -4992,7 +5032,7 @@ function applyPartialRefund(o,refundedHalalas,pay){
   const dp=Math.min(w.diaPurchased,dd);w.diaPurchased-=dp;let drest=dd-dp;
   const dg=Math.min(w.diaGranted441||0,drest);w.diaGranted441-=dg;w.diaFree-=dg;drest-=dg;w.diaFree=Math.max(0,w.diaFree-drest);}
  if(wantC-dc>0)finClawEarnings441(u,wantC-dc,'moyasar-partial');
- o.partialClawedCoins=(o.partialClawedCoins||0)+dc;o.partialClawedDiamonds=(o.partialClawedDiamonds||0)+dd;
+ o.partialClawedCoins=(o.partialClawedCoins||0)+wantC;o.partialClawedDiamonds=(o.partialClawedDiamonds||0)+wantD; /* 4.90 (20): العجز عُوّض بأرباح — لا يُخصم ثانية عند الاسترداد الكامل */
  o.refundedAmount=refundedHalalas;o.partialRefundNoted=refundedHalalas;
  o.refundId=(pay&&pay.refund_reference)||o.refundId||null;
  if(pay&&pay.description&&!o.refundReason)o.refundReason=clean(pay.description,200);
@@ -5017,7 +5057,7 @@ function grantPaidOrder(o,paymentId,pay){
  db.balanceLog=db.balanceLog||[];
  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'purchase',orderId:o.id,title:o.title,
   coinsDelta:o.coins||0,diamondsDelta:o.diamonds||0,amount:o.amount,currency:o.currency,
-  coins:u.coins,diamonds:u.diamonds,at:Date.now(),by:'moyasar'});
+  coins:u.coins,diamonds:u.diamonds,at:Date.now(),by:'moyasar',paymentId:paymentId||o.paymentId||null}); /* 4.90 (20) */
  for(const sk of io.sockets.sockets.values())if(sk.data.userId===u.id&&o.vip>0){sk.data.vip=vipLevel(u);sk.emit('vipUpdated',{vip:vipLevel(u)});}
  notify(u.id,'تم الشراء بنجاح: '+o.title+' ✅','payment');save();return true;}
 async function settleOrderFromMoyasar(o){
@@ -5029,8 +5069,10 @@ async function settleOrderFromMoyasar(o){
  const paidLike=pay.status==='paid'||pay.status==='captured';
  if((paidLike||pay.status==='refunded')&&(pay.amount!==o.amount||pay.currency!==o.currency)){
   recordWrongPayment(o,o.paymentId,pay,null);save();return 'amount-mismatch';}
- if(pay.status==='refunded'||pay.status==='voided'||(pay.refunded&&pay.refunded>=o.amount&&o.status==='paid')){
-  const wasPaid=o.status==='paid'||!!o.grantedAt;o.status='refunded';o.refundedAt=o.refundedAt||Date.now();o.refundedAmount=o.amount;
+ if(pay.status==='refunded'||pay.status==='voided'||(pay.refunded&&pay.refunded>=o.amount)){
+  const wasPaid=o.status==='paid'||!!o.grantedAt;
+  if(!wasPaid){o.lastFailedPaymentId=o.paymentId;o.lastFailedStatus=pay.status==='paid'||pay.status==='captured'?'refunded':pay.status;o.paymentId=null;if(o.status==='refunded')o.status='pending';save();return 'terminal-not-bound';} /* 4.90 (18): مسترد/ملغي قبل المنح لا يقفل الطلب نهائيًا */
+  o.status='refunded';o.refundedAt=o.refundedAt||Date.now();o.refundedAmount=o.amount;
   o.refundId=pay.refund_reference||o.refundId||null;
   if(!o.refundReason&&pay.description)o.refundReason=clean(pay.description,200);
   if(wasPaid)applyRefundClawback(o,'moyasar-settle');
@@ -5060,7 +5102,7 @@ app.post('/api/moyasar/webhook',async(q,r)=>{
    return r.status(401).json({error:'unauthorized'});}
   const pid=clean((q.body&&((q.body.data&&q.body.data.id)||q.body.payment_id||q.body.id))||'',80);
   if(!/^[A-Za-z0-9_-]{6,80}$/.test(pid))return r.status(400).json({error:'bad payment id'});
-  if(verifyingPids.has(pid))return r.json({ok:true,result:'in-progress'}); /* 4.65: لا تسوية مكررة متزامنة */
+  if(verifyingPids.has(pid))return r.status(503).json({ok:false,result:'in-progress-retry'}); /* 4.90 (18): 503 لتعيد Moyasar الإرسال بدل ضياع المنح */
   verifyingPids.add(pid);
   try{return await _moyWebhook465(q,r,pid);}finally{verifyingPids.delete(pid);}
  }catch(e){console.error('moyasar webhook',e&&e.message);r.status(502).json({error:'verify failed'});}});
@@ -5157,7 +5199,7 @@ app.post('/api/owner/payment-refund',auth,ownerOnly,async(q,r)=>{
    return r.json({ok:true,already:true});}
   if(!['paid','captured'].includes(pay.status))return r.status(409).json({error:'العملية غير مدفوعة ('+pay.status+') — لا استرداد'});
   const{res,j}=await moyRefundPayment(pid,remain,reason);
-  if(!res.ok||!j)throw new Error('moyasar refund http '+res.status);
+  if(!res.ok||!j||!(j.status==='refunded'||(j.refunded||0)>=remain))throw new Error('moyasar refund not confirmed http '+res.status); /* 4.90 (18): لا تعليم مستردة بلا تأكيد بوابة */
   entry.refundedAt=Date.now();entry.refundId=j.refund_reference||null;entry.refundReason=reason;
   const u=byId(o.userId);
   if(u)notify(u.id,'تم استرداد دفعة '+(kind==='duplicatePayments'?'مكررة':'بمبلغ خاطئ')+' بقيمة '+(remain/100)+' ر.س — السبب: '+reason+' ↩️','payment');
@@ -5773,6 +5815,11 @@ function manualTopupFor(u){ensureManual();
  return{settings:manualSettingsPub(),packages:packagesList(),
   requests:db.manualTopupRequests.filter(x=>x.userId===u.id)
    .sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,50).map(manualPub)};}
+function refNorm490(v){let t=String(v||'').normalize('NFKC').toLowerCase();
+ t=t.replace(/[٠-٩]/g,d=>String(d.charCodeAt(0)-0x660)).replace(/[۰-۹]/g,d=>String(d.charCodeAt(0)-0x6f0));
+ t=t.replace(/[ً-ٰٟـ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ة/g,'ه').replace(/ؤ/g,'و').replace(/ئ/g,'ي');
+ t=t.replace(/[^a-z0-9\u0600-\u06ff]/g,'');
+ if(/^\d+$/.test(t))t=t.replace(/^0+(?=\d)/,'');return t;} /* 4.90 (19): ١٢٣٤=1234=001234، تحويلة=تحويله */
 app.get('/api/manual-topup',auth,(q,r)=>r.json(manualTopupFor(q.user)));
 app.post('/api/manual-topup/request',auth,(q,r)=>{
  const s=ensureManual();
@@ -5787,8 +5834,9 @@ app.post('/api/manual-topup/request',auth,(q,r)=>{
   return r.status(429).json({error:'طلبات شحن يدوي كثيرة اليوم، حاول بكرة'});
  const reference=clean(q.body.reference,300);
  if(reference.length<3)return r.status(400).json({error:'اكتب مرجع/رقم عملية التحويل — لازم للتحقق ومنع التكرار'});
- const _refNorm464=v=>String(v||'').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]/g,'');
- if(reference&&db.manualTopupRequests.some(x=>x.reference&&!['rejected','cancelled'].includes(x.status)&&_refNorm464(x.reference)===_refNorm464(reference))) /* 4.86 */ /* 4.64 */
+ const _refNorm464=refNorm490;
+ if(_refNorm464(reference).length<4||!/[0-9a-z\u0600-\u06ff]/.test(_refNorm464(reference)))return r.status(400).json({error:'مرجع التحويل قصير/غير واضح — اكتبه كما في إشعار التحويل'}); /* 4.90 (19): لا مراجع تافهة تحجز غيرها */
+ if(db.manualTopupRequests.some(x=>x.reference&&!['rejected','cancelled'].includes(x.status)&&_refNorm464(x.reference)===_refNorm464(reference)))
   return r.status(409).json({error:'مرجع التحويل هذا مستخدم بطلب سابق — ما ينفع يتكرر'});
  const transferAmountText=clean(q.body.transferAmountText,60);
  let snap;
@@ -5814,6 +5862,7 @@ app.post('/api/manual-topup/request',auth,(q,r)=>{
  }
  const req=Object.assign({id:'mt_'+crypto.randomBytes(8).toString('hex'),
   userId:q.user.id,transferAmountText,reference,status:'pending',
+  methodSnapshot490:{methodName:s.methodName||'',accountLast4:String(s.accountNumber||'').slice(-4),beneficiary:s.beneficiary||''}, /* 4.90 (19): سياق وسيلة التحويل وقت الطلب، مقنّعًا */
   created:Date.now(),decidedAt:null,decisionReason:'',decidedByName:''},snap);
  db.manualTopupRequests.unshift(req);save();
  const owner=byId(db.firstAdminId);
@@ -5834,7 +5883,8 @@ app.post('/api/manual-topup/cancel',auth,(q,r)=>{if(idem(q,r))return;
  if(req.status==='cancelled')return r.json({ok:true,already:true,request:manualPub(req)});
  if(req.status!=='pending')return r.status(409).json({error:'طلب محسوم ما ينلغي',request:manualPub(req)});
  req.status='cancelled';req.decidedAt=Date.now();req.decisionReason='ألغاه المستخدم';
- req.decidedByName=q.user.name;save();
+ req.decidedByName=q.user.name;req.cancelledById=q.user.id;
+ try{logAdmin(q.user,'manual-topup-cancel',req.id);}catch(e){}save(); /* 4.90 (19) */
  r.json({ok:true,request:manualPub(req)});});
 app.get('/api/owner/manual-topup',auth,ownerOnly,(q,r)=>{
  ensureManual();
@@ -5844,14 +5894,15 @@ app.get('/api/owner/manual-topup',auth,ownerOnly,(q,r)=>{
   pendingCount:all.filter(x=>x.status==='pending').length,
   requests:all.slice(0,100).map(manualPub)});});
 app.post('/api/owner/manual-topup/settings',auth,ownerOnly,(q,r)=>{if(idem(q,r))return;
- ensureManual();const s=db.manualTopupSettings;
+ ensureManual();const s=db.manualTopupSettings;const _old490={m:s.methodName||'',a:String(s.accountNumber||'').slice(-4)};
  s.methodName=clean(q.body.methodName,60);
  s.accountNumber=clean(q.body.accountNumber,80);
  s.beneficiary=clean(q.body.beneficiary,80);
  s.notes=clean(q.body.notes,300);
  s.enabled=q.body.enabled!==false;
  logAdmin(q.user,'manual-topup-settings',
-  (manualConfigured(s)?'مضبوط: '+s.methodName:'غير مكتمل')+(s.enabled?'':' • موقوف'));
+  (manualConfigured(s)?'مضبوط: '+s.methodName:'غير مكتمل')+(s.enabled?'':' • موقوف')
+  +' | وسيلة: '+(_old490.m||'—')+' ← '+(s.methodName||'—')+' | حساب …'+(_old490.a||'—')+' ← …'+String(s.accountNumber||'').slice(-4)); /* 4.90 (19): تدقيق تغيير الحساب مقنّعًا */
  save();r.json({ok:true,settings:manualSettingsPub()});});
 app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
  ensureManual();
@@ -5868,13 +5919,15 @@ app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
  if(action==='reject'){
   if(reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
   req.status='rejected';req.decidedAt=Date.now();req.decisionReason=reason;
-  req.decidedByName=q.user.name;
+  req.decidedByName=q.user.name;req.decidedById=q.user.id;
   logAdmin(q.user,'manual-topup-reject',req.id+' | '+reason);save();
   if(u)notify(u.id,'انرفض طلب الشحن اليدوي: '+req.title+' — السبب: '+reason,'payment',
    {kind:'manual-topup',id:req.id});
   return r.json({ok:true,request:manualPub(req)});}
  if(action!=='accept')return r.status(400).json({error:'قرار غير معروف'});
  if(!u)return r.status(400).json({error:'حساب صاحب الطلب محذوف — ارفض الطلب بسبب'});
+ if(db.manualTopupRequests.some(x=>x.id!==req.id&&x.reference&&['pending','approved','reversed'].includes(x.status)&&refNorm490(x.reference)===refNorm490(req.reference)))
+  return r.status(409).json({error:'مرجع التحويل هذا له طلب آخر قائم/مقبول — ما انقبل حتى لا يتكرر المنح',request:manualPub(req)}); /* 4.90 (19): إعادة فحص عند القبول */
  const finalReason=reason||'تأكد وصول التحويل اليدوي';
  // grant exactly the snapshot taken at request time, exactly once (status guard above)
  u.coins=(u.coins||0)+(req.coins||0);u.diamonds=(u.diamonds||0)+(req.diamonds||0);finCredit438(u,Math.max(0,(req.coins||0)-(req.bonusCoins||0)),'purchased');finCredit438(u,req.bonusCoins||0,'free');finDiaCredit440(u,Math.max(0,(req.diamonds||0)-(req.bonusDiamonds||0)),'purchased');finDiaCredit440(u,req.bonusDiamonds||0,'free');
@@ -5886,7 +5939,7 @@ app.post('/api/owner/manual-topup/decide',auth,ownerOnly,(q,r)=>{
   u.vipWarnedFor=null;if(typeof syncVipItems==='function')syncVipItems(u);
   if(typeof pushVipSockets==='function')pushVipSockets(u);}
  req.status='approved';req.decidedAt=Date.now();req.decisionReason=finalReason;
- req.decidedByName=q.user.name;
+ req.decidedByName=q.user.name;req.decidedById=q.user.id;
  req.balanceAfterCoins=u.coins;req.balanceAfterDiamonds=u.diamonds;
  db.balanceLog=db.balanceLog||[];
  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,
@@ -6984,19 +7037,18 @@ app.post('/api/owner/manual-topup/reverse441',auth,ownerOnly,(q,r)=>{
   const g=Math.min(w.granted441||0,rest);w.granted441-=g;w.free-=g;rest-=g;w.free=Math.max(0,w.free-rest);
   const short=coins-dc;if(short>0){const clawed=finClawEarnings441(u,short,q.user.name);
    w.earnDebt440=(w.earnDebt440||0)+Math.max(0,short-clawed);}
-  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'manual-topup-reverse',title:'عكس شحن يدوي',coinsDelta:-dc,diamondsDelta:-Math.min(u.diamonds||0,req.diamonds||0),amount:coins,currency:'coins',coins:u.coins,diamonds:Math.max(0,(u.diamonds||0)-(req.diamonds||0)),at:Date.now(),by:q.user.name,ref:req.id,reason});
+  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:u.id,kind:'manual-topup-reverse',title:'عكس شحن يدوي',coinsDelta:-dc,diamondsDelta:-Math.min(u.diamonds||0,req.diamonds||0),amount:coins,currency:'coins',coins:u.coins,diamonds:Math.max(0,(u.diamonds||0)-(req.diamonds||0)),at:Date.now(),by:q.user.name,byId:q.user.id,ref:req.id,reason});
   /* 4.47: عكس الماسات وVIP أيضًا لا الكوينز فقط */
   const dia447=req.diamonds||0;
   if(dia447>0){finDiaWallet440(u);const dd447=Math.min(u.diamonds||0,dia447);u.diamonds-=dd447;
    const dp447=Math.min(w.diaPurchased,dd447);w.diaPurchased-=dp447;let dr447=dd447-dp447;
    const dg447=Math.min(w.diaGranted441||0,dr447);w.diaGranted441-=dg447;w.diaFree-=dg447;dr447-=dg447;w.diaFree=Math.max(0,w.diaFree-dr447);}
   if(req.vipGranted&&!u.isAdmin){const prev447=req.vipGranted.prevVip||0;
-   if((u.vip||0)<=req.vipGranted.level)u.vip=prev447;
-   u.vipExpiresAt=req.vipGranted.prevExpiresAt||null;
+   if((u.vip||0)<=req.vipGranted.level){u.vip=prev447;u.vipExpiresAt=req.vipGranted.prevExpiresAt||null;} /* 4.90 (19): عكس منحة قديمة لا يجعل VIP لاحقًا دائمًا */
    if(typeof syncVipItems==='function')syncVipItems(u);
    if(typeof pushVipSockets==='function')pushVipSockets(u);}
   notify(u.id,'↩️ عكس المالك شحنًا يدويًا بقيمة '+coins+' كوينز'+(dia447?' و'+dia447+' ماسة':'')+(req.vip?' وVIP'+req.vip:'')+' — '+reason,'payment');}
- req.status='reversed';req.reversedAt=Date.now();req.reverseReason=reason;
+ req.status='reversed';req.reversedAt=Date.now();req.reverseReason=reason;req.reversedById=q.user.id;req.reversedByName=q.user.name;
  logAdmin(q.user,'manual-topup-reverse',req.id+' '+coins+' | '+reason);save();
  r.json({ok:true,request:req});});
 /* ===== 4.38.0: integrated financial platform layer =====
@@ -7600,7 +7652,7 @@ function envWarnings480(){ /* 4.80: تحذير مالك عند غياب مفات
   {key:'FIN_ENC_KEY',ok:!!fin,text:fin?'مضبوط ✅':'غير مضبوط ⚠️ تشفير المالية يقع على بديل/مفتاح داخل القاعدة — اضبطه في Render Environment'},
   {key:'TOTP_ENC_KEY',ok:!!totp,text:totp?'مضبوط ✅':'غير مضبوط ⚠️ سر التحقق بخطوتين يقع على مفتاح بديل — اضبطه في Render Environment'},
   {key:'TURN_SECRET',ok:!!turn,text:turn?'مضبوط — بيانات TURN مؤقتة ✅':(process.env.TURN_URLS?'غير مضبوط ⚠️ بيانات TURN ثابتة مشتركة — اضبطه لبيانات مؤقتة بساعة':'غير مضبوط ولا TURN_URLS ⚠️ الصوت بلا TURN عبر الشبكات المختلفة')},
-  {key:'APP_OWNER_USERNAME',ok:!!(own&&ownUser),text:own&&ownUser?'مضبوط ويطابق حساب المالك ✅':own?'مضبوط لكن لا يطابق حسابًا موجودًا بعد ⚠️ المالك المخزّن يبقى كما هو':ownRaw?'مضبوط بصيغة غير صالحة ⚠️ اسم مستخدم إنجليزي 3-30':'غير مضبوط ⚠️ المالك المخزّن الحالي يبقى، ويُنصح بضبطه على اسم حسابك في Render Environment'}];}
+  {key:'APP_OWNER_USERNAME',ok:!!(own&&ownUser&&ownUser.id===db.firstAdminId),text:own&&ownUser&&ownUser.id===db.firstAdminId?'مضبوط ويطابق حساب المالك ✅':own&&ownUser?'مضبوط لكن الحساب ليس المالك المخزّن حاليًا ⚠️ لا انتقال تلقائيًا — النقل بعلم APP_OWNER_TRANSFER=1 لمرة واحدة':own?'مضبوط لكن لا يطابق حسابًا موجودًا بعد ⚠️ المالك المخزّن يبقى كما هو':ownRaw?'مضبوط بصيغة غير صالحة ⚠️ اسم مستخدم إنجليزي 3-30':'غير مضبوط ⚠️ المالك المخزّن الحالي يبقى، ويُنصح بضبطه على اسم حسابك في Render Environment'}];}
 app.get('/api/owner/security-report454',auth,ownerOnly,(q,r)=>{
  const log=db.securityLog||[],day=Date.now()-86400000;
  const sess=Object.entries(db.sessionMeta||{}).filter(([t,m])=>db.sessions[t]===m.userId);
@@ -7805,7 +7857,7 @@ async function archiveLedger481(keep,actorId){
  a.count=(a.count||0)+old.length;
  a.boundaryHash=headHash;a.lastAt=Date.now();
  a.segments.push({segmentId,count:seg.count,fromAt:seg.fromAt,toAt:seg.toAt,headHash,segmentHash,...where});
- db.balanceLog=log.slice(0,keep);
+ const _oldIds490=new Set(old.map(e=>e.id));db.balanceLog=(db.balanceLog||[]).filter(e=>!_oldIds490.has(e.id)); /* 4.90 (20): حذف بالمعرّفات لا بالمواضع — قيد أُضيف أثناء كتابة القطعة لا يضيع */
  if(typeof secLog417==='function')secLog417('ledger-archive',actorId||null,null,
   'أُرشف '+old.length+' قيد دفتر لقطعة خارجية (المجموع '+a.count+'، النشط '+db.balanceLog.length+')',null,'warn');
  flushSync(); /* 4.81: مرساة الأرشيف تُحفظ فورًا قبل الرد — قتل الخادم لا يفقدها */
