@@ -99,8 +99,7 @@ button{font-family:inherit;cursor:pointer;border:0}input,textarea{font-family:in
  <input id="authPass" class="field" type="password" placeholder="كلمة السر" autocomplete="current-password">
  <button id="authBtn" class="btn">دخول</button>
  <button id="guestBtn" class="btn2">دخول كضيف</button>
- <p class="mut" style="text-align:center">أول حساب يسجل يصير مشرف التطبيق.</p>
-</div>
+ </div>
 <div id="appView" hidden>
  <div class="top"><b>ملتقى الأحبة 🎙️</b><span><button id="themeBtn">🌙</button> <button id="installBtn" hidden>تثبيت</button></span></div>
  <section id="v-home" class="view on">
@@ -1259,7 +1258,7 @@ window.claimDaily=async function(){try{const j=await api('/api/daily',{});
 window.setAvatarEmoji=async function(e){try{const j=await api('/api/profile',{avatarEmoji:e});
  me=j.user;toast('تغيرت صورتك الرمزية ✓');renderMe();}catch(err){toast(err.message);}};
 window.savePin=async function(){try{const _pinBody470={oldPin:$('pinOld').value,pin:$('pinNew').value};
- if(!me.pinSet&&_pinBody470.pin){const _pw470=prompt('كلمة سر حسابك لتأكيد تعيين رمز PIN 🔐');if(_pw470===null)return;_pinBody470.password=_pw470;} /* 4.70 (129) */
+ if((!me.pinSet&&_pinBody470.pin)||me.pinSet){const _pw470=prompt('كلمة سر حسابك لتأكيد رمز PIN 🔐'); /* 4.86 */if(_pw470===null)return;_pinBody470.password=_pw470;} /* 4.70 (129) */
  const j=await api('/api/wallet/pin',_pinBody470);
  me.pinSet=j.pinSet;toast(j.pinSet?'تفعّل رمز PIN 🔐':'انلغى رمز PIN');renderMe();}
  catch(e){toast(e.message);}};
@@ -10059,7 +10058,7 @@ setInterval(()=>{
   var code=prompt(d.private?'اكتب رمز دخول الروم الجديد (3 أرقام/حروف على الأقل) 🔐':'اكتب رمز دخول الروم (3 أرقام/حروف على الأقل) 🔐');
   if(code===null)return;
   code=String(code).trim();
-  if(code.length<3||code.length>50)return toast('رمز الروم من 3 إلى 50 رقم/حرف 🔐');
+  if(code.length<3||code.length>50)return toast('رمز الروم من 6 إلى 50 رقم/حرف 🔐');
   socket.emit('setRoomCode457',{code:code},function(r){
    if(r&&r.ok){try{window._roomCodes457[curRoom]=code;}catch(e){}
     toast('انقفل الروم بالرمز 🔐');}
