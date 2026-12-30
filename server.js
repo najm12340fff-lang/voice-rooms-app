@@ -2,7 +2,7 @@ const express=require('express'),http=require('http'),fs=require('fs'),path=requ
 const {Server}=require('socket.io');
 const app=express(),server=http.createServer(app);app.disable('x-powered-by');app.set('env','production'); /* 4.67: لا stack من finalhandler */
 app.set('trust proxy',1);
-app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.moyasar.com; style-src 'self' 'unsafe-inline' https://cdn.moyasar.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
+app.use((q,r,n)=>{r.set({'X-Content-Type-Options':'nosniff','X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer','Permissions-Policy':'microphone=(self),camera=(self),geolocation=()','Cross-Origin-Opener-Policy':'same-origin','Cross-Origin-Resource-Policy':'same-origin','X-Permitted-Cross-Domain-Policies':'none','Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com; script-src-attr 'unsafe-inline'; style-src 'self' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});if(q.secure||q.headers['x-forwarded-proto']==='https')r.set('Strict-Transport-Security','max-age=31536000; includeSubDomains');n();});
 /* 4.65 (77): نقل مشفر — أي طلب وصل البروكسي بـhttp يُحوَّل https (المحلي مستثنى) */
 app.use((q,r,n)=>{try{const _proto=String(q.headers['x-forwarded-proto']||'').split(',')[0].trim();
  const _host=String(q.headers.host||'').split(':')[0].toLowerCase();
@@ -82,9 +82,35 @@ const _ICON_ETAG482='"icon-'+crypto.createHash('sha256').update(ICON).digest('he
 app.get('/icon-512.png',(q,r)=>{r.set({'Cache-Control':'public, max-age=86400','ETag':_ICON_ETAG482});if(q.headers['if-none-match']===_ICON_ETAG482)return r.status(304).end();r.type('png').send(ICON);});
 app.get('/manifest.json',(q,r)=>{const st=(typeof db!=='undefined'&&db.appSettings)||{};r.type('application/manifest+json').json({name:st.appName||'ملتقى الأحبة',short_name:st.appName||'ملتقى الأحبة',lang:'ar',dir:'rtl',start_url:'/',scope:'/',display:'standalone',background_color:'#341c63',theme_color:'#341c63',icons:[{src:'/icon-512.png',sizes:'512x512',type:'image/png',purpose:'any maskable'}]});});
 app.get('/sw.js',(q,r)=>{r.set('Cache-Control','no-cache');r.type('application/javascript').send("self.addEventListener('install',e=>{e.waitUntil(caches.open('v"+APP_VERSION.replace(/\./g,'')+"').then(c=>c.add('/')));self.skipWaiting();});self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!=='v"+APP_VERSION.replace(/\./g,'')+"').map(k=>caches.delete(k)))).then(()=>clients.claim())));});self.addEventListener('push',e=>{e.waitUntil(self.registration.showNotification('ملتقى الأحبة 🎙️',{body:'عندك إشعار جديد — افتح التطبيق لعرضه',tag:'multaqa-notif',renotify:false}));});self.addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.matchAll({type:'window',includeUncontrolled:true}).then(cs=>{for(const c of cs){if('focus' in c)return c.focus();}return clients.openWindow('/');}));});self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request)));});");});
+
+/* 4.84 (6/7): تقسيم الصفحة عند التقديم — كتل CSS/JS المضمّنة تصير ملفات
+   /assets/* ببصمة محتوى وتخزين مؤقت طويل، بنفس الترتيب والمواضع، فتعمل
+   CSP بلا unsafe-inline في script-src/style-src دون تغيير شكل أو سلوك. */
+let _assets484=new Map();
+function extractAssets484(html){
+ const assets=new Map();let n=0;
+ const out=html.replace(/<style>([\s\S]*?)<\/style>|<script>([\s\S]*?)<\/script>/g,(m,css,js)=>{
+  const isCss=css!==undefined,body=isCss?css:js;
+  const hash=crypto.createHash('sha256').update(body).digest('hex').slice(0,16);
+  const name='a'+(n++)+(isCss?'.css':'.js');
+  const buf=Buffer.from(body,'utf8');
+  let br=null;try{br=zlib.brotliCompressSync(buf,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9}});}catch(e){}
+  assets.set(name,{buf,type:isCss?'text/css; charset=utf-8':'application/javascript; charset=utf-8',
+   etag:'"'+hash+'"',gzip:zlib.gzipSync(buf,{level:6}),brotli:br,hash});
+  return isCss?'<link rel="stylesheet" href="/assets/'+name+'?v='+hash+'">'
+              :'<script src="/assets/'+name+'?v='+hash+'"></script>';});
+ _assets484=assets;return out;}
+app.get('/assets/:name',(q,r)=>{const a=_assets484.get(String(q.params.name||''));
+ if(!a)return r.status(404).send('not found');
+ r.set({'Content-Type':a.type,'Cache-Control':'public, max-age=31536000, immutable','ETag':a.etag,'Vary':'Accept-Encoding'});
+ if(q.headers['if-none-match']===a.etag)return r.status(304).end();
+ const ae=String(q.headers['accept-encoding']||'');
+ if(a.brotli&&/\bbr\b/.test(ae)&&!/\bbr\s*;\s*q=0/.test(ae)){r.set('Content-Encoding','br');return r.send(a.brotli);}
+ if(/gzip/.test(ae)){r.set('Content-Encoding','gzip');return r.send(a.gzip);}
+ return r.send(a.buf);});
 let _indexCache=null,_indexMtime=0,_indexGzip=null,_indexBrotli482=null; /* 4.82 (12) */
 function sendIndex(q,r){try{const f=path.join(__dirname,'index.html');const st=fs.statSync(f);
- if(!_indexCache||st.mtimeMs!==_indexMtime){_indexCache=Buffer.from(fs.readFileSync(f,'utf8').split('0.00.0').join(APP_VERSION),'utf8'); /* 4.83 حقن الإصدار */_indexMtime=st.mtimeMs;_indexGzip=zlib.gzipSync(_indexCache,{level:6});try{_indexBrotli482=zlib.brotliCompressSync(_indexCache,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9}});}catch(e){_indexBrotli482=null;}} /* 4.82 (12): Brotli أصغر بنحو الربع من gzip، يُحسب مرة ويُخزَّن */
+ if(!_indexCache||st.mtimeMs!==_indexMtime){_indexCache=Buffer.from(extractAssets484(fs.readFileSync(f,'utf8').split('0.00.0').join(APP_VERSION)),'utf8'); /* 4.83 حقن الإصدار */_indexMtime=st.mtimeMs;_indexGzip=zlib.gzipSync(_indexCache,{level:6});try{_indexBrotli482=zlib.brotliCompressSync(_indexCache,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9}});}catch(e){_indexBrotli482=null;}} /* 4.82 (12): Brotli أصغر بنحو الربع من gzip، يُحسب مرة ويُخزَّن */
  r.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-cache','ETag':'"'+st.size+'-'+Math.floor(st.mtimeMs)+'"','Vary':'Accept-Encoding'});
  if(q.headers['if-none-match']===r.get('ETag'))return r.status(304).end();
  const _ae482=String(q.headers['accept-encoding']||'');
@@ -224,11 +250,15 @@ function dbDec465(obj){if(!obj||obj._enc465!==1)return obj;
  d.setAuthTag(Buffer.from(obj.tag,'base64'));
  return JSON.parse(Buffer.concat([d.update(Buffer.from(obj.ct,'base64')),d.final()]).toString('utf8'));}
 let supaDirty=false,supaRunning=false,supaLoaded=!SUPA_ON,supaLoadFailed=false;
+/* 4.84 (4): CAS بمراجعة _rev484 — معطّل افتراضيًا (DB_CAS484=1 بعد SQL والتحقق)،
+   ولا يعمل مع تشفير القاعدة الكامل. التعارض يوقف الحفظ السحابي بدل الكتابة فوق الأحدث. */
+const CAS484=process.env.DB_CAS484==='1';
+let _casRev484=0,supaCasConflict484=false;
 /* 4.50.0: المنفذ يفتح فورًا، والـAPI والسوكت ينتظران اكتمال تحميل Supabase (أو فشله) حتى لا تُخدم بيانات فارغة */
 app.use('/api',(q,r,n)=>{if(SUPA_ON&&!supaLoaded){r.set('Retry-After','5');return r.status(503).json({error:'جاري تحميل البيانات، حاول بعد لحظات'});}n();});
 io.use((s,n)=>{if(SUPA_ON&&!supaLoaded)return n(new Error('loading'));n();});
 function supaSave(){
- if(!SUPA_ON||!supaLoaded)return; // never overwrite cloud before a successful load
+ if(!SUPA_ON||!supaLoaded||supaCasConflict484)return; // never overwrite cloud before a successful load / after CAS conflict
  supaDirty=true;
  if(supaRunning)return;
  supaRunning=true;
@@ -237,8 +267,23 @@ function supaSave(){
   while(supaDirty){
    supaDirty=false;
    try{
-    const res=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',headers:supaHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{id:1,data:dbEnc465(db)}])});
-    if(!res.ok)throw new Error('HTTP '+res.status);
+    db._rev484=(typeof db._rev484==='number'?db._rev484:0)+1;
+    if(CAS484&&!_dbEncOn465){
+     const prev=_casRev484;
+     const filt=prev>0?'data->>_rev484=eq.'+prev:'data->>_rev484=is.null';
+     const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.1&'+filt,{method:'PATCH',headers:supaHeaders({Prefer:'return=representation'}),body:JSON.stringify({data:db})});
+     if(!res.ok)throw new Error('HTTP '+res.status);
+     const rows=await res.json().catch(()=>[]);
+     if(!Array.isArray(rows)||!rows.length){supaCasConflict484=true;
+      console.error('CAS conflict: cloud save halted, owner action required');
+      try{if(typeof secLog417==='function')secLog417('db-cas-conflict',null,null,'تعارض مراجعة قاعدة البيانات — توقف الحفظ السحابي حمايةً للبيانات الأحدث',null,'high');}catch(e){}
+      break;}
+     _casRev484=db._rev484;
+    }else{
+     const res=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',headers:supaHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{id:1,data:dbEnc465(db)}])});
+     if(!res.ok)throw new Error('HTTP '+res.status);
+     _casRev484=db._rev484;
+    }
     attempts=0;
    }catch(e){
     console.error('supabase save failed:',e.message);
@@ -257,9 +302,10 @@ async function supaLoad(){
   const rows=await res.json();
   const remote=dbDec465(rows&&rows[0]&&rows[0].data);
   const hasRemote=!!(remote&&typeof remote==='object'&&Array.isArray(remote.users));
+  if(remote&&typeof remote._rev484==='number')_casRev484=remote._rev484; /* 4.84: المراجعة من السحابة في كل الفروع */
   if(hasRemote&&(remote.users.length||!db.users.length)){
    db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0,announcements:[],adminLog:[],customGifts:[],content:{backgrounds:[],frames:[],badges:[],categories:[]},errorLog:[]},remote);
-   console.log('Loaded data from Supabase ('+db.users.length+' users)');
+   _casRev484=(typeof db._rev484==='number'?db._rev484:0);console.log('Loaded data from Supabase ('+db.users.length+' users)');
    supaLoaded=true;supaLoadFailed=false;
   }else if(db.users.length){supaLoaded=true;supaLoadFailed=false;
    console.log('Migrating local data to Supabase ('+db.users.length+' users)');
@@ -2323,7 +2369,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.83.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.84.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -7522,6 +7568,75 @@ function hostEarnByRoom481(uid){
   else if(e.status==='reversed')x.reversed+=e.earn||0;}
  return Object.values(m).sort((a,b)=>b.earn-a.earn||b.lastAt-a.lastAt).slice(0,50);}
 
+/* ===== الدفعة البنيوية: تحضير معزول، لا تفعيل خارجي تلقائي ===== */
+/* (3) محوّل ظلّي: وثيقة الحالة -> صفوف جداول، تحقق أعداد/مجاميع/بصمة دون أي كتابة */
+function shadowExport484(){
+ const arr=k=>Array.isArray(db[k])?db[k]:[];
+ const tables={users:arr('users'),rooms:arr('rooms'),wallet_ledger:arr('balanceLog'),
+  earnings:arr('earnLog438'),withdrawals:arr('withdrawals438'),orders:arr('orders'),
+  gifts_log:arr('gifts'),dms:arr('dms'),reports:arr('reports'),security_log:arr('securityLog')};
+ const counts={},idsHash={};
+ for(const[k,v]of Object.entries(tables)){counts[k]=v.length;
+  idsHash[k]=crypto.createHash('sha256').update(v.map(x=>String(x&&x.id)).join(',')).digest('hex').slice(0,16);}
+ const coins=tables.users.reduce((a,u)=>a+(Number(u.coins)||0),0);
+ const diamonds=tables.users.reduce((a,u)=>a+(Number(u.diamonds)||0),0);
+ const checksum=crypto.createHash('sha256').update(JSON.stringify({counts,idsHash,coins,diamonds})).digest('hex');
+ return {phase:'prepared',rev484:db._rev484||0,counts,idsHash,totals:{coins,diamonds},checksum,
+  note:'تجربة جافة فقط — لم يُكتب شيء في أي جدول. التفعيل: SQL ثم مراحل لاحقة بقرار المالك.'};}
+app.get('/api/owner/migration484/dry-run',auth,ownerOnly,(q,r)=>r.json({ok:true,...shadowExport484(),
+ cas:{enabled:CAS484,conflict:supaCasConflict484,rev:_casRev484,dbEncrypted:_dbEncOn465},
+ externalBackup:{configured:!!(process.env.BACKUP484_URL||'').trim()},
+ sfu:{configured:!!((process.env.LIVEKIT_URL||'').trim()&&(process.env.LIVEKIT_API_KEY||'').trim()&&(process.env.LIVEKIT_API_SECRET||'').trim())}}));
+/* (5) نسخة مشفرة إلى وجهة خارجية من البيئة فقط — معطّلة حتى يضبطها المالك */
+async function externalBackup484(){
+ const url=(process.env.BACKUP484_URL||'').trim();
+ if(!url)return {ok:false,note:'BACKUP484_URL غير مضبوط — النسخ الخارجي معطّل'};
+ let u;try{u=new URL(url);}catch(e){return {ok:false,note:'BACKUP484_URL غير صالح'};}
+ if(u.protocol!=='https:'&&!['localhost','127.0.0.1','::1'].includes(u.hostname))
+  return {ok:false,note:'BACKUP484_URL يجب أن يكون https'};
+ const k=process.env.FIN_ENC_KEY||process.env.DB_ENC_KEY||'';
+ if(k.length<16)return {ok:false,note:'يحتاج FIN_ENC_KEY أو DB_ENC_KEY (16+) في البيئة'};
+ const copy=Object.assign({},db);delete copy.secBackups455;delete copy.sessions;
+ delete copy.sessionMeta;delete copy.finEncKey440;delete copy.pushTokens467;
+ const plain=JSON.stringify(copy);
+ const key=crypto.createHash('sha256').update(k).digest();
+ const iv=crypto.randomBytes(12),cip=crypto.createCipheriv('aes-256-gcm',key,iv);
+ const enc=Buffer.concat([cip.update(plain,'utf8'),cip.final()]);
+ const payload={app:'multaqa-alahiba',version:APP_VERSION,at:Date.now(),bytes:plain.length,
+  sha256:crypto.createHash('sha256').update(plain).digest('hex'),
+  iv:iv.toString('base64'),tag:cip.getAuthTag().toString('base64'),data:enc.toString('base64')};
+ const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),30000);if(t.unref)t.unref();
+ try{const res=await fetch(url,{method:'POST',signal:ctl.signal,
+   headers:Object.assign({'Content-Type':'application/json'},
+    (process.env.BACKUP484_TOKEN||'').trim()?{Authorization:'Bearer '+(process.env.BACKUP484_TOKEN||'').trim()}:{}),
+   body:JSON.stringify(payload)});
+  clearTimeout(t);
+  if(!res.ok)return {ok:false,note:'الوجهة الخارجية ردت HTTP '+res.status};
+  try{secLog417('external-backup',null,null,'نسخة مشفرة أُرسلت لوجهة خارجية ('+plain.length+' بايت)',null,'info');}catch(e){}
+  return {ok:true,bytes:plain.length,sha256:payload.sha256};
+ }catch(e){clearTimeout(t);return {ok:false,note:'فشل الإرسال الخارجي: '+e.message};}}
+app.post('/api/owner/migration484/external-backup',auth,ownerOnly,async(q,r)=>{
+ if(!stepUpOk417(q))return r.status(403).json({error:'تأكيد حساس مطلوب'});
+ const out=await externalBackup484();r.status(out.ok?200:400).json(out);});
+if((process.env.BACKUP484_URL||'').trim())
+ setInterval(()=>{externalBackup484().catch(()=>{});},24*3600*1000).unref?.();
+/* (8) محوّل SFU (LiveKit) بمفاتيح البيئة فقط — معطّل افتراضيًا وMesh يبقى كما هو */
+function sfuCfg484(){const url=(process.env.LIVEKIT_URL||'').trim(),
+ key=(process.env.LIVEKIT_API_KEY||'').trim(),secret=(process.env.LIVEKIT_API_SECRET||'').trim();
+ return {url,key,secret,enabled:!!(url&&key&&secret)};}
+app.get('/api/voice/sfu-config',auth,(q,r)=>{const c=sfuCfg484();
+ r.json({enabled:c.enabled,mode:c.enabled?'sfu':'mesh',url:c.enabled?c.url:null});});
+app.post('/api/voice/sfu-token',auth,(q,r)=>{const c=sfuCfg484();
+ if(!c.enabled)return r.status(503).json({error:'SFU غير مفعّل — الصوت الحالي Mesh'});
+ const roomId=String((q.body||{}).roomId||'').slice(0,64);
+ if(!roomId)return r.status(400).json({error:'roomId مطلوب'});
+ const b64=o=>Buffer.from(JSON.stringify(o)).toString('base64url');
+ const now=Math.floor(Date.now()/1000);
+ const head=b64({alg:'HS256',typ:'JWT'});
+ const body=b64({iss:c.key,sub:String(q.user.id),nbf:now,exp:now+3600,
+  video:{roomJoin:true,room:'room-'+roomId,canPublish:true,canSubscribe:true}});
+ const sig=crypto.createHmac('sha256',c.secret).update(head+'.'+body).digest('base64url');
+ r.json({url:c.url,token:head+'.'+body+'.'+sig,expiresIn:3600});});
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */
 app.use((err,q,r,n)=>{console.error('route error',err&&err.message);
@@ -7543,5 +7658,6 @@ setInterval(()=>{try{let changed=false;for(const sk of io.sockets.sockets.values
   try{sk.disconnect(true);}catch(e){}}
 } /* 4.71-review: سوكت مفتوح لا يجدد خمول الجلسة */
  if(changed)save();}catch(e){}},60000).unref?.();
+
 server.listen(process.env.PORT||3000,()=>console.log('Listening on '+(process.env.PORT||3000)));
 supaLoad().catch(e=>console.error('startup load',e&&e.message));
