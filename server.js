@@ -229,18 +229,26 @@ app.get('/api/ice',(q,r)=>{
 });
 app.get('/.well-known/apple-developer-merchantid-domain-association',(q,r)=>{const v=(process.env.APPLE_PAY_DOMAIN_ASSOCIATION||'').trim();if(!v)return r.status(404).send('not found');r.type('text/plain').send(v);});
 const DBF=process.env.DATA_FILE||path.join(__dirname,'data.json');
+/* 4.88 (6): DB_ENC_REQUIRED=1 يعني التشفير إلزامي — غياب/قصر المفتاح يمنع الإقلاع
+   بدل العمل صريحًا واعتبار البيئة آمنة. بلا المتغير يبقى اختياريًا مع تحذير مالك. */
+const DB_ENC_REQUIRED488=process.env.DB_ENC_REQUIRED==='1';
+if(DB_ENC_REQUIRED488&&(process.env.DB_ENC_KEY||'').trim().length<16){
+ console.error('FATAL: DB_ENC_REQUIRED=1 but DB_ENC_KEY missing/short (<16) — refusing to run with plaintext db');
+ process.exit(1);}
+let _localPlain488=false;
 let db={users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0,announcements:[],adminLog:[],customGifts:[],content:{backgrounds:[],frames:[],badges:[],categories:[]},errorLog:[]};
 try{if(fs.existsSync(DBF)){const _raw465=JSON.parse(fs.readFileSync(DBF,'utf8'));
- if(_raw465&&_raw465._enc465===1){const _k465=(process.env.DB_ENC_KEY||'').trim();
+ if(_raw465&&(_raw465._enc465===1||_raw465._enc465===2)){const _k465=(process.env.DB_ENC_KEY||'').trim();
   if(_k465.length<16)throw new Error('local db encrypted but DB_ENC_KEY missing/short');
   const _key465=crypto.createHash('sha256').update(_k465).digest();
   const _d465=crypto.createDecipheriv('aes-256-gcm',_key465,Buffer.from(_raw465.iv,'base64'));
+  if(_raw465._enc465===2)_d465.setAAD(Buffer.from('app_state:rev:'+(_raw465._rev484||0))); /* 4.88 (7): المراجعة الخارجية مربوطة بالتشفير */
   _d465.setAuthTag(Buffer.from(_raw465.tag,'base64'));
   db=Object.assign(db,JSON.parse(Buffer.concat([_d465.update(Buffer.from(_raw465.ct,'base64')),_d465.final()]).toString('utf8')));}
- else db=Object.assign(db,_raw465);}}
+ else{_localPlain488=true;db=Object.assign(db,_raw465);}}}
 catch(e){console.error('db load',e.message);
  /* 4.65: قاعدة مشفرة لا تُفك = لا نخدم قاعدة فارغة (أول مسجل يصير مالكًا) */
- try{if(fs.existsSync(DBF)&&JSON.parse(fs.readFileSync(DBF,'utf8'))._enc465===1){console.error('FATAL: cannot decrypt local db, refusing to start empty');process.exit(1);}}catch(_e){}}
+ try{if(fs.existsSync(DBF)&&[1,2].includes(JSON.parse(fs.readFileSync(DBF,'utf8'))._enc465)){console.error('FATAL: cannot decrypt local db, refusing to start empty');process.exit(1);}}catch(_e){}}
 db.sessions=(db.sessions&&typeof db.sessions==='object')?db.sessions:{};db.sessionMeta=(db.sessionMeta&&typeof db.sessionMeta==='object')?db.sessionMeta:{};
 /* 4.56.0: تكست الغرف ينحذف بعد ساعة من وقت الإرسال */
 const ROOM_CHAT_TTL456=3600000;
@@ -341,19 +349,24 @@ if(DB_ENC_KEY465&&!_dbEncOn465)console.error('DB_ENC_KEY too short (<16): db enc
 function dbEnc465(obj){if(!_dbEncOn465)return obj;
  const key=crypto.createHash('sha256').update(DB_ENC_KEY465).digest();
  const iv=crypto.randomBytes(12),c=crypto.createCipheriv('aes-256-gcm',key,iv);
+ /* 4.88 (7): غلاف v2 — _rev484 خارج النص المشفر ليعمل CAS مع التشفير،
+    ومربوط بـAAD فالعبث بالمراجعة الخارجية يفشل الفك */
+ const _rev488=(obj&&typeof obj._rev484==='number')?obj._rev484:0;
+ c.setAAD(Buffer.from('app_state:rev:'+_rev488));
  const ct=Buffer.concat([c.update(JSON.stringify(obj),'utf8'),c.final()]);
- return {_enc465:1,iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ct:ct.toString('base64')};}
-function dbDec465(obj){if(!obj||obj._enc465!==1)return obj;
+ return {_enc465:2,_rev484:_rev488,iv:iv.toString('base64'),tag:c.getAuthTag().toString('base64'),ct:ct.toString('base64')};}
+function dbDec465(obj){if(!obj||(obj._enc465!==1&&obj._enc465!==2))return obj;
  if(!_dbEncOn465)throw new Error('db encrypted but DB_ENC_KEY missing');
  const key=crypto.createHash('sha256').update(DB_ENC_KEY465).digest();
  const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(obj.iv,'base64'));
+ if(obj._enc465===2)d.setAAD(Buffer.from('app_state:rev:'+(obj._rev484||0)));
  d.setAuthTag(Buffer.from(obj.tag,'base64'));
  return JSON.parse(Buffer.concat([d.update(Buffer.from(obj.ct,'base64')),d.final()]).toString('utf8'));}
 let supaDirty=false,supaRunning=false,supaLoaded=!SUPA_ON,supaLoadFailed=false;
 /* 4.84 (4): CAS بمراجعة _rev484 — معطّل افتراضيًا (DB_CAS484=1 بعد SQL والتحقق)،
-   ولا يعمل مع تشفير القاعدة الكامل. التعارض يوقف الحفظ السحابي بدل الكتابة فوق الأحدث. */
+   ومن 4.88 يعمل مع التشفير بغلاف v2. التعارض يوقف الحفظ السحابي بدل الكتابة فوق الأحدث. */
 const CAS484=process.env.DB_CAS484==='1';
-let _casRev484=0,supaCasConflict484=false;
+let _casRev484=0,supaCasConflict484=false,_casOuterRev488=null; /* 4.88 (7): مراجعة ظاهرة في jsonb (صريح أو غلاف v2)؛ null = غلاف v1/صف غائب */
 /* 4.50.0: المنفذ يفتح فورًا، والـAPI والسوكت ينتظران اكتمال تحميل Supabase (أو فشله) حتى لا تُخدم بيانات فارغة */
 app.use('/api',(q,r,n)=>{if(SUPA_ON&&!supaLoaded){r.set('Retry-After','5');return r.status(503).json({error:'جاري تحميل البيانات، حاول بعد لحظات'});}n();});
 io.use((s,n)=>{if(SUPA_ON&&!supaLoaded)return n(new Error('loading'));n();});
@@ -368,21 +381,24 @@ function supaSave(){
    supaDirty=false;
    try{
     db._rev484=(typeof db._rev484==='number'?db._rev484:0)+1;
-    if(CAS484&&!_dbEncOn465){
-     const prev=_casRev484;
-     const filt=prev>0?'data->>_rev484=eq.'+prev:'data->>_rev484=is.null';
-     const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.1&'+filt,{method:'PATCH',headers:supaHeaders({Prefer:'return=representation'}),body:JSON.stringify({data:db})});
+    if(CAS484){ /* 4.88 (7): CAS يعمل مع التشفير أيضًا (مراجعة خارجية في غلاف v2) */
+     const filt=_casOuterRev488===null?'data->>_rev484=is.null':'data->>_rev484=eq.'+_casOuterRev488;
+     const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.1&'+filt,{method:'PATCH',headers:supaHeaders({Prefer:'return=representation'}),body:JSON.stringify({data:dbEnc465(db)})});
      if(!res.ok)throw new Error('HTTP '+res.status);
-     const rows=await res.json().catch(()=>[]);
+     let rows=await res.json().catch(()=>[]);
+     if((!Array.isArray(rows)||!rows.length)&&_casOuterRev488===null){
+      /* صف غائب أصلًا: إنشاء مشروط لا يدهس صفًا أنشأه غيرنا */
+      const ins=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',headers:supaHeaders({Prefer:'resolution=ignore-duplicates,return=representation'}),body:JSON.stringify([{id:1,data:dbEnc465(db)}])});
+      if(ins.ok)rows=await ins.json().catch(()=>[]);}
      if(!Array.isArray(rows)||!rows.length){supaCasConflict484=true;
       console.error('CAS conflict: cloud save halted, owner action required');
       try{if(typeof secLog417==='function')secLog417('db-cas-conflict',null,null,'تعارض مراجعة قاعدة البيانات — توقف الحفظ السحابي حمايةً للبيانات الأحدث',null,'high');}catch(e){}
       break;}
-     _casRev484=db._rev484;
+     _casRev484=db._rev484;_casOuterRev488=db._rev484;
     }else{
      const res=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',headers:supaHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),body:JSON.stringify([{id:1,data:dbEnc465(db)}])});
      if(!res.ok)throw new Error('HTTP '+res.status);
-     _casRev484=db._rev484;
+     _casRev484=db._rev484;_casOuterRev488=db._rev484;
     }
     attempts=0;
    }catch(e){
@@ -400,13 +416,17 @@ async function supaLoad(){
   const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.1&select=data',{headers:supaHeaders()});
   if(!res.ok)throw new Error('HTTP '+res.status);
   const rows=await res.json();
-  const remote=dbDec465(rows&&rows[0]&&rows[0].data);
+  const _stored488=rows&&rows[0]&&rows[0].data;
+  _casOuterRev488=(_stored488&&typeof _stored488._rev484==='number')?_stored488._rev484:null;
+  const _remotePlain488=!!(_stored488&&typeof _stored488==='object'&&!_stored488._enc465);
+  const remote=dbDec465(_stored488);
   const hasRemote=!!(remote&&typeof remote==='object'&&Array.isArray(remote.users));
   if(remote&&typeof remote._rev484==='number')_casRev484=remote._rev484; /* 4.84: المراجعة من السحابة في كل الفروع */
   if(hasRemote&&(remote.users.length||!db.users.length)){
    db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0,announcements:[],adminLog:[],customGifts:[],content:{backgrounds:[],frames:[],badges:[],categories:[]},errorLog:[]},remote);
    _casRev484=(typeof db._rev484==='number'?db._rev484:0);console.log('Loaded data from Supabase ('+db.users.length+' users)');
    supaLoaded=true;supaLoadFailed=false;
+   if(_dbEncOn465&&_remotePlain488){console.log('Encrypting stored db (was plaintext)');supaSave();} /* 4.88 (6): ترحيل فوري عند التفعيل، لا انتظار أول تعديل */
   }else if(db.users.length){supaLoaded=true;supaLoadFailed=false;
    console.log('Migrating local data to Supabase ('+db.users.length+' users)');
    supaSave();
@@ -421,6 +441,7 @@ async function supaLoad(){
  normalizeDb();applyEnvOwner476('supabase-load');
  if(typeof rebuildRooms==='function')rebuildRooms();
  if(typeof ensureExt==='function')ensureExt(true);
+ if(_dbEncOn465&&_localPlain488){try{_writeDb465();_localPlain488=false;console.log('Local db file encrypted (was plaintext)');}catch(e){console.error('local db encrypt migrate',e.message);}} /* 4.88 (6): لا يبقى ملف محلي صريح مع التشفير */
 }
 let saveT=null;function _writeDb465(){const _tmp=DBF+'.tmp';
  fs.writeFileSync(_tmp,JSON.stringify(dbEnc465(db)),{mode:0o600});fs.renameSync(_tmp,DBF);
@@ -428,6 +449,7 @@ let saveT=null;function _writeDb465(){const _tmp=DBF+'.tmp';
 function save(){clearTimeout(saveT);saveT=setTimeout(()=>{try{_writeDb465();}catch(e){console.error('db save',e.message);}supaSave();},200);}
 function flushSync(){clearTimeout(saveT);try{_writeDb465();}catch(e){}
  if(SUPA_ON&&supaLoaded){try{/* best-effort final cloud flush */supaSave();}catch(e){}}}
+if(_dbEncOn465&&_localPlain488&&!SUPA_ON){try{_writeDb465();console.log('Local db encrypted (was plaintext)');}catch(e){console.error('local db encrypt migrate',e.message);}} /* 4.88 (6) */
 process.on('unhandledRejection',e=>{try{console.error('unhandledRejection',e&&e.message);}catch(_){}});
 process.on('uncaughtException',e=>{try{console.error('uncaughtException',e&&e.message);flushSync();}catch(_){}setTimeout(()=>process.exit(1),500);}); /* 4.86 */
 process.on('SIGTERM',()=>{flushSync();setTimeout(()=>process.exit(0),2500);}); /* 4.47: مهلة لحفظ Supabase قبل الخروج */
@@ -1543,7 +1565,63 @@ function restoreLedger463(before,byName,reason){
     coinsDelta:dc,diamondsDelta:dd,coins:u.coins||0,diamonds:u.diamonds||0,at:Date.now(),by:byName,reason:clean(reason,200)});}}
  catch(e){console.error('restore ledger',e&&e.message);}}
 
-function doRestore485(q,r,data){
+/* ===== 4.88 (8/9): لقطة قبل الاستعادة مشفرة ودائمة خارج الذاكرة + استعادة ذرية =====
+   تُكتب قبل أي استعادة وتُقرأ راجعًا ويُتحقق من بصمتها وفكها قبل البدء:
+   صف Supabase إضافي 999001 عند وجوده، وإلا ملف مشفر ذري بجانب القاعدة.
+   المفتاح من البيئة فقط (FIN/DB/مفتاح خدمة Supabase) — لا نص صريح على قرص.
+   بلا مفتاح بيئة: ذاكرة فقط مع تحذير صريح، حتى لا تنكسر الاستعادة نفسها. */
+function bkKey488(){const k=(process.env.FIN_ENC_KEY||process.env.DB_ENC_KEY||process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
+ return k.length>=16?crypto.createHash('sha256').update(k).digest():null;}
+function preRestoreFile488(){return DBF+'.pre-restore488.json';}
+async function preRestoreWrite488(ownerId){
+ const snap=JSON.parse(JSON.stringify(db));
+ delete snap.sessions;delete snap.sessionMeta;delete snap.pushTokens467;delete snap.secBackups455;delete snap.finEncKey440;
+ const plain=JSON.stringify(snap);
+ const sha=crypto.createHash('sha256').update(plain).digest('hex');
+ global._preRestoreSnapshot={at:Date.now(),by:ownerId,data:snap,durable:false,sha256:sha};
+ const key=bkKey488();
+ if(!key)return {durable:false,note:'لا مفتاح بيئة — اللقطة في الذاكرة فقط ⚠️ اضبط FIN_ENC_KEY'};
+ const iv=crypto.randomBytes(12),cip=crypto.createCipheriv('aes-256-gcm',key,iv);
+ cip.setAAD(Buffer.from('pre-restore488:'+sha));
+ const enc=Buffer.concat([cip.update(plain,'utf8'),cip.final()]);
+ const payload={v:1,kind:'pre-restore488',at:Date.now(),by:ownerId,users:(snap.users||[]).length,sha256:sha,
+  iv:iv.toString('base64'),tag:cip.getAuthTag().toString('base64'),data:enc.toString('base64')};
+ if(SUPA_ON){
+  const res=await supaFetch(SUPA_URL+'/rest/v1/app_state',{method:'POST',
+   headers:supaHeaders({Prefer:'resolution=merge-duplicates,return=minimal'}),
+   body:JSON.stringify([{id:999001,data:payload}])});
+  if(!res.ok)throw new Error('pre-restore row HTTP '+res.status);
+ }else{
+  const f=preRestoreFile488(),tmp=f+'.tmp';
+  const fd=fs.openSync(tmp,'w',0o600);fs.writeFileSync(fd,JSON.stringify(payload));fs.fsyncSync(fd);fs.closeSync(fd);
+  fs.renameSync(tmp,f);try{fs.chmodSync(f,0o600);}catch(e){}}
+ const back=await preRestoreRead488(); /* تحقق قراءة وفك وبصمة قبل بدء الاستعادة */
+ if(!back||back.sha256!==sha||!Array.isArray(back.data.users))throw new Error('pre-restore readback mismatch');
+ global._preRestoreSnapshot.durable=true;
+ return {durable:true,sha256:sha,users:payload.users};}
+async function preRestoreRead488(){
+ const key=bkKey488();if(!key)return null;
+ let payload=null;
+ if(SUPA_ON){
+  const res=await supaFetch(SUPA_URL+'/rest/v1/app_state?id=eq.999001&select=data',{headers:supaHeaders()});
+  if(!res.ok)return null;
+  const rows=await res.json().catch(()=>[]);payload=rows&&rows[0]&&rows[0].data;
+ }else{
+  try{payload=JSON.parse(fs.readFileSync(preRestoreFile488(),'utf8'));}catch(e){return null;}}
+ if(!payload||payload.kind!=='pre-restore488')return null;
+ const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(payload.iv,'base64'));
+ d.setAAD(Buffer.from('pre-restore488:'+payload.sha256));d.setAuthTag(Buffer.from(payload.tag,'base64'));
+ const plain=Buffer.concat([d.update(Buffer.from(payload.data,'base64')),d.final()]).toString('utf8');
+ if(crypto.createHash('sha256').update(plain).digest('hex')!==payload.sha256)return null;
+ return {at:payload.at,by:payload.by,sha256:payload.sha256,data:JSON.parse(plain),durable:true};}
+async function preRestoreLoad488(){
+ if(global._preRestoreSnapshot&&global._preRestoreSnapshot.data)return global._preRestoreSnapshot;
+ try{const back=await preRestoreRead488();
+  if(back){global._preRestoreSnapshot=back;return back;}}catch(e){}
+ return null;}
+
+
+async function doRestore485(q,r,data,extra488){
  if(q.body.confirm!==true||clean(q.body.reason,200).length<2)return r.status(400).json({error:'الاستعادة تحتاج سببًا وتأكيدًا'});
  if(!data||typeof data!=='object'||!Array.isArray(data.users)||!data.users.length)return r.status(400).json({error:'ملف نسخة غير صالح'});
  if(!data.users.some(u=>u&&u.id===q.user.id))return r.status(400).json({error:'النسخة لا تحتوي حساب المالك الحالي — مرفوضة'});
@@ -1573,10 +1651,11 @@ function doRestore485(q,r,data){
  for(const k of ['rooms','reports','dms','orders','gifts'])if(data[k]!==undefined&&!Array.isArray(data[k]))return r.status(400).json({error:'ملف نسخة غير صالح: '+k});
  const _rf463=restoreFinCheck463(data);if(_rf463)return r.status(400).json({error:'ملف نسخة غير صالح: سجل مالي فاسد — '+_rf463});
  const _before463={};for(const u of db.users)_before463[u.id]={coins:u.coins||0,diamonds:u.diamonds||0};
- // snapshot before restore (in-memory + local file) for rollback
- try{const snap=JSON.parse(JSON.stringify(db));delete snap.sessions;delete snap.sessionMeta;delete snap.pushTokens467;delete snap.secBackups455; /* 4.67 */
-  global._preRestoreSnapshot={at:Date.now(),by:q.user.id,data:snap};
-  /* snapshot stays in memory only — never plaintext on disk */}catch(e){return r.status(500).json({error:'تعذر أخذ لقطة قبل الاستعادة — أُلغيت الاستعادة حمايةً لبياناتك'});} /* 4.86 */
+ /* 4.88 (8): لقطة مشفرة دائمة خارج الذاكرة + تحقق قراءة قبل أي تغيير */
+ if(SUPA_ON&&supaCasConflict484)return r.status(409).json({error:'الحفظ السحابي متوقف بتعارض CAS — أُلغيت الاستعادة حتى لا تختلف البيانات المحلية عن السحابة؛ عالج التعارض أولًا',casConflict:true}); /* 4.88 (7/9) */
+ let _pre488;try{_pre488=await preRestoreWrite488(q.user.id);}
+ catch(e){return r.status(500).json({error:'تعذر حفظ لقطة مشفرة قبل الاستعادة — أُلغيت الاستعادة حمايةً لبياناتك'});}
+ if(!_pre488||!_pre488.durable)return r.status(500).json({error:'لا لقطة دائمة مشفرة قبل الاستعادة (مفتاح بيئة غائب) — أُلغيت الاستعادة؛ اضبط FIN_ENC_KEY في Render ثم أعد المحاولة'}); /* 4.88 (8): لا استعادة بلقطة ذاكرة فقط */
  // a crafted backup must not plant new admins: only the restoring owner keeps admin
  for(const u of data.users)if(u.id!==q.user.id)u.isAdmin=false;
  /* 4.61: الاستعادة لا تزرع صلاحيات موظفين ولا تستبدل كلمة سر/TOTP المالك */
@@ -1585,14 +1664,21 @@ function doRestore485(q,r,data){
  if(_ownCur&&_ownNew){_ownNew.pass=_ownCur.pass;_ownNew.totpEnabled=_ownCur.totpEnabled;_ownNew.totpSecret=_ownCur.totpSecret;_ownNew.totpPending=null;_ownNew.backupCodesHash=_ownCur.backupCodesHash;}
  const keepSessions=db.sessions,keepMeta=db.sessionMeta,keepFirst=db.firstAdminId,keepStaffPerms=db.staffPerms439,keepStaffRoles=db.staffRoles,keepProc=db.processedReqs,keepSec=db.securityLog,keepAnchor471=db.secAnchor471,keepKill=db.killSwitches;const keepBal470=db.balanceLog,keepAdm470=db.adminLog,keepGrant470=db.grantLog,keepArc481=db.ledgerArchive481;const keepManual485=db.manualTopupSettings,keepAppSet485=db.appSettings,keepAutoBk485=db.secBackups455; /* 4.85 (17): الاستعادة لا تحوّل حساب الشحن اليدوي ولا إعدادات التطبيق ولا تمحو النسخ الدورية */
  delete data.sessions;delete data.sessionMeta;delete data.pushTokens467; /* 4.67 */
+ const _prevDb488=db; /* 4.88 (9): استعادة ذرية — أي فشل في المنتصف يرجع للسابق كاملًا */
+ try{
  db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0},data);
  db.sessions=keepSessions;db.sessionMeta=keepMeta;db.staffPerms439=keepStaffPerms;db.staffRoles=keepStaffRoles;db.processedReqs=keepProc;db.securityLog=keepSec;db.secAnchor471=keepAnchor471;db.killSwitches=keepKill;db.balanceLog=keepBal470;db.adminLog=keepAdm470;db.grantLog=keepGrant470;db.ledgerArchive481=keepArc481;if(keepManual485)db.manualTopupSettings=keepManual485;if(keepAppSet485)db.appSettings=keepAppSet485;if(keepAutoBk485)db.secBackups455=keepAutoBk485; /* 4.81 (9) + 4.85 (17) */
  db.seq=Math.max(db.seq||0,...db.users.map(u=>u.id),1000);
  db.firstAdminId=keepFirst||q.user.id;
  normalizeDb();if(typeof rebuildRooms==='function')rebuildRooms();if(typeof ensureExt==='function')ensureExt(true);
+ _writeDb465(); /* حفظ محلي فوري داخل العملية الذرية — فشله = رجوع */
+ }catch(e){db=_prevDb488;
+  try{normalizeDb();if(typeof rebuildRooms==='function')rebuildRooms();if(typeof ensureExt==='function')ensureExt(true);}catch(_){}
+  try{if(typeof secLog417==='function')secLog417('backup-restore-rollback',q.user.id,q.user.id,'فشلت الاستعادة في المنتصف ورجعت البيانات السابقة كاملة: '+String(e&&e.message||e).slice(0,120),q.ip,'high');}catch(_){}
+  return r.status(500).json({error:'فشلت الاستعادة ورجعت بياناتك السابقة كاملة دون فقدان',rolledBack:true});}
  for(const k in db.sessions)if(k!==tokHash(q.token)){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}for(const sk of io.sockets.sockets.values())if(sk.data.tokenHash&&sk.data.tokenHash!==tokHash(q.token)){try{sk.emit('forceLogout',{reason:'استُعيدت نسخة احتياطية — سجل دخولك من جديد 🔐'});}catch(e){}sk.disconnect(true);}
   restoreLedger463(_before463,q.user.name,q.body.reason);try{if(typeof secLog417==='function')secLog417('backup-restore',q.user.id,q.user.id,'استعادة نسخة (نصية/دورية) '+db.users.length+' مستخدم — '+clean(q.body.reason,200),q.ip,'high');}catch(e){} /* 4.86 */logAdmin(q.user,'restore','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
- r.json({ok:true,users:db.users.length});}
+ r.json(Object.assign({ok:true,users:db.users.length,preRestoreDurable:!!(_pre488&&_pre488.durable)},extra488||{}));}
 app.post('/api/admin/restore',auth,ownerOnly,(q,r)=>doRestore485(q,r,q.body&&q.body.data));
 app.post('/api/owner/auto-backup-restore',auth,ownerOnly,(q,r)=>{ /* 4.85 (17): استعادة النسخة الدورية فعليًا، مالك فقط وبنفس فحوص الاستعادة */
  const b=(db.secBackups455||[])[0];
@@ -2495,7 +2581,7 @@ app.post('/api/events/answer',auth,(q,r)=>{if(idem(q,r))return;const day=riyadhD
  const dq=dailyQ(),ok=+q.body.answer===dq[2];q.user.lastEventDay=day;
  if(ok){q.user.diamonds=(q.user.diamonds||0)+2;balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'daily-event',amount:2,coinsDelta:0,diamondsDelta:2,currency:'diamonds',coins:q.user.coins||0,diamonds:q.user.diamonds,at:Date.now(),by:'event'});addXp(q.user,30);}
  save();r.json({ok,correct:dq[1][dq[2]],diamonds:q.user.diamonds||0,xp:q.user.xp,level:levelOf(q.user)});});
-app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undefined'?APP_VERSION:null,at:Date.now()}));
+app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undefined'?APP_VERSION:null,at:Date.now(),dbEnc:{required:typeof DB_ENC_REQUIRED488!=='undefined'&&DB_ENC_REQUIRED488,on:typeof _dbEncOn465!=='undefined'&&_dbEncOn465},cas:{enabled:typeof CAS484!=='undefined'&&CAS484,conflict:typeof supaCasConflict484!=='undefined'&&supaCasConflict484}})); /* 4.88 (6/7): حالة بلا قيم */
 
 
 // ===== v4 comprehensive extension (23 Dec 2026) =====
@@ -2503,7 +2589,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.87.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.88.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -5024,18 +5110,23 @@ function expirePendingOrders(){
  for(const o of db.orders)if(o.status==='pending'&&((!o.paymentId&&o.created<cut)||o.created<cut7)){o.status='expired';n++;}
  if(n)save();return n;}
 /* --- restore snapshot rollback --- */
-app.get('/api/admin/restore-snapshot',auth,ownerOnly,(q,r)=>{
- const snap=global._preRestoreSnapshot;
- r.json({available:!!snap,at:snap?snap.at:null,users:snap&&snap.data?snap.data.users.length:0});});
-app.post('/api/admin/restore-rollback',auth,ownerOnly,(q,r)=>{
+app.get('/api/admin/restore-snapshot',auth,ownerOnly,async(q,r)=>{
+ const snap=await preRestoreLoad488(); /* 4.88 (8): اللقطة الدائمة تنجو إعادة التشغيل */
+ r.json({available:!!snap,at:snap?snap.at:null,users:snap&&snap.data?snap.data.users.length:0,durable:!!(snap&&snap.durable)});});
+app.post('/api/admin/restore-rollback',auth,ownerOnly,async(q,r)=>{
  if(q.body.confirm!==true||clean(q.body.reason,200).length<2)return r.status(400).json({error:'التراجع عن الاستعادة يحتاج سببًا وتأكيدًا'});
- const snap=global._preRestoreSnapshot;
+ if(SUPA_ON&&supaCasConflict484)return r.status(409).json({error:'الحفظ السحابي متوقف بتعارض CAS — أُلغي التراجع حتى لا تختلف البيانات المحلية عن السحابة',casConflict:true}); /* 4.88 (7/9) */
+ const snap=await preRestoreLoad488();
  if(!snap||!snap.data)return r.status(404).json({error:'لا توجد لقطة قبل الاستعادة'});
  const keepSessions=db.sessions,keepMeta=db.sessionMeta,keepFirst=db.firstAdminId,keepStaffPerms=db.staffPerms439,keepStaffRoles=db.staffRoles,keepProc=db.processedReqs,keepSec=db.securityLog,keepAnchor471=db.secAnchor471,keepKill=db.killSwitches;const keepBal470=db.balanceLog,keepAdm470=db.adminLog,keepGrant470=db.grantLog,keepArc481=db.ledgerArchive481; /* 4.70 (130): الاستعادة لا تمحو سجلات المال/الصلاحيات */
  const _beforeRb463={};for(const u of db.users)_beforeRb463[u.id]={coins:u.coins||0,diamonds:u.diamonds||0};
- db=JSON.parse(JSON.stringify(snap.data));db.sessions=keepSessions;db.sessionMeta=keepMeta;db.staffPerms439=keepStaffPerms;db.staffRoles=keepStaffRoles;db.processedReqs=keepProc;db.securityLog=keepSec;db.secAnchor471=keepAnchor471;db.killSwitches=keepKill;db.balanceLog=keepBal470;db.adminLog=keepAdm470;db.grantLog=keepGrant470;db.ledgerArchive481=keepArc481; /* 4.81 (9): الاستعادة لا تمحو أرشيف الدفتر */ /* 4.63: التراجع لا يمحو idempotency/الأمان */
+ const _prevRb488=db; /* 4.88 (9): تراجع ذري أيضًا */
+ try{
+ db=JSON.parse(JSON.stringify(snap.data));db.sessions=keepSessions;db.sessionMeta=keepMeta;db.staffPerms439=keepStaffPerms;db.staffRoles=keepStaffRoles;db.processedReqs=keepProc;db.securityLog=keepSec;db.secAnchor471=keepAnchor471;db.killSwitches=keepKill;db.balanceLog=keepBal470;db.adminLog=keepAdm470;db.grantLog=keepGrant470;db.ledgerArchive481=keepArc481;
  if(keepFirst)db.firstAdminId=keepFirst;
- normalizeDb();rebuildRooms();ensureExt(true);ensureV46();
+ normalizeDb();rebuildRooms();ensureExt(true);ensureV46();_writeDb465();
+ }catch(e){db=_prevRb488;try{normalizeDb();rebuildRooms();ensureExt(true);}catch(_){}
+  return r.status(500).json({error:'فشل التراجع وبقيت البيانات الحالية كاملة',rolledBack:true});}
  for(const k in db.sessions)if(k!==tokHash(q.token)){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}for(const sk of io.sockets.sockets.values())if(sk.data.tokenHash&&sk.data.tokenHash!==tokHash(q.token)){try{sk.emit('forceLogout',{reason:'استُعيدت نسخة احتياطية — سجل دخولك من جديد 🔐'});}catch(e){}sk.disconnect(true);}
   restoreLedger463(_beforeRb463,q.user.name,q.body.reason);logAdmin(q.user,'restore-rollback','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
  r.json({ok:true,users:db.users.length});});
@@ -5934,7 +6025,7 @@ const FIN_PATHS_417=['/api/gifts/send','/api/support/send','/api/gifts/group','/
  '/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide',
  '/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete',
  '/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw438','/api/fin/transfer439','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/settings438','/api/fin/kyc439','/api/fin/admin/kyc-decide439','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/event-save','/api/admin/task-cfg439','/api/admin/level-cfg439'];
-const OWNER_SENSITIVE_417=['/api/admin/balance','/api/owner/wallet-adjust','/api/admin/set-vip','/api/admin/vip-grant','/api/admin/set-admin','/api/admin/staff-role','/api/admin/staff-perms439','/api/admin/delete-user','/api/admin/delete-room','/api/rooms/owner-delete','/api/admin/prune-ownerless-rooms','/api/admin/stop-room','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/content-save','/api/admin/content-delete','/api/owner/gift-reverse','/api/owner/security/kill','/api/owner/security/force-logout-user','/api/admin/announce','/api/rooms/transfer-owner','/api/admin/app-settings','/api/admin/edit-user','/api/admin/task-cfg439','/api/admin/level-cfg439','/api/admin/family-edit439','/api/admin/pin-room439','/api/admin/set-verified','/api/admin/host-badge','/api/owner/backup-encrypted','/api/admin/backup','/api/admin/restore','/api/owner/restore','/api/fin/admin/settings438','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/kyc-decide439','/api/owner/manual-topup/settings','/api/owner/manual-topup/decide','/api/manual-topup/decide','/api/owner/grant','/api/owner/revoke','/api/admin/restore-rollback','/api/admin/store/refund','/api/owner/payment-refund','/api/owner/backup-decrypt-check','/api/owner/backup-restore','/api/owner/auto-backup-restore', /* 4.86 */'/api/admin/verify-decide','/api/admin/suspend-user','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/moderation-settings','/api/admin/suspend-user','/api/admin/families/dissolve','/api/admin/families/clear-content','/api/admin/event-delete','/api/admin/event-pause','/api/admin/games','/api/admin/moments/moderate','/api/admin/report-update','/api/owner/ledger-archive481']; /* 4.69 + 4.81 (11) */
+const OWNER_SENSITIVE_417=['/api/admin/balance','/api/owner/wallet-adjust','/api/admin/set-vip','/api/admin/vip-grant','/api/admin/set-admin','/api/admin/staff-role','/api/admin/staff-perms439','/api/admin/delete-user','/api/admin/delete-room','/api/rooms/owner-delete','/api/admin/prune-ownerless-rooms','/api/admin/stop-room','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/content-save','/api/admin/content-delete','/api/owner/gift-reverse','/api/owner/security/kill','/api/owner/security/force-logout-user','/api/admin/announce','/api/rooms/transfer-owner','/api/admin/app-settings','/api/admin/edit-user','/api/admin/task-cfg439','/api/admin/level-cfg439','/api/admin/family-edit439','/api/admin/pin-room439','/api/admin/set-verified','/api/admin/host-badge','/api/owner/backup-encrypted','/api/admin/backup','/api/admin/restore','/api/owner/restore','/api/fin/admin/settings438','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/kyc-decide439','/api/owner/manual-topup/settings','/api/owner/manual-topup/decide','/api/manual-topup/decide','/api/owner/grant','/api/owner/revoke','/api/admin/restore-rollback','/api/admin/store/refund','/api/owner/payment-refund','/api/owner/backup-decrypt-check','/api/owner/backup-restore','/api/owner/auto-backup-restore', /* 4.86 */'/api/admin/verify-decide','/api/admin/suspend-user','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/moderation-settings','/api/admin/suspend-user','/api/admin/families/dissolve','/api/admin/families/clear-content','/api/admin/event-delete','/api/admin/event-pause','/api/admin/games','/api/admin/moments/moderate','/api/admin/report-update','/api/owner/ledger-archive481','/api/owner/auto-backup-now488','/api/owner/external-backup-restore488']; /* 4.69 + 4.81 (11) */
 const SENSITIVE_VIEW_418=['/api/admin','/api/admin/full','/api/owner/console448','/api/owner/security-report454','/api/fin/admin/kyc-list439','/api/admin/verify-requests','/api/owner/search','/api/owner/security-center','/api/owner/wallet-reconcile','/api/admin/reports','/api/admin/report-update','/api/owner/overview','/api/owner/grant-log','/api/owner/payment-issues','/api/owner/manual-topup','/api/fin/admin/overview438','/api/fin/admin/kyc-list439','/api/fin/admin/report439','/api/admin/verify-requests','/api/fin/admin/overview-delegate439','/api/admin/games','/api/admin/moderation-settings','/api/owner/gift-stats450','/api/admin/families','/api/admin/moments','/api/admin/reports-period','/api/admin/staff','/api/owner/auto-backup-check','/api/admin/restore-snapshot','/api/admin/stats-extra','/api/owner/security-log471']; /* 4.71 (135) */
 function secGuard417(q,r){
  const p=String(q.originalUrl||q.url||q.path||'').split('?')[0];
@@ -6313,26 +6404,7 @@ app.post('/api/owner/backup-restore',auth,ownerOnly,(q,r)=>{
   if((u.coins!==undefined&&(!Number.isInteger(u.coins)||u.coins<0||u.coins>100000000))||(u.diamonds!==undefined&&(!Number.isInteger(u.diamonds)||u.diamonds<0||u.diamonds>10000000)))
    return r.status(400).json({error:'ملف نسخة غير صالح: أرصدة'});
   ids.add(u.id);names.add(u.username);}
- const _rfB463=restoreFinCheck463(data);if(_rfB463)return r.status(400).json({error:'ملف نسخة غير صالح: سجل مالي فاسد — '+_rfB463});
- const _beforeB463={};for(const u of db.users)_beforeB463[u.id]={coins:u.coins||0,diamonds:u.diamonds||0};
- try{const snap=JSON.parse(JSON.stringify(db));delete snap.sessions;delete snap.sessionMeta;delete snap.pushTokens467;delete snap.secBackups455; /* 4.67 */
-  global._preRestoreSnapshot={at:Date.now(),by:q.user.id,data:snap};
-  /* snapshot stays in memory only — never plaintext on disk */}catch(e){return r.status(500).json({error:'تعذر أخذ لقطة قبل الاستعادة — أُلغيت الاستعادة حمايةً لبياناتك'});} /* 4.86 */
- for(const u of data.users)if(u.id!==q.user.id)u.isAdmin=false;
- delete data.staffPerms439;delete data.staffRoles;
- const _ownCurB=byId(q.user.id),_ownNewB=data.users.find(u=>u.id===q.user.id);
- if(_ownCurB&&_ownNewB){_ownNewB.pass=_ownCurB.pass;_ownNewB.totpEnabled=_ownCurB.totpEnabled;_ownNewB.totpSecret=_ownCurB.totpSecret;_ownNewB.totpPending=null;_ownNewB.backupCodesHash=_ownCurB.backupCodesHash;}
- const keepSessions=db.sessions,keepMeta=db.sessionMeta,keepFirst=db.firstAdminId,keepStaffPerms=db.staffPerms439,keepStaffRoles=db.staffRoles,keepProc=db.processedReqs,keepSec=db.securityLog,keepAnchor471=db.secAnchor471,keepKill=db.killSwitches;const keepBal470=db.balanceLog,keepAdm470=db.adminLog,keepGrant470=db.grantLog,keepArc481=db.ledgerArchive481; /* 4.70 (130): الاستعادة لا تمحو سجلات المال/الصلاحيات */
- delete data.sessions;delete data.sessionMeta;delete data.pushTokens467; /* 4.67 */
- db=Object.assign({users:[],sessions:{},rooms:[],reports:[],dms:[],orders:[],gifts:[],seq:1000,roomSeq:0},data);
- db.sessions=keepSessions;db.sessionMeta=keepMeta;db.staffPerms439=keepStaffPerms;db.staffRoles=keepStaffRoles;db.processedReqs=keepProc;db.securityLog=keepSec;db.secAnchor471=keepAnchor471;db.killSwitches=keepKill;db.balanceLog=keepBal470;db.adminLog=keepAdm470;db.grantLog=keepGrant470;db.ledgerArchive481=keepArc481; /* 4.81 (9): الاستعادة لا تمحو أرشيف الدفتر */
- db.seq=Math.max(db.seq||0,...db.users.map(u=>u.id),1000);
- db.firstAdminId=keepFirst||q.user.id;
- normalizeDb();if(typeof rebuildRooms==='function')rebuildRooms();if(typeof ensureExt==='function')ensureExt(true);
- for(const k in db.sessions)if(k!==tokHash(q.token)){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}for(const sk of io.sockets.sockets.values())if(sk.data.tokenHash&&sk.data.tokenHash!==tokHash(q.token)){try{sk.emit('forceLogout',{reason:'استُعيدت نسخة احتياطية — سجل دخولك من جديد 🔐'});}catch(e){}sk.disconnect(true);}
-  secLog417('backup-restore',q.user.id,q.user.id,'استعادة نسخة مشفرة ('+db.users.length+' مستخدم) — '+reason,q.ip,'high');
- restoreLedger463(_beforeB463,q.user.name,reason);logAdmin(q.user,'backup-restore','users='+db.users.length+' | '+reason);save();broadcastRooms();
- r.json({ok:true,users:db.users.length,exportedAt:j.exportedAt||null});});
+ return doRestore485(q,r,data,{exportedAt:j.exportedAt||null}); /* 4.88 (8/9): نفس مسار الاستعادة الذرية بلقطة دائمة */});
 /* --- owner security center + kill switches --- */
 app.get('/api/owner/security-log471',auth,ownerOnly,(q,r)=>{ /* 4.71 (135): ترقيم/فلترة/تصدير سجل الأمان للمالك فقط */
  const offset=Math.max(0,Math.min(10000,+q.query.offset||0));
@@ -7449,6 +7521,8 @@ function envWarnings480(){ /* 4.80: تحذير مالك عند غياب مفات
  const ownRaw=String(process.env.APP_OWNER_USERNAME||process.env.OWNER_USERNAME||'').trim(),own=ownerEnv476();
  const ownUser=own?(db.users||[]).find(u=>u.username===own):null;
  return [
+  {key:'DB_ENC_REQUIRED',ok:!DB_ENC_REQUIRED488||dbk.length>=16,text:DB_ENC_REQUIRED488?(dbk.length>=16?'مفعّل والمفتاح مضبوط — التشفير إلزامي ✅':'مفعّل والمفتاح غائب/قصير — الخادم يرفض الإقلاع 🔴'):'غير مفعّل — التشفير اختياري؛ فعّله DB_ENC_REQUIRED=1 بعد ضبط المفتاح وحفظه بأمان'},
+  {key:'DB_CAS484',ok:true,text:process.env.DB_CAS484==='1'?'مفعّل — حفظ مشروط بالمراجعة ويعمل مع التشفير (غلاف v2) ✅':'غير مفعّل — آخر كاتب يفوز عند تعدد النسخ ⚠️ فعّله DB_CAS484=1 بعد التحقق'},
   {key:'DB_ENC_KEY',ok:dbk.length>=16,text:dbk.length>=16?'مضبوط — القاعدة مشفرة عند التخزين ✅':dbk?'قصير (أقل من 16) — التشفير متوقف ⚠️ اضبطه 16+ حرفًا في Render Environment':'غير مضبوط — القاعدة JSON صريح ⚠️ اضبطه في Render Environment واحفظه بأمان أولًا: فقدانه بعد التفعيل يعني فقدان البيانات'},
   {key:'FIN_ENC_KEY',ok:!!fin,text:fin?'مضبوط ✅':'غير مضبوط ⚠️ تشفير المالية يقع على بديل/مفتاح داخل القاعدة — اضبطه في Render Environment'},
   {key:'TOTP_ENC_KEY',ok:!!totp,text:totp?'مضبوط ✅':'غير مضبوط ⚠️ سر التحقق بخطوتين يقع على مفتاح بديل — اضبطه في Render Environment'},
@@ -7557,6 +7631,12 @@ app.get('/api/owner/auto-backup-check',auth,ownerOnly,(q,r)=>{ /* 4.67: فحص �
   r.json({ok:Array.isArray(j.users)&&j.users.length>0,at:b.at,bytes:b.bytes,users:(j.users||[]).length,note:'النسخة الدورية تنفك وسليمة — لكنها داخل نفس القاعدة؛ نزّل نسخة مشفرة وخزّنها خارجيًا'});
  }catch(e){r.json({ok:false,at:b.at,note:'تعذر فك النسخة الدورية — المفتاح تغيّر أو النسخة تالفة'});}});
 
+app.post('/api/owner/auto-backup-now488',auth,ownerOnly,(q,r)=>{ /* 4.88 (10): تشغيل النسخة الدورية الآن وفحصها */
+ if(!stepUpOk417(q))return r.status(403).json({error:'تأكيد حساس مطلوب',needStepUp:true});
+ const ok=autoBackup455();
+ const b=(db.secBackups455||[])[0];
+ r.status(ok?200:400).json({ok:!!ok,at:b?b.at:null,restoreChecked:!!(b&&b.restoreChecked),
+  note:ok?'نسخة دورية مشفرة أُنشئت وفُحص فكها — داخل نفس القاعدة':'تعذرت النسخة الدورية — غالبًا مفتاح بيئة غائب (FIN_ENC_KEY/DB_ENC_KEY)'});});
 /* ===== 4.82.0 الدفعة الثانية: أرشفة الدفتر + أرباح المضيف لكل غرفة ===== */
 function ledgerArchive481(){
  if(!db.ledgerArchive481||typeof db.ledgerArchive481!=='object')
@@ -7754,6 +7834,19 @@ async function externalBackup484(){
 app.post('/api/owner/migration484/external-backup',auth,ownerOnly,async(q,r)=>{
  if(!stepUpOk417(q))return r.status(403).json({error:'تأكيد حساس مطلوب'});
  const out=await externalBackup484();r.status(out.ok?200:400).json(out);});
+app.post('/api/owner/external-backup-restore488',auth,ownerOnly,async(q,r)=>{ /* 4.88 (10): استعادة حمولة النسخة الخارجية نفسها */
+ if(!stepUpOk417(q))return r.status(403).json({error:'تأكيد حساس مطلوب',needStepUp:true});
+ const k=process.env.FIN_ENC_KEY||process.env.DB_ENC_KEY||'';
+ if(k.length<16)return r.status(400).json({error:'مفتاح البيئة غير مضبوط — ما تنفك النسخة الخارجية'});
+ let plain;try{const key=crypto.createHash('sha256').update(k).digest();
+  const d=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(q.body.iv||'','base64'));
+  d.setAuthTag(Buffer.from(q.body.tag||'','base64'));
+  plain=Buffer.concat([d.update(Buffer.from(q.body.data||'','base64')),d.final()]).toString('utf8');
+ }catch(e){return r.status(400).json({error:'تعذر فك النسخة الخارجية — المفتاح أو الملف غلط'});}
+ if(q.body.sha256&&crypto.createHash('sha256').update(plain).digest('hex')!==String(q.body.sha256))
+  return r.status(400).json({error:'بصمة النسخة الخارجية غير مطابقة — مرفوضة'});
+ let data;try{data=JSON.parse(plain);}catch(e){return r.status(400).json({error:'ملف نسخة خارجية غير صالح'});}
+ return doRestore485(q,r,data,{external:true});});
 if((process.env.BACKUP484_URL||'').trim())
  setInterval(()=>{externalBackup484().catch(()=>{});},24*3600*1000).unref?.();
 /* (8) محوّل SFU (LiveKit) بمفاتيح البيئة فقط — معطّل افتراضيًا وMesh يبقى كما هو */
