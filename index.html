@@ -2,7 +2,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>ملتقى الأحبة</title><link rel="manifest" href="/manifest.json"><meta name="theme-color" content="#341c63">
 <link rel="icon" href="/icon-512.png"><link rel="apple-touch-icon" href="/icon-512.png">
-<script src="/socket.io/socket.io.js"></script>
+<script src="/socket.io/socket.io.min.js"></script><!-- 4.82 (14): مكتبة مصغرة -->
 <style>
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 :root{--bg:#f6f4fb;--card:#fff;--text:#1c1430;--mut:#7a7390;--acc:#f5c518;--pur:#341c63;--line:#e7e2f2}
@@ -1592,7 +1592,7 @@ if(tools){const b=document.createElement('button');b.textContent='🎲 لودو'
 <script>
 /* ===== v4 comprehensive client extension (23 Dec 2026) ===== */
 (function(){
-const APP_VERSION='4.81.0';
+const APP_VERSION='4.82.0';
 const st=document.createElement('style');st.textContent=
 '.nav button{font-size:11px}.view h3{margin:14px 0 8px}'+
 '#chatInput{resize:none;max-height:110px;overflow:auto;border-radius:18px!important;flex:1;min-width:0;padding:10px 12px;background:rgba(255,255,255,.12);color:#fff;border:1px solid rgba(255,255,255,.25)}'+
@@ -1730,11 +1730,13 @@ window.loadConversations=async function(){
  const box=document.getElementById('convBox');if(!box)return;
  if(!me){box.innerHTML='<p class="mut">سجل دخولك</p>';return;}
  try{const j=await api('/api/conversations');
-  box.innerHTML=(j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div><div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+'<div class="mut">'+esc(g.last||'')+'</div></div><button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\''+g.groupId+'\')">'+(g.muted?'🔔':'🔕')+'</button></div>').join('')+
+  box.innerHTML=((j.groupInvites||[]).map(iv=>'<div class="card row"><div class="avatar" style="background:#b45309">✉️</div><div class="grow"><b>دعوة لمجموعة '+esc(iv.groupName)+'</b><div class="mut">من '+esc(iv.fromName)+' • '+iv.membersCount+' عضو</div></div><button class="small" onclick="decideGroupInvite482(\''+iv.id+'\',1)">قبول</button><button class="small2" onclick="decideGroupInvite482(\''+iv.id+'\',0)">رفض</button><button class="small2" onclick="decideGroupInvite482(\''+iv.id+'\',-1)">حظر</button></div>').join('')+j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div><div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+'<div class="mut">'+esc(g.last||'')+'</div></div><button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\''+g.groupId+'\')">'+(g.muted?'🔔':'🔕')+'</button></div>').join('')+
    j.conversations.map(c=>'<div class="card row"><div class="avatar" style="background:#341c63">'+esc((c.name||'?')[0])+'</div><div class="grow"><b>'+esc(c.name)+'</b>'+(c.unread?' <span class="badge">'+c.unread+'</span>':'')+'<div class="mut">'+esc(c.last||'')+'</div></div><button class="small" onclick="openDmRead('+c.userId+',\''+dmArg(c.name)+'\')">فتح</button><button class="small2" onclick="muteChatV4(\'u'+c.userId+'\')">'+(c.muted?'🔔':'🔕')+'</button></div>').join(''))
    ||'<p class="mut">لا محادثات بعد</p>';
  }catch(e){box.innerHTML='<p class="mut">'+esc(e.message)+'</p>';}
 };
+window.decideGroupInvite482=async(id,act)=>{try{await api('/api/group-invites/decide',{id,accept:act===1,block:act===-1});
+ toast(act===1?'انضممت للمجموعة 👥':act===-1?'رفضت وحظرت الداعي 🚫':'رفضت الدعوة');loadConversations();}catch(e){toast(e.message);}}; /* 4.82 (7) */
 window.muteChatV4=async key=>{try{const j=await api('/api/dms/mute',{key});if(me)me.mutedChats=j.mutedChats||[];toast(j.muted?'كتمت المحادثة 🔕':'فكيت الكتم 🔔');loadConversations();}catch(e){toast(e.message);}};
 window.openDmRead=async(id,name)=>{openDm(id,name);
  try{await api('/api/dms/read',{id});const j=await api('/api/dms/'+id);
@@ -1745,12 +1747,12 @@ window.createGroupUI=async function(){
  let friends=[];try{const j=await api('/api/friends');friends=j.friends;}catch(e){}
  panel('<h3>👥 مجموعة جديدة</h3><input id="grpName" class="field" placeholder="اسم المجموعة">'+
   (friends.length?friends.map(f=>'<label class="chk" style="display:block;padding:6px 0"><input type="checkbox" class="grpMember" value="'+f.id+'"> '+esc(f.name)+'</label>').join(''):'<p class="mut">لا أصدقاء بعد، أضف أصدقاء أول</p>')+
-  '<button class="btn" onclick="createGroupGo()">إنشاء</button>');
+  '<p class="mut">الأعضاء يُدعون أولًا ولا ينضمون إلا بقبولهم ✉️</p><button class="btn" onclick="createGroupGo()">إنشاء ودعوة</button>'); /* 4.82 (7) */
 };
 window.createGroupGo=async function(){
  const ids=[...document.querySelectorAll('.grpMember:checked')].map(x=>+x.value);
  try{const j=await api('/api/groups/create',{name:document.getElementById('grpName').value,memberIds:ids});
-  closePanel();toast('انشأت المجموعة 👥');loadConversations();openGroup(j.group.id,j.group.name);
+  closePanel();toast('انشأت المجموعة وأُرسلت الدعوات 👥');loadConversations();openGroup(j.group.id,j.group.name); /* 4.82 (7) */
  }catch(e){toast(e.message);}};
 let curGroup=null;
 window.openGroup=async function(id,name){
@@ -2252,11 +2254,12 @@ window.groupManageV5=async function(){
   panel('<h3>👥 أعضاء '+esc(j.group.name)+'</h3>'+
    j.group.members.map(u=>'<div class="ordRow"><span>'+esc(u.name)+' ID '+u.id+(u.id===j.group.createdBy?' 👑':'')+'</span>'+
     (j.group.createdBy===(me&&me.id)&&u.id!==me.id?'<button class="small2" onclick="groupRemoveV5('+u.id+')">إزالة</button>':'')+'</div>').join('')+
-   '<input id="grpAddId" class="field" placeholder="ID عضو للإضافة"><button class="btn2" onclick="groupAddV5()">إضافة عضو</button>'+
+   ((j.group.pendingInvites&&j.group.pendingInvites.length)?'<p class="mut">دعوات معلقة: '+j.group.pendingInvites.map(iv=>esc(iv.name)+' <button class="small2" onclick="groupCancelInvite482(\''+iv.id+'\')">إلغاء</button>').join(' • ')+'</p>':'')+'<input id="grpAddId" class="field" placeholder="ID عضو لدعوته"><button class="btn2" onclick="groupAddV5()">دعوة عضو</button>'+ /* 4.82 (7) */
    '<input id="grpNewName" class="field" placeholder="اسم جديد للمجموعة"><button class="btn2" onclick="groupRenameV5()">تغيير الاسم</button>'+
    '<button class="btn2" onclick="groupLeaveV5()">🚪 مغادرة المجموعة</button>');
  }catch(e){toast(e.message);}};
-window.groupAddV5=async()=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'add',userId:+$id('grpAddId').value});toast('انضاف العضو 👥');groupManageV5();}catch(e){toast(e.message);}};
+window.groupAddV5=async()=>{try{const j=await api('/api/groups/manage',{groupId:curGroup.id,action:'add',userId:+$id('grpAddId').value});toast(j.alreadyPending?'الدعوة مرسلة أصلًا ✉️':'أُرسلت الدعوة، ينضم إذا قبل 👥');groupManageV5();}catch(e){toast(e.message);}}; /* 4.82 (7) */
+window.groupCancelInvite482=async id=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'cancel-invite',inviteId:id});toast('أُلغيت الدعوة');groupManageV5();}catch(e){toast(e.message);}}; /* 4.82 (7) */
 window.groupRemoveV5=async id=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'remove',userId:id});groupManageV5();}catch(e){toast(e.message);}};
 window.groupRenameV5=async()=>{try{await api('/api/groups/manage',{groupId:curGroup.id,action:'rename',name:$id('grpNewName').value});toast('تغير الاسم ✓');closePanel();loadConversations();}catch(e){toast(e.message);}};
 window.groupLeaveV5=async()=>{if(!confirm('مغادرة المجموعة؟'))return;
@@ -2531,7 +2534,7 @@ window.loadConversations=async function(){
  const box=$id('convBox');if(!box||!me)return _loadConversationsV6&&_loadConversationsV6();
  try{const j=await api('/api/conversations');
   const when=at=>at?new Date(at).toLocaleString('ar',{day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}):'';
-  box.innerHTML=(j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div>'+
+  box.innerHTML=((j.groupInvites||[]).map(iv=>'<div class="card row"><div class="avatar" style="background:#b45309">✉️</div><div class="grow"><b>دعوة لمجموعة '+esc(iv.groupName)+'</b><div class="mut">من '+esc(iv.fromName)+' • '+iv.membersCount+' عضو</div></div><button class="small" onclick="decideGroupInvite482(\''+iv.id+'\',1)">قبول</button><button class="small2" onclick="decideGroupInvite482(\''+iv.id+'\',0)">رفض</button><button class="small2" onclick="decideGroupInvite482(\''+iv.id+'\',-1)">حظر</button></div>').join('')+j.groups.map(g=>'<div class="card row"><div class="avatar" style="background:#7c3aed">👥</div>'+
     '<div class="grow"><b>'+esc(g.name)+'</b>'+(g.unread?' <span class="badge">'+g.unread+'</span>':'')+
     '<div class="mut">'+esc(g.last||'')+'</div><div class="mut" style="font-size:11px">'+when(g.at)+'</div></div>'+
     '<button class="small" onclick="openGroup(\''+g.groupId+'\',\''+esc(g.name)+'\')">فتح</button>'+
@@ -7816,7 +7819,7 @@ setInterval(()=>{
  function build(){
   var top=document.querySelector('#appView .top b');
   if(top&&!document.getElementById('verChip442')){
-   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.81.0';top.appendChild(v);}
+   var v=document.createElement('span');v.id='verChip442';v.textContent='إصدار 4.82.0';top.appendChild(v);}
   var home=document.getElementById('v-home');
   if(home&&!document.getElementById('homeFin442')){
    var g=document.createElement('div');g.id='homeFin442';
@@ -8126,7 +8129,7 @@ setInterval(()=>{
   if(back&&back.nextSibling)sec.insertBefore(b,back.nextSibling);else sec.appendChild(b);
  }
  function refresh444(){
-  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.81.0';
+  var chip=document.getElementById('verChip442');if(chip)chip.textContent='إصدار 4.82.0';
   var nav=document.querySelector('.nav443');
   if(nav&&!nav.dataset.acc444){
    nav.dataset.acc444='1';
@@ -8610,7 +8613,7 @@ setInterval(()=>{
  function fix447(){
   /* شارة الإصدار */
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.81.0')chip.textContent='إصدار 4.81.0';
+  if(chip&&chip.textContent!=='إصدار 4.82.0')chip.textContent='إصدار 4.82.0';
   document.querySelectorAll('.accHead443 .bell443,.accHead443 .gear443').forEach(function(b){
    if(typeof me!=='undefined'&&!me&&!b.dataset.fix447){b.dataset.fix447='1';
     b.onclick=function(){goLogin447();};}});
@@ -9024,7 +9027,7 @@ setInterval(()=>{
  };
  function fix448(){
   var chip=document.getElementById('verChip442');
-  if(chip&&chip.textContent!=='إصدار 4.81.0')chip.textContent='إصدار 4.81.0';
+  if(chip&&chip.textContent!=='إصدار 4.82.0')chip.textContent='إصدار 4.82.0';
   if(!isAdm448()){
    var bar=document.getElementById('ownerBox448');
    if(bar)bar.remove();
@@ -10353,7 +10356,7 @@ setInterval(()=>{
    var mine=(typeof lastSync!=='undefined'&&lastSync&&lastSync.users&&typeof socket!=='undefined')
     ?lastSync.users.find(function(x){return x.id===socket.id;}):null;
    var track=(typeof stream!=='undefined'&&stream)?stream.getAudioTracks()[0]:null;
-   var head='<p>الإصدار 4.81.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
+   var head='<p>الإصدار 4.82.0 • الخادم: '+((typeof socket!=='undefined'&&socket&&socket.connected)?'متصل ✅':'مقطوع ❌')
     +'<br>مقعدي: '+((typeof mySeat!=='undefined'&&mySeat!==null)?(mySeat+1):'مستمع')
     +' • حالة مايكي عند الخادم: '+esc475(mine?mine.micState:'—')
     +'<br>مايكي المحلي: '+(track?(track.readyState+(track.enabled?' • مفتوح':' • مكتوم')+(track.muted?' • صامت من الجهاز':'')):'غير مفتوح')
@@ -10408,7 +10411,7 @@ setInterval(()=>{
 
 
 <script>
-/* ===== 4.81.0 الدفعة الثانية: مباشر أولًا + جودة تكيفية + مؤثرات هدايا ===== */
+/* ===== 4.82.0 الدفعة الثانية: مباشر أولًا + جودة تكيفية + مؤثرات هدايا ===== */
 (function(){
  /* 4.81 (6): Opus DTX/FEC في SDP — صمت بلا إرسال كامل وتصحيح فقد الحزم */
  window.tuneSdp481=function(sdp){
@@ -10534,5 +10537,19 @@ setInterval(()=>{
 })();
 </script>
 
+<script>
+/* 4.82 (14): صور كسولة دائمًا حتى المضافة لاحقًا، ورسم قوائم الرسائل/الاكتشاف عند الحاجة فقط — بلا تغيير تصميم */
+(function(){
+ var st=document.createElement('style');
+ st.textContent='#convBox .card,#discBox .card{content-visibility:auto;contain-intrinsic-size:auto 72px}';
+ document.head.appendChild(st);
+ function lazy482(root){try{(root.querySelectorAll?root.querySelectorAll('img:not([loading])'):[]).forEach(function(im){im.loading='lazy';im.decoding='async';});}catch(e){}}
+ lazy482(document);
+ if(window.MutationObserver){var pend482=false;
+  new MutationObserver(function(){if(pend482)return;pend482=true;
+   (window.requestIdleCallback||function(f){setTimeout(f,200);})(function(){pend482=false;lazy482(document);});})
+   .observe(document.body,{childList:true,subtree:true});}
+})();
+</script>
 </body>
 </html>
