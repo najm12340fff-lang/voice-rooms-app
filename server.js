@@ -2713,7 +2713,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.91.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.92.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
