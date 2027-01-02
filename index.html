@@ -10796,5 +10796,24 @@ setInterval(()=>{
  socket.on('micDenied',function(){queued=false;var b=document.getElementById('micReqBtn');if(b)b.textContent='✋ اطلب المايك';});
  var b=document.getElementById('micReqBtn');if(b)b.addEventListener('click',function(e){if(queued){e.stopImmediatePropagation();e.preventDefault();socket.emit('micRequestCancel497');queued=false;b.textContent='✋ اطلب المايك';toast('ألغيت طلب المايك');}},true);}
  setInterval(hook,1000);})();</script>
+<script>
+/* 4.99 (31-35): الحظر وبلاغاتي + لوحة الإدارة الموحدة */
+(function(){
+ function esc499(s){return String(s||'').replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+ window.openMod499=async function(){try{
+  var j=await api('/api/me/moderation499');var sec=await api('/api/me/security499');
+  var html='<h3>🚫 الحظر وبلاغاتي</h3><p class="mut">أدوارك: '+esc499((sec.myRoles||[]).join('، '))+' • جلساتك النشطة: '+(sec.mySessions||0)+'</p>';
+  html+='<b>المحظورون</b>'+((j.blocked||[]).length?j.blocked.map(function(u){return '<div class="agRow493">'+esc499(u.name)+' <button class="btn" onclick="unblock499('+u.id+')">إلغاء الحظر</button></div>';}).join(''):'<p class="mut">لا أحد</p>');
+  html+='<b>بلاغاتي</b>'+((j.myReports||[]).length?j.myReports.map(function(x){return '<div class="agRow493">'+esc499(x.category)+' — '+esc499(x.status)+'</div>';}).join(''):'<p class="mut">لا بلاغات</p>');
+  try{var d=await api('/api/admin/dashboard499');
+   html+='<h3>🛠️ لوحة الإدارة</h3><p class="mut">مستخدمون '+d.users.total+' • غرف '+d.rooms.total+' • وكالات '+d.agencies.active+' نشطة ('+d.agencies.pending+' معلقة) • مضيفون '+d.hosts.active+' • بلاغات مفتوحة '+d.reports.open+' • طلبات دفع '+d.payments.orders+'</p>';}catch(e2){}
+  panel(html);}catch(e){toast('تعذر الفتح');}};
+ window.unblock499=async function(id){await api('/api/me/unblock499','POST',{id:id});openMod499();};
+ var iv=setInterval(function(){var bar=document.getElementById('agencyBar493');
+  if(bar&&!document.getElementById('modBar499')){var b=document.createElement('button');b.id='modBar499';b.className='ownerBar448';
+   b.innerHTML='<span style="font-size:26px">🚫</span><span style="flex:1;text-align:right"><b>الحظر وبلاغاتي</b><br><small>المحظورون وحالة بلاغاتك وأدوارك</small></span>';
+   b.onclick=openMod499;bar.after(b);}},800);setTimeout(function(){clearInterval(iv);},60000);
+})();
+</script>
 </body>
 </html>

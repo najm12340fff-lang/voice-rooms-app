@@ -859,6 +859,7 @@ app.post('/api/block',auth,(q,r)=>{const t=byId(+q.body.id);if(!t||t.id===q.user
   q.user.mutedChats=(q.user.mutedChats||[]).filter(x=>x!=='u'+t.id);t.mutedChats=(t.mutedChats||[]).filter(x=>x!=='u'+q.user.id);
   if(typeof secLog417==='function')secLog417('user-block',q.user.id,t.id,'حظر مستخدم',q.ip,'info');
   try{for(const rm of rooms)if(rm.ownerId===q.user.id)for(const sid of Object.keys(rm.users||{}))if(rm.users[sid].userId===t.id){const sk=io.sockets.sockets.get(sid);if(sk){sk.emit('kicked','انحظرت من الروم 🚫');leaveRoom(sk);}}}catch(e){} /* 4.80: طرد المحظور فعليًا بتمرير socket العضو */}
+ try{modLog499(q.user.id,t.id,q.user.blocked.includes(t.id)?'block':'unblock','');}catch(e){} /* 4.99 (31) */
  save();r.json({blocked:q.user.blocked});});
 app.post('/api/report',auth,(q,r)=>{
  const roomId=clean(q.body.roomId,40)||null;
@@ -887,6 +888,7 @@ app.post('/api/report',auth,(q,r)=>{
  if(_dup)return r.status(400).json({error:'بلّغت عنه أصلًا، الإدارة بتراجعه'});
  if(!reportRate468(q.user))return r.status(429).json({error:'بلاغات كثيرة، انتظر شوي'});
  db.reports.unshift({id:Date.now()+Math.random(),from:q.user.id,fromName:q.user.name,about,roomId,dmMessageId,dmText,roomMessageId,roomText,category:['إساءة','تحرش','سبام','محتوى مخالف','غرفة','أخرى'].includes(q.body.category)?q.body.category:(roomId?'غرفة':'أخرى'),status:'جديد',assignee:null,action:'',reason:clean(q.body.reason,200),at:Date.now(),done:false});trimReports468();
+ try{modLog499(q.user.id,about,'report',clean(q.body.category,30));}catch(e){} /* 4.99 (31) */
  notifyModerators468('بلاغ جديد يحتاج مراجعة 🚩');save();r.json({ok:true});});
 app.post('/api/notifs/read',auth,(q,r)=>{(q.user.notifs||[]).forEach(n=>n.read=true);save();r.json({ok:true});});
 app.get('/api/myrooms',auth,(q,r)=>r.json(db.rooms.filter(x=>x.ownerId===q.user.id).map(x=>({id:x.id,name:x.name,private:!!x.passHash}))));
@@ -1214,7 +1216,7 @@ app.post('/api/admin/set-vip',auth,ownerOnly,(q,r)=>{
   const rm=rooms.find(x=>x.id===sk.data.roomId);if(rm&&rm.users[sk.id]){rm.users[sk.id].vip=v;sync(rm);}}
  notify(t.id,v>0?('صار عندك 👑 VIP'+v):'انشالت عنك شارة VIP','vip');
  r.json({ok:true,user:pub(t)});});
-app.post('/api/admin/report-done',auth,moderatorOrAdmin,(q,r)=>{const x=db.reports.find(v=>v.id===+q.body.id);if(!x)return r.status(404).json({error:'البلاغ غير موجود'});if(x&&(x.about===q.user.id||x.from===q.user.id)&&!isOwnerUser(q.user))return r.status(403).json({error:'ما تقدر تراجع بلاغًا يخصك'});if(x){x.done=true;logAdmin(q.user,'report-done',String(x.id));}save();r.json({ok:true});});
+app.post('/api/admin/report-done',auth,moderatorOrAdmin,(q,r)=>{const x=db.reports.find(v=>v.id===+q.body.id);if(!x)return r.status(404).json({error:'البلاغ غير موجود'});if(x&&(x.about===q.user.id||x.from===q.user.id)&&!isOwnerUser(q.user))return r.status(403).json({error:'ما تقدر تراجع بلاغًا يخصك'});if(x){x.done=true;x.status='تمت المراجعة';logAdmin(q.user,'report-done',String(x.id));try{modLog499(q.user.id,x.about,'report-done',String(x.id));if(x.from&&x.from!==q.user.id)notify(x.from,'بلاغك تمت مراجعته من الإدارة ✅','info');}catch(e){}} /* 4.99 (31) */save();r.json({ok:true});});
 app.post('/api/admin/prune-ownerless-rooms',auth,ownerOnly,(q,r)=>{const removed=pruneOrphanRooms431();if(removed.length){logAdmin(q.user,'prune-ownerless-rooms',removed.map(x=>x.name).join(', '));save();broadcastRooms();}r.json({ok:true,removed:removed.length,rooms:removed});});
 app.post('/api/admin/delete-room',auth,ownerOnly,(q,r)=>{const i=rooms.findIndex(x=>x.id===q.body.id&&!x.fixed);if(i>=0){const rm=rooms[i];io.to(rm.id).emit('kicked','أغلق المشرف الروم');for(const sid of Object.keys(rm.users)){const sk=io.sockets.sockets.get(sid);if(sk)leaveRoom(sk);}rooms.splice(i,1);db.rooms=db.rooms.filter(x=>x.id!==q.body.id);logAdmin(q.user,'delete-room',rm.name);save();broadcastRooms();}r.json({ok:true});});
 
@@ -2733,7 +2735,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.98.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.99.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -6186,7 +6188,7 @@ const FIN_PATHS_417=['/api/gifts/send','/api/support/send','/api/gifts/group','/
  '/api/owner/grant','/api/owner/revoke','/api/owner/wallet-adjust','/api/admin/balance','/api/owner/manual-topup/decide',
  '/api/admin/store/refund','/api/owner/payment-refund','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete',
  '/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/set-vip','/api/admin/vip-grant','/api/manual-topup/request','/api/owner/gift-reverse','/api/daily','/api/tasks/claim','/api/events/answer','/api/admin-events/claim','/api/fin/withdraw438','/api/fin/transfer439','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/settings438','/api/fin/kyc439','/api/fin/admin/kyc-decide439','/api/fin/withdraw-cancel440','/api/manual-topup/cancel','/api/store/order','/api/store/order/cancel','/api/owner/manual-topup/settings','/api/admin/staff-role','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/event-save','/api/admin/task-cfg439','/api/admin/level-cfg439'];
-const OWNER_SENSITIVE_417=['/api/admin/balance','/api/owner/wallet-adjust','/api/admin/set-vip','/api/admin/vip-grant','/api/admin/set-admin','/api/admin/staff-role','/api/admin/staff-perms439','/api/admin/delete-user','/api/admin/delete-room','/api/rooms/owner-delete','/api/admin/prune-ownerless-rooms','/api/admin/stop-room','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/content-save','/api/admin/content-delete','/api/owner/gift-reverse','/api/owner/security/kill','/api/owner/security/force-logout-user','/api/admin/announce','/api/rooms/transfer-owner','/api/admin/app-settings','/api/admin/edit-user','/api/admin/task-cfg439','/api/admin/level-cfg439','/api/admin/family-edit439','/api/admin/pin-room439','/api/admin/set-verified','/api/admin/host-badge','/api/owner/backup-encrypted','/api/admin/backup','/api/admin/restore','/api/owner/restore','/api/fin/admin/settings438','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/kyc-decide439','/api/owner/manual-topup/settings','/api/owner/manual-topup/decide','/api/manual-topup/decide','/api/owner/grant','/api/owner/revoke','/api/admin/restore-rollback','/api/admin/store/refund','/api/owner/payment-refund','/api/owner/backup-decrypt-check','/api/owner/backup-restore','/api/owner/auto-backup-restore', /* 4.86 */'/api/admin/verify-decide','/api/admin/suspend-user','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/moderation-settings','/api/admin/suspend-user','/api/admin/families/dissolve','/api/admin/families/clear-content','/api/admin/event-delete','/api/admin/event-pause','/api/admin/games','/api/admin/moments/moderate','/api/admin/report-update','/api/owner/ledger-archive481','/api/owner/auto-backup-now488','/api/owner/external-backup-restore488']; /* 4.69 + 4.81 (11) */
+const OWNER_SENSITIVE_417=['/api/admin/balance','/api/owner/wallet-adjust','/api/admin/set-vip','/api/admin/vip-grant','/api/admin/set-admin','/api/admin/staff-role','/api/admin/staff-perms439','/api/admin/delete-user','/api/admin/delete-room','/api/rooms/owner-delete','/api/admin/prune-ownerless-rooms','/api/admin/stop-room','/api/admin/gift-save','/api/admin/gift-delete','/api/admin/gift-restore451','/api/admin/gift-move451','/api/admin/gift-override439','/api/admin/package-price','/api/owner/package-save','/api/owner/package-delete','/api/admin/shop-save','/api/owner/item-save','/api/owner/item-visibility','/api/admin/shop-delete','/api/admin/content-save','/api/admin/content-delete','/api/owner/gift-reverse','/api/owner/security/kill','/api/owner/security/force-logout-user','/api/admin/announce','/api/rooms/transfer-owner','/api/admin/app-settings','/api/admin/edit-user','/api/admin/task-cfg439','/api/admin/level-cfg439','/api/admin/family-edit439','/api/admin/pin-room439','/api/admin/set-verified','/api/admin/host-badge','/api/owner/backup-encrypted','/api/admin/backup','/api/admin/restore','/api/owner/restore','/api/fin/admin/settings438','/api/fin/admin/withdraw-decide438','/api/fin/admin/earn-decide439','/api/fin/admin/earnings-approve438','/api/fin/admin/kyc-decide439','/api/owner/manual-topup/settings','/api/owner/manual-topup/decide','/api/manual-topup/decide','/api/owner/grant','/api/owner/revoke','/api/admin/restore-rollback','/api/admin/store/refund','/api/owner/payment-refund','/api/owner/backup-decrypt-check','/api/owner/backup-restore','/api/owner/auto-backup-restore', /* 4.86 */'/api/admin/verify-decide','/api/admin/suspend-user','/api/owner/manual-topup/reverse441','/api/admin/store/settle-pending','/api/admin/moderation-settings','/api/admin/suspend-user','/api/admin/families/dissolve','/api/admin/families/clear-content','/api/admin/event-delete','/api/admin/event-pause','/api/admin/games','/api/admin/moments/moderate','/api/admin/report-update','/api/owner/ledger-archive481','/api/owner/auto-backup-now488','/api/owner/external-backup-restore488','/api/admin/agencies/settings494'] /* 4.99 (34): قرارات الوكالات الحساسة بتحقق إضافي (المسارات ذات المعرف تُفحص بنمط أدناه) */; /* 4.69 + 4.81 (11) */
 const SENSITIVE_VIEW_418=['/api/admin','/api/admin/full','/api/owner/console448','/api/owner/security-report454','/api/fin/admin/kyc-list439','/api/admin/verify-requests','/api/owner/search','/api/owner/security-center','/api/owner/wallet-reconcile','/api/admin/reports','/api/admin/report-update','/api/owner/overview','/api/owner/grant-log','/api/owner/payment-issues','/api/owner/manual-topup','/api/fin/admin/overview438','/api/fin/admin/kyc-list439','/api/fin/admin/report439','/api/admin/verify-requests','/api/fin/admin/overview-delegate439','/api/admin/games','/api/admin/moderation-settings','/api/owner/gift-stats450','/api/admin/families','/api/admin/moments','/api/admin/reports-period','/api/admin/staff','/api/owner/auto-backup-check','/api/admin/restore-snapshot','/api/admin/stats-extra','/api/owner/security-log471']; /* 4.71 (135) */
 function secGuard417(q,r){
  const p=String(q.originalUrl||q.url||q.path||'').split('?')[0];
@@ -6236,7 +6238,7 @@ function secGuard417(q,r){
   r.status(503).json({error:'الهدايا موقوفة مؤقتًا من المالك'});return true;}
  /* step-up on sensitive owner/admin ops: TOTP if enabled, else account password.
     Only enforced for admin/owner actors; others get the route's own 403. */
- const _sensitive=(q.method==='POST'&&OWNER_SENSITIVE_417.includes(p))||(q.method==='GET'&&p==='/api/admin/backup');
+ const _sensitive=(q.method==='POST'&&(OWNER_SENSITIVE_417.includes(p)||/^\/api\/admin\/agencies\/(\d+\/(decide|manager|rates494)|withdrawals\/[^/]+\/decide494)$/.test(p))) /* 4.99 (34) */||(q.method==='GET'&&p==='/api/admin/backup');
  if(_sensitive&&_u&&(_u.isAdmin||isOwnerUser(_u)||(db.staffRoles||{})[_u.id]||((db.staffPerms439||{})[_u.id]||[]).length||['/api/rooms/transfer-owner','/api/admin/delete-room'].includes(p))){ /* 4.69: مشرف الإدارة أيضًا بتأكيد إضافي */
   /* app-settings identity check and edit-user non-money edits stay usable for admins without step-up only if no identity/money change */
   const _light=(p==='/api/admin/app-settings'&&!(q.body&&(q.body.appName!==undefined||q.body.logoEmoji!==undefined||q.body.logoImage!==undefined)))
@@ -8570,6 +8572,66 @@ app.get('/api/support/history496',auth,(q,r)=>{const per=period496(q);
   supporters:supportersOf(g=>rows.includes(g)).slice(0,20),
   history:rows.slice(0,100).map(pub)});});
 
+
+
+/* ===== 4.99.0 أمر45 دفعة7 (31-35): حظر/بلاغات بسجل، لوحة إدارة موحدة، فصل أدوار، حماية مالك، حماية جلسات ===== */
+function modLog499(actorId,targetId,action,detail){db.modLog499=Array.isArray(db.modLog499)?db.modLog499:[];
+ db.modLog499.unshift({id:Date.now()+Math.random(),actorId,targetId:targetId||null,action,detail:clean(detail,120),at:Date.now()});
+ if(db.modLog499.length>2000)db.modLog499.length=2000;}
+function rolesOf499(u){const roles=['member'];
+ if(isOwnerUser(u))roles.push('owner');else if(u.isAdmin)roles.push('generalAdmin');
+ if((db.rooms||[]).some(rm=>rm.ownerId===u.id))roles.push('roomOwner');
+ if((db.agencies493||[]).some(a=>a.managerId===u.id&&['pending','active','suspended'].includes(a.status)))roles.push('agencyManager');
+ if((db.agencyHosts494||[]).some(h=>h.userId===u.id&&h.status==='active'))roles.push('host');
+ return roles;}
+/* 31: المحظورون وبلاغاتي وسجل إجراءاتي */
+app.get('/api/me/moderation499',auth,(q,r)=>{ensureExt();
+ r.json({blocked:(q.user.blocked||[]).map(id=>{const u=byId(id);return u?{id:u.id,name:u.name,username:u.username}:null;}).filter(Boolean),
+  myReports:(db.reports||[]).filter(x=>x.from===q.user.id).slice(0,50).map(x=>({id:x.id,about:x.about,category:x.category,status:x.done?'تمت المراجعة':(x.status||'جديد'),at:x.at})),
+  myLog:(db.modLog499||[]).filter(x=>x.actorId===q.user.id).slice(0,50)});});
+app.post('/api/me/unblock499',auth,(q,r)=>{const t=byId(+q.body.id);if(!t)return r.status(400).json({error:'غير موجود'});
+ q.user.blocked=(q.user.blocked||[]).filter(x=>x!==t.id);modLog499(q.user.id,t.id,'unblock','');
+ if(typeof secLog417==='function')secLog417('user-unblock',q.user.id,t.id,'إلغاء حظر مستخدم',q.ip,'info');
+ save();r.json({ok:true,blocked:q.user.blocked});});
+app.get('/api/admin/mod-log499',auth,admin,(q,r)=>r.json({log:(db.modLog499||[]).slice(0,200)}));
+/* 32: لوحة إدارة رئيسية موحدة — التفاصيل المالية الفردية للمالك فقط */
+app.get('/api/admin/dashboard499',auth,admin,(q,r)=>{ensureExt();const own=isOwnerUser(q.user);
+ const orders=db.orders||[],wd=db.withdrawals438||[],hosts=db.agencyHosts494||[],ags=db.agencies493||[];
+ r.json({version:APP_VERSION,isOwner:own,
+  users:{total:db.users.length,admins:db.users.filter(u=>u.isAdmin).length,suspended:db.users.filter(u=>u.suspended).length,
+   recent:db.users.slice().sort((a,b)=>(b.created||0)-(a.created||0)).slice(0,10).map(u=>({id:u.id,name:u.name,username:u.username,created:u.created}))},
+  rooms:{total:(db.rooms||[]).length,live:rooms.length,recent:(db.rooms||[]).slice(-10).map(rm=>({id:rm.id,name:rm.name,ownerId:rm.ownerId}))},
+  agencies:{total:ags.length,active:ags.filter(a=>a.status==='active').length,pending:ags.filter(a=>a.status==='pending').length,
+   list:ags.slice(0,20).map(a=>({id:a.id,name:a.name,status:a.status,managerId:a.managerId}))},
+  hosts:{total:hosts.length,active:hosts.filter(h=>h.status==='active').length,pending:hosts.filter(h=>h.status==='pending').length},
+  wallets:own?{coinsTotal:db.users.reduce((a,u)=>a+(+u.coins||0),0),diamondsTotal:db.users.reduce((a,u)=>a+(+u.diamonds||0),0),
+   top:db.users.slice().sort((a,b)=>(b.coins||0)-(a.coins||0)).slice(0,10).map(u=>({id:u.id,name:u.name,coins:u.coins,diamonds:u.diamonds}))}
+   :{note:'تفاصيل المحافظ للمالك فقط'},
+  payments:{orders:orders.length,paid:orders.filter(o=>o.status==='paid').length,
+   withdrawals:wd.length,withdrawalsPending:wd.filter(w=>['pending','review','under_review'].includes(w.status)).length,
+   recent:own?orders.slice(0,10).map(o=>({id:o.id,userId:o.userId,amount:o.amount,status:o.status,at:o.at||o.createdAt})):[]},
+  reports:{open:(db.reports||[]).filter(x=>!x.done).length,total:(db.reports||[]).length,
+   recent:(db.reports||[]).slice(0,10).map(x=>({id:x.id,from:x.from,about:x.about,category:x.category,done:!!x.done,at:x.at}))}});});
+/* 33: مصفوفة فصل الأدوار + أدواري المحسوبة خادميًا */
+app.get('/api/roles499',auth,(q,r)=>{ensureExt();r.json({myRoles:rolesOf499(q.user),matrix:{
+ owner:'كل شيء: إدارة عامة، وكالات، مال، صلاحيات — بتحقق إضافي في الحساس',
+ generalAdmin:'إدارة مستخدمين وبلاغات وغرف، بلا مال ولا تعيين صلاحيات ولا وكالات',
+ roomSupervisor:'داخل غرفته فقط وبمنح صريح من صاحب الغرفة، صفر افتراضيًا',
+ agencyManager:'وكالته فقط: مضيفوها ولوحتها، لا يرى وكالة غيره ولا إدارة التطبيق',
+ host:'أرباحه ووكالته المرتبط بها فقط',
+ member:'حسابه وغرفه ومحفظته فقط'}});});
+/* 34: حالة حماية حساب المالك */
+app.get('/api/owner/security499',auth,ownerOnly,(q,r)=>{ensureExt();
+ const mySessions=Object.values(db.sessions||{}).filter(id=>id===q.user.id).length;
+ r.json({totpEnabled:!!q.user.totpEnabled,mySessions,
+  stepUpEnforced:['تعيين/سحب مدير عام','أدوار الموظفين','اعتماد/نقل مدير وكالة','نسب وسحوبات الوكالات','المنح والخصم','حذف مستخدم/غرفة','النسخ والاستعادة'],
+  recentSecurity:(db.securityLog||[]).slice(0,20).map(e=>({type:e.type,detail:e.detail,at:e.at,level:e.level})),
+  note:q.user.totpEnabled?'التحقق بخطوتين مفعّل':'فعّل التحقق بخطوتين من الأمان والخصوصية لحماية أقوى'});});
+/* 35: حالة حماية جلستي */
+app.get('/api/me/security499',auth,(q,r)=>{
+ r.json({myRoles:rolesOf499(q.user),totpEnabled:!!q.user.totpEnabled,
+  mySessions:Object.values(db.sessions||{}).filter(id=>id===q.user.id).length,
+  protections:['جلسة HttpOnly وSameSite','انتهاء تلقائي وإلغاء عند الخروج/تغيير كلمة السر','كشف إعادة استخدام جلسة ملغاة','قفل دخول تصاعدي وحشو بيانات','CSRF وفحص أصل','تحقق صلاحيات خادمي لا إخفاء أزرار','سجل أمني موقّع']});});
 
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */
