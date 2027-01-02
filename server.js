@@ -1124,9 +1124,16 @@ function transferCoins(from,to,amount,rec){
  if(rec.type==='gift'&&typeof taskBump==='function'&&rec.cost>0)taskBump(from,'gift');if(typeof eventActivity==='function')eventActivity(from.id,rec.type==='gift'?5:10);save();
  return true;
 }
+function giftStats496(rec){const to=byId(rec.toId),from=byId(rec.fromId);
+ const roomGifts=rec.roomId?(db.gifts||[]).filter(g=>g.roomId===rec.roomId&&g.status!=='reversed'):[];
+ return{senderCoins:from?from.coins||0:0,recipientEarnPending:to?finReconcile438(to).earnPending:0,
+  recipientGiftValue:(db.gifts||[]).filter(g=>g.toId===rec.toId&&g.status!=='reversed').reduce((a,g)=>a+(g.cost||0),0),
+  roomGiftTotal:roomGifts.reduce((a,g)=>a+(g.cost||0),0),roomGiftCount:roomGifts.length,
+  earnCoins:rec.earnCoins||0,platformCoins:rec.platformCoins||0,agencyCommission:rec.agencyCommission494||0};}
 function emitGiftEvent(rec,roomId){
  const _g=(typeof giftById==='function')?giftById(rec.giftId):null;const payload={fromName:rec.fromName,toName:rec.toName,icon:rec.icon,title:rec.title,cost:rec.cost,qty:rec.qty||1,total:rec.cost,type:rec.type,at:rec.at,animated:!!(_g&&_g.animated),effect:(_g&&_g.effect)||rec.effect||'',rarity:(_g&&_g.rarity)||rec.rarity||'',image:(_g&&_g.image)||rec.image||'',giftId:rec.giftId}; /* 4.81 (13/14) */
- if(roomId&&rooms.some(r=>r.id===roomId))io.to(roomId).emit(rec.type==='support'?'support':'gift',payload);
+ payload.stats496=giftStats496(rec); /* 4.96 (19/20): إحصائيات فورية مع الحدث */
+ if(roomId&&rooms.some(r=>r.id===roomId)){io.to(roomId).emit(rec.type==='support'?'support':'gift',payload);io.to(roomId).emit('giftStats496',payload.stats496);}
  for(const sk of io.sockets.sockets.values())if(sk.data.userId===rec.toId){sk.emit('giftReceived',payload);sk.emit('giftEffect',payload);}
 }
 app.get('/api/gifts',auth,(q,r)=>r.json({
@@ -1152,7 +1159,7 @@ app.post('/api/gifts/send',auth,(q,r)=>{
  if(!transferCoins(q.user,to,g.cost*qty436,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
  addXp(q.user,g.cost>0?10:2);notify(to.id,q.user.name+' أرسل لك هدية '+g.icon+' '+g.title+(g.cost?' ('+g.cost+' كوينز)':''),'gift');
  emitGiftEvent(rec,(rooms.find(x=>x.id===clean(q.body.roomId,40)&&Object.values(x.users).some(u=>u.userId===q.user.id))?clean(q.body.roomId,40):''));if(_gr)sync(_gr);
- r.json({ok:true,coins:q.user.coins||0,gift:rec});
+ r.json({ok:true,coins:q.user.coins||0,gift:rec,stats496:giftStats496(rec)});
 });
 app.post('/api/support/send',auth,(q,r)=>{
  if(idem(q,r))return;
@@ -1170,7 +1177,7 @@ app.post('/api/support/send',auth,(q,r)=>{
  if(!transferCoins(q.user,to,amount,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
  addXp(q.user,Math.min(50,Math.floor(amount/10)));notify(to.id,q.user.name+' دعمك بـ '+amount+' كوينز 💎','support');
  emitGiftEvent(rec,(rooms.find(x=>x.id===clean(q.body.roomId,40)&&Object.values(x.users).some(u=>u.userId===q.user.id))?clean(q.body.roomId,40):''));
- r.json({ok:true,coins:q.user.coins||0,support:rec});
+ r.json({ok:true,coins:q.user.coins||0,support:rec,stats496:giftStats496(rec)});
 });
 
 
@@ -1268,6 +1275,10 @@ function allGifts(inclDisabled450){const base=GIFTS.map(g=>Object.assign({cat:GI
   if(o.animated!==undefined)m.animated=!!o.animated;
   m.hidden=!!o.hidden;m.enabled=!(g.enabled===false||o.hidden||o.enabled===false);
   m.roomOnly=m.cat==='room';
+  m.free=!(m.cost>0); /* 4.96 (18): مجانية/مدفوعة صريحة وقيمة ومؤثر لكل هدية */
+  m.tier=m.cost>=5000?'أسطورية':m.cost>=1000?'نادرة':m.cost>=200?'مميزة':m.cost>0?'عادية':'مجانية';
+  if(!m.effect)m.effect=m.cost>=1000?'burst':m.cost>=200?'glow':m.roomOnly?'room':'float';
+  if(m.animated===undefined)m.animated=m.cost>=200||m.free;
   m.rarity=giftRarity450(m);
   m.sortOrder=(o.sortOrder!==undefined?o.sortOrder:(g.sortOrder!==undefined&&g.sortOrder!==null?g.sortOrder:(i+1)*10));
   return m;});
@@ -1498,7 +1509,7 @@ app.post('/api/support/room',auth,(q,r)=>{const room=rooms.find(x=>x.id===clean(
  if(!transferCoins(q.user,to,amount,rec))return r.status(402).json({error:'رصيدك ما يكفي'});
  addXp(q.user,Math.min(50,Math.floor(amount/10)));
  notify(to.id,q.user.name+' دعم رومك '+room.name+' بـ '+amount+' كوينز 💎','support');
- emitGiftEvent(rec,room.id);r.json({ok:true,coins:q.user.coins||0,supporters:supportersOf(g=>g.roomId===room.id).slice(0,10)});});
+ emitGiftEvent(rec,room.id);r.json({ok:true,coins:q.user.coins||0,support:rec,stats496:giftStats496(rec),supporters:supportersOf(g=>g.roomId===room.id).slice(0,10)});});
 app.get('/api/supporters',auth,(q,r)=>{const roomId=clean(q.query.roomId,40),userId=+q.query.userId||0;
  if(userId&&userId!==q.user.id&&!isOwnerUser(q.user))return r.status(403).json({error:'داعمو غيرك لصاحبهم فقط'});
  if(roomId){const _rm=rooms.find(x=>x.id===roomId);
@@ -1523,8 +1534,8 @@ app.post('/api/gifts/group',auth,(q,r)=>{const room=rooms.find(x=>x.id===clean(q
  let sent=0;for(const tid of targets){const to=byId(tid);if(!to)continue;
   const rec={id:'gift_'+crypto.randomBytes(8).toString('hex'),type:'gift',fromId:q.user.id,fromName:q.user.name,toId:to.id,toName:to.name,giftId:g.id,icon:g.icon,title:g.title+' (جماعية)'+(qty451>1?' ×'+qty451:''),qty:qty451,cost:g.cost*qty451,animated:!!g.animated,image:g.image||'',at:Date.now(),roomId:room.id};
   if(transferCoins(q.user,to,g.cost*qty451,rec)){sent++;notify(to.id,q.user.name+' أرسل هدية جماعية '+g.icon+' '+g.title,'gift');}}
- addXp(q.user,10);io.to(room.id).emit('gift',{fromName:q.user.name,toName:'كل الروم',icon:g.icon,title:g.title+' جماعية',cost:total,type:'gift',animated:!!g.animated,image:g.image||'',giftId:g.id,at:Date.now()});
- r.json({ok:true,coins:q.user.coins||0,sent,total});});
+ addXp(q.user,10);io.to(room.id).emit('gift',{fromName:q.user.name,toName:'كل الروم',icon:g.icon,title:g.title+' جماعية',cost:total,total,qty:qty451,type:'gift',animated:!!g.animated,effect:g.effect||'',tier:g.tier||'',image:g.image||'',giftId:g.id,at:Date.now()}); /* 4.96 (18/19) */
+ r.json({ok:true,coins:q.user.coins||0,sent,total,stats496:{senderCoins:q.user.coins||0,roomGiftTotal:(db.gifts||[]).filter(x=>x.roomId===room.id&&x.status!=='reversed').reduce((a,x)=>a+(x.cost||0),0)}});});
 app.get('/api/rankings',auth,(q,r)=>{const week=Date.now()-7*24*3600*1000;
  const _vis462=new Set(roomList(q.user).map(x=>x.id));const roomRank=rooms.filter(x=>_vis462.has(x.id)&&!x.passHash&&!x.familyId).map(x=>({id:x.id,name:x.name,count:Object.keys(x.users).length,visits:x.visits||0,activity:x.activity||0,category:x.category||'عام'}));
  r.json({activeRooms:roomRank.slice().sort((a,b)=>b.count-a.count||b.activity-a.activity).slice(0,10),
@@ -2713,7 +2724,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.95.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.96.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -5699,7 +5710,9 @@ app.get('/api/wallet/pro',auth,(q,r)=>{
   .sort((a,b)=>(b.paidAt||0)-(a.paidAt||0)); // by successful charge date
  const dupPays=db.orders.filter(o=>o.userId===uid).flatMap(o=>(o.duplicatePayments||[]).map(x=>Object.assign({orderId:o.id},x)));
  const wrongPays=db.orders.filter(o=>o.userId===uid).flatMap(o=>(o.wrongPayments||[]).map(x=>Object.assign({orderId:o.id},x)));
+ const _fw496=finWalletPub438(q.user); /* 4.96 (17): أرباح داخل المحفظة الاحترافية نفسها */
  r.json({coins:q.user.coins||0,diamonds:q.user.diamonds||0,vip:vipLevel(q.user),
+  earnings496:{pending:_fw496.earnPending,approved:_fw496.earnApproved,held:_fw496.earnHeld,paidOut:_fw496.earnPaidOut,debt:_fw496.earnDebt,withdrawable:_fw496.withdrawable,withdrawableUsd:_fw496.withdrawableUsd,purchased:_fw496.purchased,free:_fw496.free,granted:_fw496.granted441,giftReceivedValue:_fw496.giftReceivedValue},
   paymentEnabled:MOY_ON,testMode:MOY_TEST,packages:packagesList(),
   lastCharge:charges.length?orderPub(charges[0]):null,
   totals:{coinsEarned,coinsSpent,diamondsEarned,diamondsSpent,refundedCoins,refundedDiamonds,purchaseCoins,purchaseDiamonds,duplicatePayments:dupPays.length,duplicateAmount:dupPays.reduce((a,x)=>a+(x.amount||0),0),wrongAmountPayments:wrongPays.length},
@@ -8452,6 +8465,101 @@ app.get('/api/fin/withdrawals495',auth,(q,r)=>{
  if(isOwnerUser(q.user))out.all=(db.withdrawals438||[]).slice(0,100)
   .map(w=>Object.assign(withdrawPub495(w),{accountRef:finDec440(w.accountRef)}));
  r.json(out);});
+
+
+/* ===== 4.96.0: أمر 45 دفعة 4 (16-20) — تقارير بفترة وعزل،
+   سجل دعم موحّد. الموجود: تقرير مالك439، لوحة وكالة494، محفظة،
+   هدايا/دعم بخصم خادمي وidem. أُكمل: تقرير واحد للمالك/الوكالة/
+   المضيف بفترة، وسجل دعم بإجماليات. */
+function period496(q){const days=[1,7,30,90,365].includes(+q.query.days)?+q.query.days:30;
+ let from=+q.query.from||0,to=+q.query.to||0;
+ if(!from||!to||to<from){to=Date.now();from=to-days*86400000;}
+ return{from,to,days};}
+function report496(scope,agencyId,hostId,per){agencyInit494();
+ const inP=at=>(at||0)>=per.from&&(at||0)<=per.to;
+ let earns=(db.earnLog438||[]).filter(e=>inP(e.at)&&e.status!=='reversed');
+ let gifts=(db.gifts||[]).filter(g=>inP(g.at)&&g.status!=='reversed');
+ let comms=(db.agencyLedger494||[]).filter(e=>e.kind==='commission'&&e.status!=='reversed'&&inP(e.at));
+ let wds=(db.withdrawals438||[]).filter(w=>inP(w.at));
+ let agWds=(db.agencyWithdrawals494||[]).filter(w=>inP(w.at));
+ if(scope==='agency'){earns=earns.filter(e=>e.agencyId494===agencyId);
+  gifts=gifts.filter(g=>g.agencyId494===agencyId);comms=comms.filter(e=>e.agencyId===agencyId);
+  const hostIds=new Set(db.agencyHosts494.filter(h=>h.agencyId===agencyId).map(h=>h.userId));
+  wds=wds.filter(w=>hostIds.has(w.userId));agWds=agWds.filter(w=>w.agencyId===agencyId);}
+ if(scope==='host'){earns=earns.filter(e=>e.userId===hostId);
+  gifts=gifts.filter(g=>g.toId===hostId);comms=comms.filter(e=>e.hostId===hostId);
+  wds=wds.filter(w=>w.userId===hostId);agWds=[];}
+ const paid=(db.orders||[]).filter(o=>o.status==='paid'&&inP(o.paidAt||o.created));
+ const manual=(db.manualTopupRequests||[]).filter(x=>x.status==='approved'&&inP(x.decidedAt||x.at));
+ const sum=(a,f)=>a.reduce((x,y)=>x+(f(y)||0),0);
+ const out={scope,agencyId:agencyId||null,hostId:hostId||null,from:per.from,to:per.to,days:per.days,
+  revenue:scope==='owner'?{paidOrders:paid.length,paidHalalas:sum(paid,o=>o.amount),
+   manualTopups:manual.length,manualCoins:sum(manual,x=>x.coins)}:null,
+  giftValue:sum(gifts.filter(g=>g.type==='gift'),g=>g.cost),
+  supportValue:sum(gifts.filter(g=>g.type==='support'),g=>g.cost),
+  giftsCount:gifts.length,
+  hostEarnings:{pending:sum(earns.filter(e=>e.status==='pending'),e=>e.earn),
+   approved:sum(earns.filter(e=>e.status==='approved'),e=>e.earn),
+   paidOut:sum(earns.filter(e=>e.status==='paid'),e=>e.earn),
+   total:sum(earns,e=>e.earn)},
+  agencyCommission:{pending:sum(comms.filter(e=>e.status==='pending'),e=>e.amount),
+   approved:sum(comms.filter(e=>e.status==='approved'),e=>e.amount),
+   total:sum(comms,e=>e.amount)},
+  platformCommission:sum(earns,e=>e.commission),
+  withdrawals:{count:wds.length,completed:sum(wds.filter(w=>w.status==='completed'),w=>w.amountCoins),
+   agencyCount:agWds.length,agencyCompleted:sum(agWds.filter(w=>w.status==='completed'),w=>w.amount)},
+  due:0};
+ out.due=out.hostEarnings.pending+out.hostEarnings.approved
+  +(scope==='host'?0:out.agencyCommission.pending+out.agencyCommission.approved);
+ if(scope==='owner'){
+  out.byAgency=db.agencies493.map(a=>{const r=report496('agency',a.id,null,per);
+   return{agencyId:a.id,name:a.name,status:a.status,giftValue:r.giftValue,supportValue:r.supportValue,
+    hostEarnings:r.hostEarnings.total,agencyCommission:r.agencyCommission.total,due:r.due};});
+  const hm={};for(const e of earns){hm[e.userId]=hm[e.userId]||{hostId:e.userId,
+   name:(byId(e.userId)||{}).name||'حساب محذوف',giftValue:0,earnings:0,agencyCommission:0};
+   hm[e.userId].giftValue+=e.value||0;hm[e.userId].earnings+=e.earn||0;}
+  for(const c of comms)if(hm[c.hostId])hm[c.hostId].agencyCommission+=c.amount||0;
+  out.byHost=Object.values(hm).sort((a,b)=>b.earnings-a.earnings).slice(0,50);}
+ if(scope==='agency'){const a=db.agencies493.find(x=>x.id===agencyId);
+  out.agency=a?{id:a.id,name:a.name,status:a.status,wallet:Object.assign({},a.wallet494),rates:agencyRates494(a)}:null;
+  out.byHost=db.agencyHosts494.filter(h=>h.agencyId===agencyId).map(h=>{
+   const r=report496('host',null,h.userId,per);
+   return{hostId:h.userId,name:(byId(h.userId)||{}).name||'حساب محذوف',status:h.status,
+    giftValue:r.giftValue,supportValue:r.supportValue,earnings:r.hostEarnings.total,
+    agencyCommission:r.agencyCommission.total,due:r.due};});}
+ return out;}
+app.get('/api/fin/report496',auth,(q,r)=>{const per=period496(q);
+ const scope=['owner','agency','host'].includes(q.query.scope)?q.query.scope:'host';
+ if(scope==='owner'){if(!isOwnerUser(q.user))return r.status(403).json({error:'تقرير المالك للمالك فقط'});
+  return r.json({report:report496('owner',null,null,per)});}
+ if(scope==='agency'){const a=db.agencies493.find(x=>x.id===+q.query.agencyId);
+  if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+  if(!agencyCan494(q,a))return r.status(403).json({error:'تقرير الوكالة لمديرها أو المالك فقط'}); /* عزل */
+  return r.json({report:report496('agency',a.id,null,per)});}
+ const hostId=+q.query.hostId||q.user.id;
+ if(hostId!==q.user.id&&!isOwnerUser(q.user)){
+  const h=db.agencyHosts494.find(x=>x.userId===hostId&&x.status==='active');
+  const a=h?db.agencies493.find(x=>x.id===h.agencyId):null;
+  if(!a||a.managerId!==q.user.id)return r.status(403).json({error:'تقرير المضيف له أو لمدير وكالته أو المالك فقط'});}
+ r.json({report:report496('host',null,hostId,per)});});
+app.get('/api/support/history496',auth,(q,r)=>{const per=period496(q);
+ const roomId=clean(q.query.roomId,40);
+ let rows=(db.gifts||[]).filter(g=>g.type==='support'&&g.status!=='reversed'
+  &&(g.at||0)>=per.from&&(g.at||0)<=per.to);
+ if(roomId){const rm=rooms.find(x=>x.id===roomId);
+  if(!rm||(rm.ownerId!==q.user.id&&!isOwnerUser(q.user)
+   &&!Object.values(rm.users||{}).some(u=>u.userId===q.user.id)))
+   return r.status(403).json({error:'دعم الروم لمن فيه أو صاحبه فقط'});
+  rows=rows.filter(g=>g.roomId===roomId);}
+ else rows=rows.filter(g=>g.toId===q.user.id||g.fromId===q.user.id);
+ const pub=g=>({id:g.id,fromId:g.fromId,fromName:g.fromName,toId:g.toId,toName:g.toName,
+  amount:g.cost,earnCoins:g.earnCoins||0,roomId:g.roomId||'',roomName:g.roomName||'',at:g.at});
+ r.json({from:per.from,to:per.to,roomId:roomId||null,
+  total:rows.reduce((a,g)=>a+(g.cost||0),0),count:rows.length,
+  receivedTotal:rows.filter(g=>g.toId===q.user.id).reduce((a,g)=>a+(g.cost||0),0),
+  sentTotal:rows.filter(g=>g.fromId===q.user.id).reduce((a,g)=>a+(g.cost||0),0),
+  supporters:supportersOf(g=>rows.includes(g)).slice(0,20),
+  history:rows.slice(0,100).map(pub)});});
 
 
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));

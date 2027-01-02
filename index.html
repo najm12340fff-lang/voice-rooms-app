@@ -4953,6 +4953,8 @@ setInterval(()=>{
    (w.testMode?'<p style="display:inline-block;background:#b45309;color:#fff;border-radius:999px;padding:2px 12px;font-weight:900;margin:8px 0 0">⚠️ وضع اختبار — دفع تجريبي</p>':'')+
    '<div class="walletBal" aria-live="polite" aria-label="رصيد المحفظة"><div class="balCard"><div class="n">🪙 '+fmt(w.coins)+'</div><div class="l">رصيد العملات</div></div>'+
    '<div class="balCard dia"><div class="n">💎 '+fmt(w.diamonds)+'</div><div class="l">رصيد الألماس</div></div></div>'+
+   (w.earnings496?'<div class="walletBal" aria-label="أرباح المحفظة"><div class="balCard"><div class="n">💰 '+fmt(w.earnings496.approved)+'</div><div class="l">أرباح معتمدة قابلة للسحب</div></div><div class="balCard dia"><div class="n">⏳ '+fmt(w.earnings496.pending)+'</div><div class="l">أرباح معلّقة</div></div></div>'
+   +'<p style="color:#e7dcff;font-size:12.5px;margin:6px 0 0">مدفوعة سابقًا '+fmt(w.earnings496.paidOut)+' • محجوزة للسحب '+fmt(w.earnings496.held)+' • كوينز مشتراة '+fmt(w.earnings496.purchased)+' • مجانية '+fmt(w.earnings496.free)+'</p>':'')+
    '<div class="walletMeta">'+
    '<div>آخر عملية شحن: <b>'+(lc?esc(lc.title)+' • '+usdPrice429(lc)+' ('+(lc.amount/100).toFixed(2)+' ر.س)'+(lc.coins?' • 🪙 '+fmt(lc.coins):'')+(lc.diamonds?' • 💎 '+fmt(lc.diamonds):'')+(lc.vip?' • 👑 VIP'+lc.vip:'')+((lc.bonusCoins||lc.bonusDiamonds)?' (منها مكافأة'+(lc.bonusCoins?' +'+fmt(lc.bonusCoins)+' كوينز':'')+(lc.bonusDiamonds?' +'+fmt(lc.bonusDiamonds)+' ماسة':'')+')':'')+'<br>'+new Date(lc.paidAt||lc.created).toLocaleString('ar')+(lc.status==='refunded'?' • مستردة ↩️':lc.partialRefund?' • استرداد جزئي ↩️':''):'لا شحن بعد')+'</b></div>'+
    '<div>إجمالي المكتسب: <b>🪙 '+fmt(w.totals.coinsEarned)+' • 💎 '+fmt(w.totals.diamondsEarned)+'</b></div>'+
@@ -10737,6 +10739,53 @@ setInterval(()=>{
   else if(grid)root.insertBefore(bar,grid);else root.appendChild(bar);
  }
  setInterval(build495,1200);build495();
+})();
+</script>
+
+<script>
+/* 4.96 (16-20): تقارير مالية بفترة + سجل دعم — داخل لوحة الوكالات */
+(function(){
+ function esc496(x){return String(x==null?'':x).replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+ window.openReport496=async function(scope,agencyId){
+  var days=prompt('فترة التقرير بالأيام: 1 أو 7 أو 30 أو 90 أو 365','30');if(days===null)return;
+  try{var q='/api/fin/report496?scope='+scope+'&days='+(+days||30)+(agencyId?'&agencyId='+agencyId:'');
+   var r=(await api(q)).report;
+   var h='<h3>📈 تقرير مالي — آخر '+r.days+' يوم</h3>'
+    +(r.revenue?'<div class="agRow493"><b>إيرادات الشحن</b><p class="mut">طلبات مدفوعة '+r.revenue.paidOrders+' • '+(r.revenue.paidHalalas/100)+' ر.س • شحن يدوي معتمد '+r.revenue.manualTopups+' ('+r.revenue.manualCoins+' كوينز)</p></div>':'')
+    +'<div class="agRow493"><b>الهدايا والدعم</b><p class="mut">قيمة هدايا '+r.giftValue+' • دعم '+r.supportValue+' • عمليات '+r.giftsCount+'</p></div>'
+    +'<div class="agRow493"><b>أرباح المضيفين</b><p class="mut">معلّقة '+r.hostEarnings.pending+' • معتمدة '+r.hostEarnings.approved+' • مدفوعة '+r.hostEarnings.paidOut+' • الإجمالي '+r.hostEarnings.total+'</p></div>'
+    +'<div class="agRow493"><b>العمولات والمستحقات</b><p class="mut">عمولة وكالات '+r.agencyCommission.total+' (معلّقة '+r.agencyCommission.pending+') • حصة منصة '+r.platformCommission+' • مستحقات قائمة '+r.due+'</p></div>'
+    +'<div class="agRow493"><b>السحب</b><p class="mut">طلبات '+r.withdrawals.count+' • مكتمل '+r.withdrawals.completed+' • سحب وكالات مكتمل '+r.withdrawals.agencyCompleted+'</p></div>';
+   if(r.byAgency)h+='<h4>حسب الوكالة</h4>'+r.byAgency.map(function(a){return '<div class="agRow493"><b>'+esc496(a.name)+'</b><p class="mut">هدايا '+a.giftValue+' • أرباح مضيفين '+a.hostEarnings+' • عمولتها '+a.agencyCommission+' • مستحق '+a.due+'</p></div>';}).join('');
+   if(r.byHost)h+='<h4>حسب المضيف</h4>'+r.byHost.map(function(a){return '<div class="agRow493"><b>'+esc496(a.name)+'</b><p class="mut">هدايا '+a.giftValue+' • أرباحه '+(a.earnings!==undefined?a.earnings:'')+' • عمولة وكالته عنه '+a.agencyCommission+'</p></div>';}).join('');
+   panel(h);
+  }catch(e){toast(e.message);}};
+ window.openSupport496=async function(){
+  try{var j=await api('/api/support/history496?days=365');
+   panel('<h3>💎 سجل الدعم</h3><p class="mut">إجمالي دعم مستلم '+j.receivedTotal+' • مرسل '+j.sentTotal+' • عمليات '+j.count+'</p>'
+    +((j.history||[]).length?j.history.map(function(x){return '<div class="agRow493">'+esc496(x.fromName)+' ← '+esc496(x.toName)+' • '+x.amount+' كوينز'+(x.roomName?' • '+esc496(x.roomName):'')+'<br><span class="mut">'+new Date(x.at).toLocaleString('ar')+'</span></div>';}).join('')
+     :'<p class="mut">لا دعم بعد</p>'));
+  }catch(e){toast(e.message);}};
+ /* أزرار ظاهرة في لوحة الوكالات بعد فتحها */
+ var _open=openAgency493;
+ window.openAgency493=async function(){await _open();
+  var el=document.querySelector('.panelBox, #panel, .sheet');var host=document.body;
+  var btns=document.createElement('div');btns.id='finBtns496';btns.style.cssText='max-width:640px;margin:8px auto;display:flex;gap:8px;flex-wrap:wrap';
+  btns.innerHTML='<button class="btn" onclick="openReport496(\'host\')">📈 تقريري كمضيف</button>'
+   +'<button class="btn" onclick="openSupport496()">💎 سجل الدعم</button>'
+   +(window.me&&me.isOwner496?'<button class="btn" onclick="openReport496(\'owner\')">👑 تقرير المالك</button>':'');
+  /* المالك يرى زر تقريره أيضًا عبر محاولة آمنة: الزر يظهر إن كان مالكًا بحسب الواجهة */
+  try{var ag=await api('/api/agencies');if(ag.isOwner&&!btns.querySelector('[data-owner496]')){
+   var b=document.createElement('button');b.className='btn';b.dataset.owner496='1';b.textContent='👑 تقرير المالك';
+   b.onclick=function(){openReport496('owner');};btns.appendChild(b);}
+   var mine=(ag.mine||[])[0];if(mine&&mine.status==='active'){
+    var b2=document.createElement('button');b2.className='btn';b2.textContent='🏢 تقرير وكالتي';
+    b2.onclick=function(){openReport496('agency',mine.id);};btns.appendChild(b2);}
+  }catch(e){}
+  var panels=document.querySelectorAll('div');var target=null;
+  for(var i=panels.length-1;i>=0;i--){if(panels[i].textContent&&panels[i].textContent.indexOf('🏢 الوكالات')>=0&&panels[i].querySelector('h3')){target=panels[i];break;}}
+  if(target&&!document.getElementById('finBtns496'))target.appendChild(btns);
+ };
 })();
 </script>
 </body>
