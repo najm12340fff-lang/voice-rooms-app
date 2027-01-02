@@ -1801,7 +1801,7 @@ async function doRestore485(q,r,data,extra488){
   try{if(typeof secLog417==='function')secLog417('backup-restore-rollback',q.user.id,q.user.id,'فشلت الاستعادة في المنتصف ورجعت البيانات السابقة كاملة: '+String(e&&e.message||e).slice(0,120),q.ip,'high');}catch(_){}
   return r.status(500).json({error:'فشلت الاستعادة ورجعت بياناتك السابقة كاملة دون فقدان',rolledBack:true});}
  for(const k in db.sessions)if(k!==tokHash(q.token)){delete db.sessions[k];if(db.sessionMeta)delete db.sessionMeta[k];}for(const sk of io.sockets.sockets.values())if(sk.data.tokenHash&&sk.data.tokenHash!==tokHash(q.token)){try{sk.emit('forceLogout',{reason:'استُعيدت نسخة احتياطية — سجل دخولك من جديد 🔐'});}catch(e){}sk.disconnect(true);}
-  restoreLedger463(_before463,q.user.name,q.body.reason);try{if(typeof secLog417==='function')secLog417('backup-restore',q.user.id,q.user.id,'استعادة نسخة (نصية/دورية) '+db.users.length+' مستخدم — '+clean(q.body.reason,200),q.ip,'high');}catch(e){} /* 4.86 */logAdmin(q.user,'restore','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
+  restoreLedger463(_before463,q.user.name,q.body.reason);try{if(typeof secLog417==='function')secLog417('backup-restore',q.user.id,q.user.id,'استعادة نسخة (نصية/دورية) '+db.users.length+' مستخدم — '+clean(q.body.reason,200),q.ip,'high');}catch(e){} /* 4.86 */try{backupLog493('restore',true,'استعادة نسخة — '+db.users.length+' مستخدم');}catch(e){}logAdmin(q.user,'restore','users='+db.users.length+' | '+clean(q.body.reason,200));save();broadcastRooms();
  r.json(Object.assign({ok:true,users:db.users.length,preRestoreDurable:!!(_pre488&&_pre488.durable)},extra488||{}));}
 app.post('/api/admin/restore',auth,ownerOnly,(q,r)=>doRestore485(q,r,q.body&&q.body.data));
 app.post('/api/owner/auto-backup-restore',auth,ownerOnly,(q,r)=>{ /* 4.85 (17): استعادة النسخة الدورية فعليًا، مالك فقط وبنفس فحوص الاستعادة */
@@ -2713,7 +2713,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.92.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.93.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2750,6 +2750,7 @@ function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters
  if(!db.manualTopupSettings||typeof db.manualTopupSettings!=='object'||Array.isArray(db.manualTopupSettings))
   db.manualTopupSettings={methodName:'',accountNumber:'',beneficiary:'',notes:'',enabled:true};
  db.manualTopupRequests=Array.isArray(db.manualTopupRequests)?db.manualTopupRequests:[];
+ db.agencies493=Array.isArray(db.agencies493)?db.agencies493:[];db.agencySeq493=db.agencySeq493||1000;db.backupLog493=Array.isArray(db.backupLog493)?db.backupLog493:[]; /* 4.93 (4/5) */
  _extReady=true;
 }
 function roomLog(r,action,by,detail){
@@ -7729,6 +7730,7 @@ app.get('/api/owner/security-report454',auth,ownerOnly,(q,r)=>{
    disclaimer:'هذا تقرير ما فُحص واختُبر، لا ادعاء أن التطبيق خالٍ من الثغرات.'}});});
 
 /* ===== 4.55.0: مراجعة الحماية — نسخ دورية مشفرة + فحص استعادة + معالج أخير ===== */
+function backupLog493(kind,ok,detail){try{db.backupLog493=Array.isArray(db.backupLog493)?db.backupLog493:[];db.backupLog493.unshift({id:Date.now()+Math.random(),kind,ok:!!ok,detail:clean(detail,200),at:Date.now()});db.backupLog493=db.backupLog493.slice(0,200);}catch(e){}} /* 4.93 (4): سجل نسخ/استرجاع صريح */
 function autoBackup455(){try{
  const _bk466=Object.assign({},db);delete _bk466.secBackups455;delete _bk466.sessions;delete _bk466.sessionMeta;delete _bk466.finEncKey440;delete _bk466.pushTokens467;const plain=JSON.stringify(_bk466);if(plain.length>8000000){try{secLog417('auto-backup-skip',null,null,'النسخة الدورية أكبر من 8MB — استخدم النسخة اليدوية المشفرة وخزّنها خارجيًا',null,'high');}catch(e){}return false;}
  const _bkKey467=process.env.FIN_ENC_KEY||process.env.DB_ENC_KEY||'';if(_bkKey467.length<16){try{secLog417('auto-backup-skip',null,null,'لا نسخة دورية: اضبط FIN_ENC_KEY أو DB_ENC_KEY في بيئة Render (المفتاح لا يسكن القاعدة)',null,'high');}catch(e){}return false;}const key=crypto.createHash('sha256').update(_bkKey467).digest(); /* 4.67 */
@@ -7740,7 +7742,7 @@ function autoBackup455(){try{
  db.secBackups455=db.secBackups455||[];
  db.secBackups455.unshift({at:Date.now(),bytes:plain.length,encBytes:enc.length,iv:iv.toString('base64'),tag:tag.toString('base64'),data:enc.toString('base64'),restoreChecked:ok});
  db.secBackups455=db.secBackups455.slice(0,3);
- if(typeof secLog417==='function')secLog417('auto-backup',null,null,'نسخة احتياطية مشفرة دورية + فحص استعادة: '+(ok?'سليم ✅':'فشل ⚠️'),null,ok?'info':'high');
+ if(typeof secLog417==='function')secLog417('auto-backup',null,null,'نسخة احتياطية مشفرة دورية + فحص استعادة: '+(ok?'سليم ✅':'فشل ⚠️'),null,ok?'info':'high');backupLog493('auto-backup',ok,'نسخة دورية مشفرة + فحص استعادة '+(ok?'سليم':'فشل'));
  save();return ok;}catch(e){try{secLog417('auto-backup-fail',null,null,'فشلت النسخة الدورية: '+e.message,null,'high');}catch(_){}return false;}}
 setTimeout(()=>{try{const _tot466=(db.secBackups455||[]).reduce((a,b)=>a+String(b.data||'').length,0);if(_tot466>3000000){db.secBackups455=[];save();try{secLog417('auto-backup-prune',null,null,'حُذفت نسخ دورية منتفخة داخل القاعدة ('+Math.round(_tot466/1048576)+'MB) لحماية القاعدة',null,'high');}catch(e){}}}catch(e){}},15000).unref?.();
 setTimeout(()=>{try{const last=(db.secBackups455||[])[0];if(!last||Date.now()-last.at>86400000)autoBackup455();}catch(e){}},20000).unref?.();
@@ -8020,6 +8022,66 @@ app.post('/api/voice/sfu-token',auth,(q,r)=>{const c=sfuCfg484();
   video:{roomJoin:true,room:'room-'+roomId,canPublish:true,canSubscribe:true}});
  const sig=crypto.createHmac('sha256',c.secret).update(head+'.'+body).digest('base64url');
  r.json({url:c.url,token:head+'.'+body+'.'+sig,expiresIn:3600});});
+
+/* ===== 4.93.0 (5): نظام الوكالات — إنشاء/اعتماد/إدارة/مدير، صلاحيات خادم ===== */
+function agencyPub493(a,full){const m=byId(a.managerId);const o={id:a.id,name:a.name,desc:a.desc||'',status:a.status,managerId:a.managerId,managerName:m?m.name:'حساب محذوف',managerUsername:m?m.username:'',createdAt:a.createdAt,approvedAt:a.approvedAt||null};if(full){o.appliedBy=a.appliedBy;o.decidedBy=a.decidedBy||null;o.decidedAt=a.decidedAt||null;o.rejectReason=a.rejectReason||'';o.history=(a.history||[]).slice(0,50);}return o;}
+function agencyHist493(a,action,by,detail){a.history=a.history||[];a.history.unshift({action,by:by?by.id:null,byName:by?by.name:'',detail:clean(detail,160),at:Date.now()});a.history=a.history.slice(0,100);}
+app.get('/api/agencies',auth,(q,r)=>{ensureExt();r.json({agencies:db.agencies493.filter(a=>a.status==='active').map(a=>agencyPub493(a)),mine:db.agencies493.filter(a=>a.managerId===q.user.id).map(a=>agencyPub493(a,true)),isOwner:isOwnerUser(q.user)});});
+app.post('/api/agencies/apply',auth,(q,r)=>{ensureExt();
+ if(q.user.suspended)return r.status(403).json({error:'حسابك موقوف'});
+ const name=clean(q.body&&q.body.name,40),desc=clean(q.body&&q.body.desc,200);
+ if(name.length<3)return r.status(400).json({error:'اسم الوكالة 3 أحرف على الأقل'});
+ if(typeof reservedName485==='function'&&reservedName485(name))return r.status(400).json({error:'هذا الاسم محجوز لإدارة التطبيق'});
+ const norm=typeof normName485==='function'?normName485(name):name.toLowerCase();
+ if(db.agencies493.some(a=>['pending','active','suspended'].includes(a.status)&&(typeof normName485==='function'?normName485(a.name):a.name.toLowerCase())===norm))return r.status(409).json({error:'اسم الوكالة مستخدم'});
+ if(db.agencies493.some(a=>a.managerId===q.user.id&&['pending','active','suspended'].includes(a.status)))return r.status(409).json({error:'عندك وكالة قائمة أو طلب قيد المراجعة'});
+ const a={id:++db.agencySeq493,name,desc,status:'pending',managerId:q.user.id,appliedBy:q.user.id,createdAt:Date.now(),approvedAt:null,history:[]};
+ agencyHist493(a,'apply',q.user,'طلب إنشاء وكالة');db.agencies493.push(a);
+ try{secLog417('agency-apply',q.user.id,a.id,'طلب وكالة: '+name,q.ip,'info');}catch(e){}
+ if(db.firstAdminId&&db.firstAdminId!==q.user.id)notify(db.firstAdminId,'🏢 طلب وكالة جديد: '+name+' من '+q.user.name,'agency');
+ save();r.json({ok:true,agency:agencyPub493(a,true)});});
+app.post('/api/agencies/:id/edit',auth,(q,r)=>{ensureExt();const a=db.agencies493.find(x=>x.id===+q.params.id);
+ if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ if(a.managerId!==q.user.id&&!isOwnerUser(q.user))return r.status(403).json({error:'تعديل الوكالة لمديرها أو مالك التطبيق فقط'});
+ if(a.status==='rejected')return r.status(409).json({error:'وكالة مرفوضة — قدّم طلبًا جديدًا'});
+ const name=q.body&&q.body.name!==undefined?clean(q.body.name,40):a.name;
+ if(name.length<3)return r.status(400).json({error:'اسم الوكالة 3 أحرف على الأقل'});
+ const norm=typeof normName485==='function'?normName485(name):name.toLowerCase();
+ if(db.agencies493.some(x=>x.id!==a.id&&['pending','active','suspended'].includes(x.status)&&(typeof normName485==='function'?normName485(x.name):x.name.toLowerCase())===norm))return r.status(409).json({error:'اسم الوكالة مستخدم'});
+ a.name=name;if(q.body&&q.body.desc!==undefined)a.desc=clean(q.body.desc,200);
+ agencyHist493(a,'edit',q.user,'تعديل بيانات الوكالة');save();r.json({ok:true,agency:agencyPub493(a,true)});});
+app.get('/api/admin/agencies',auth,ownerOnly,(q,r)=>{ensureExt();r.json({agencies:db.agencies493.slice().sort((x,y)=>y.createdAt-x.createdAt).map(a=>agencyPub493(a,true))});});
+app.post('/api/admin/agencies/:id/decide',auth,ownerOnly,(q,r)=>{ensureExt();const a=db.agencies493.find(x=>x.id===+q.params.id);
+ if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ const act=clean(q.body&&q.body.action,20);
+ const map={approve:'active',reject:'rejected',suspend:'suspended',activate:'active'};
+ if(!map[act])return r.status(400).json({error:'إجراء غير معروف'});
+ if(act==='approve'&&a.status!=='pending')return r.status(409).json({error:'الاعتماد للطلبات المعلقة فقط'});
+ if(act==='reject'&&a.status!=='pending')return r.status(409).json({error:'الرفض للطلبات المعلقة فقط'});
+ if(act==='suspend'&&a.status!=='active')return r.status(409).json({error:'الإيقاف للوكالات النشطة فقط'});
+ if(act==='activate'&&a.status!=='suspended')return r.status(409).json({error:'التفعيل للوكالات الموقوفة فقط'});
+ a.status=map[act];a.decidedBy=q.user.id;a.decidedAt=Date.now();
+ if(act==='approve')a.approvedAt=Date.now();
+ if(act==='reject')a.rejectReason=clean(q.body&&q.body.reason,200);
+ agencyHist493(a,act,q.user,clean(q.body&&q.body.reason,160));
+ try{secLog417('agency-'+act,q.user.id,a.id,'وكالة '+a.name+' → '+a.status,q.ip,'warn');}catch(e){}
+ logAdmin(q.user,'agency-'+act,a.name+' #'+a.id);
+ if(a.managerId!==q.user.id)notify(a.managerId,'🏢 وكالتك «'+a.name+'»: '+({approve:'تم اعتمادها ✅',reject:'تم رفض الطلب',suspend:'تم إيقافها',activate:'تم تفعيلها ✅'}[act]),'agency');
+ save();r.json({ok:true,agency:agencyPub493(a,true)});});
+app.post('/api/admin/agencies/:id/manager',auth,ownerOnly,(q,r)=>{ensureExt();const a=db.agencies493.find(x=>x.id===+q.params.id);
+ if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ const un=clean(q.body&&q.body.username,30).replace(/^@/,'');
+ const t=db.users.find(u=>u.username.toLowerCase()===un.toLowerCase());
+ if(!t)return r.status(404).json({error:'المستخدم غير موجود'});
+ if(t.suspended)return r.status(400).json({error:'المستخدم موقوف'});
+ if(db.agencies493.some(x=>x.id!==a.id&&x.managerId===t.id&&['pending','active','suspended'].includes(x.status)))return r.status(409).json({error:'هذا المستخدم مدير وكالة أخرى'});
+ const old=a.managerId;a.managerId=t.id;agencyHist493(a,'manager',q.user,'نقل الإدارة إلى @'+t.username);
+ try{secLog417('agency-manager',q.user.id,a.id,'مدير وكالة '+a.name+': '+old+' → '+t.id,q.ip,'warn');}catch(e){}
+ logAdmin(q.user,'agency-manager',a.name+' → @'+t.username);
+ if(t.id!==q.user.id)notify(t.id,'🏢 صرت مدير وكالة «'+a.name+'»','agency');
+ save();r.json({ok:true,agency:agencyPub493(a,true)});});
+app.get('/api/owner/backup-log493',auth,ownerOnly,(q,r)=>{ensureExt();r.json({log:(db.backupLog493||[]).slice(0,100),backups:(db.secBackups455||[]).map(b=>({at:b.at,bytes:b.bytes,restoreChecked:!!b.restoreChecked}))});});
+
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */
 app.use((err,q,r,n)=>{console.error('route error',err&&err.message);

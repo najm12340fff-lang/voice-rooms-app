@@ -10568,5 +10568,73 @@ setInterval(()=>{
    .observe(document.body,{childList:true,subtree:true});}
 })();
 </script>
+<script>
+/* 4.93 (5): الوكالات — شريط في «حسابي» للجميع، طلب/إدارة/اعتماد مالك */
+(function(){
+ var st=document.createElement('style');
+ st.textContent='#agencyBar493{max-width:640px;margin:0 auto 10px;display:flex;align-items:center;gap:12px;width:100%;text-align:right;cursor:pointer;border:2px solid rgba(245,197,24,.6);border-radius:22px;padding:12px 16px;color:#fff;background:linear-gradient(135deg,#1e3a8a,#4c1d95);box-shadow:0 14px 28px rgba(10,2,40,.5)}'
+ +'#agencyBar493 .abIco493{font-size:32px}#agencyBar493 .abTxt493{flex:1}#agencyBar493 b{display:block;font-size:19px;font-weight:900}#agencyBar493 span{display:block;font-size:12.5px;color:#dbeafe}'
+ +'.agRow493{border:1px solid rgba(245,197,24,.4);border-radius:14px;padding:10px;margin:8px 0;background:rgba(255,255,255,.06)}'
+ +'.agRow493 button{margin:4px 2px}';
+ document.head.appendChild(st);
+ function esc493(s){return String(s||'').replace(/[<>&"]/g,function(c){return{'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c];});}
+ var ST493={pending:'⏳ قيد المراجعة',active:'✅ نشطة',suspended:'⛔ موقوفة',rejected:'❌ مرفوضة'};
+ window.openAgency493=async function(){
+  try{
+   var j=await api('/api/agencies');
+   var mine=(j.mine||[])[0];
+   var html='<h3>🏢 الوكالات</h3>';
+   if(mine){
+    html+='<div class="agRow493"><b>'+esc493(mine.name)+'</b> — '+(ST493[mine.status]||mine.status)
+     +(mine.desc?'<p class="mut">'+esc493(mine.desc)+'</p>':'')
+     +(mine.status==='rejected'&&mine.rejectReason?'<p class="mut">سبب الرفض: '+esc493(mine.rejectReason)+'</p>':'')
+     +'<input id="agName493" class="field" value="'+esc493(mine.name)+'" maxlength="40">'
+     +'<input id="agDesc493" class="field" value="'+esc493(mine.desc)+'" maxlength="200" placeholder="وصف الوكالة">'
+     +'<button class="btn" onclick="editAgency493('+mine.id+')">حفظ التعديل</button></div>';
+   }else{
+    html+='<p class="mut">قدّم طلب إنشاء وكالة، ومالك التطبيق يعتمده. تصير أنت مديرها.</p>'
+     +'<input id="agName493" class="field" placeholder="اسم الوكالة" maxlength="40">'
+     +'<input id="agDesc493" class="field" placeholder="وصف قصير (اختياري)" maxlength="200">'
+     +'<button class="btn" onclick="applyAgency493()">إرسال طلب الوكالة</button>';
+   }
+   html+='<h4>الوكالات النشطة</h4>'+((j.agencies||[]).length?j.agencies.map(function(a){
+     return '<div class="agRow493"><b>'+esc493(a.name)+'</b><p class="mut">المدير: '+esc493(a.managerName)+(a.desc?' • '+esc493(a.desc):'')+'</p></div>';}).join('')
+     :'<p class="mut">لا وكالات نشطة بعد</p>');
+   if(j.isOwner){
+    var adm=await api('/api/admin/agencies');
+    html+='<h4>👑 إدارة الوكالات (المالك)</h4>'+((adm.agencies||[]).length?adm.agencies.map(function(a){
+      var btns='';
+      if(a.status==='pending')btns='<button class="btn" onclick="decideAgency493('+a.id+',\'approve\')">اعتماد ✅</button><button class="btn" onclick="decideAgency493('+a.id+',\'reject\')">رفض</button>';
+      if(a.status==='active')btns='<button class="btn" onclick="decideAgency493('+a.id+',\'suspend\')">إيقاف</button>';
+      if(a.status==='suspended')btns='<button class="btn" onclick="decideAgency493('+a.id+',\'activate\')">تفعيل</button>';
+      return '<div class="agRow493"><b>'+esc493(a.name)+'</b> — '+(ST493[a.status]||a.status)
+       +'<p class="mut">المدير: '+esc493(a.managerName)+' @'+esc493(a.managerUsername)+'</p>'+btns
+       +'<button class="btn" onclick="managerAgency493('+a.id+')">تغيير المدير</button></div>';}).join('')
+      :'<p class="mut">لا طلبات بعد</p>');
+   }
+   panel(html);
+  }catch(e){toast(e.message||'صار خطأ');}
+ };
+ window.applyAgency493=async function(){try{await api('/api/agencies/apply',{name:document.getElementById('agName493').value,desc:document.getElementById('agDesc493').value});toast('وصل طلب وكالتك ✅ بانتظار اعتماد المالك');openAgency493();}catch(e){toast(e.message);}};
+ window.editAgency493=async function(id){try{await api('/api/agencies/'+id+'/edit',{name:document.getElementById('agName493').value,desc:document.getElementById('agDesc493').value});toast('تم حفظ وكالتك ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.decideAgency493=async function(id,act){var reason='';if(act==='reject')reason=prompt('سبب الرفض (اختياري)')||'';
+  try{await api('/api/admin/agencies/'+id+'/decide',{action:act,reason:reason});toast('تم ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.managerAgency493=async function(id){var un=prompt('اسم مستخدم المدير الجديد @');if(!un)return;
+  try{await api('/api/admin/agencies/'+id+'/manager',{username:un});toast('تم تغيير المدير ✅');openAgency493();}catch(e){toast(e.message);}};
+ function build493(){
+  if(typeof me==='undefined'||!me)return;
+  var root=document.getElementById('acc443');if(!root||document.getElementById('agencyBar493'))return;
+  var bar=document.createElement('button');bar.id='agencyBar493';bar.type='button';
+  bar.setAttribute('aria-label','الوكالات');
+  bar.innerHTML='<span class="abIco493">🏢</span><span class="abTxt493"><b>الوكالات</b><span>أنشئ وكالتك أو أدرها</span></span><span style="font-size:22px;font-weight:900;color:#ffd95e">›</span>';
+  bar.onclick=function(){openAgency493();};
+  var grid=document.getElementById('accGrid443');
+  var owner=document.getElementById('ownerBox448');
+  if(owner&&owner.nextSibling)root.insertBefore(bar,owner.nextSibling);
+  else if(grid)root.insertBefore(bar,grid);else root.appendChild(bar);
+ }
+ setInterval(build493,1200);build493();
+})();
+</script>
 </body>
 </html>
