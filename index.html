@@ -958,7 +958,7 @@ window.moveSeatPrompt=sid=>{const n=prompt('رقم المقعد الجديد؟')
 window.friendRequest=async id=>{try{await api('/api/friends/request',{id});toast('انرسل طلب الصداقة 👥');closePanel();}catch(e){toast(e.message);}};
 window.showProfile=async id=>{try{const j=await api('/api/profile/'+id);const u=j.user;
  if(u.private)return panel('<h3>'+esc(u.name)+'</h3><p class="mut">هذا الملف خاص 🔒</p>');
- panel('<div style="text-align:center"><div class="avatar" style="background:'+u.color+';margin:auto">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div>'+
+ panel('<div style="text-align:center"><div class="avatar" style="background:'+u.color+';margin:auto'+(u.frameCss?';box-shadow:'+esc(u.frameCss):'')+'">'+(u.avatar?'<img src="'+u.avatar+'" style="width:100%;height:100%;border-radius:50%;object-fit:cover">':esc(u.name[0]))+'</div>'+
  '<h3>'+vipBadge(u.vip)+esc(u.name)+(u.verified?' ☑️':'')+(u.title?' <span class="ttl">'+esc(u.title)+'</span>':'')+'</h3>'+
  '<p class="mut">@'+esc(u.username)+' • ID '+u.id+'<br>انضم '+new Date(u.created).toLocaleDateString('ar')+'<br>'+
  (u.lastSeen?'آخر ظهور '+new Date(u.lastSeen).toLocaleString('ar')+'<br>':'')+'<span class="lvl">مستوى '+u.level+'</span> '+u.xp+' خبرة • ⭐ '+u.points+' نقطة<br>'+
@@ -1038,7 +1038,7 @@ renderMe=async function(){await _renderMe();refreshTop();if(!me)return;
  '<div class="card"><b>🔒 الخصوصية والإشعارات</b>'+
  '<label class="chk"><input type="checkbox" id="privProfile" '+(me.privacy&&me.privacy.showProfile===false?'':'checked')+'><span>إظهار ملفي الشخصي للكل</span></label>'+
  '<label class="chk"><input type="checkbox" id="privDm" '+(me.privacy&&me.privacy.allowDm===false?'':'checked')+'><span>السماح بالرسائل الخاصة من غير الأصدقاء</span></label>'+
- [['friend','طلبات وقبول الصداقة ودخول صديق'],['invite','دعوات الغرف'],['gift','الهدايا والدعم'],['dm','الرسائل'],['announce','أخبار التطبيق'],['payment','عمليات الشراء'],['follow','المتابعة']].map(([k,label])=>
+ [['friend','طلبات وقبول الصداقة ودخول صديق'],['invite','دعوات الغرف'],['gift','الهدايا والدعم'],['dm','الرسائل'],['announce','أخبار التطبيق'],['payment','عمليات الشراء'],['follow','المتابعة'],['agency','الوكالات والمضيفين']].map(([k,label])=>
   '<label class="chk"><input type="checkbox" class="notifPref" data-k="'+k+'" '+(me.notifPrefs&&me.notifPrefs[k]===false?'':'checked')+'><span>إشعارات: '+label+'</span></label>').join('')+
  '<button class="btn" onclick="savePrivacy()">حفظ الخصوصية والإشعارات</button>'+
  '<p class="mut">إشعارات Push عند قفل الجوال تحتاج خدمة إشعارات خارجية غير مفعّلة بعد؛ الإشعارات داخل التطبيق تعمل.</p></div>';
@@ -1364,7 +1364,7 @@ function beep(freqs){if(localStorage.soundFx==='0')return;
    g.gain.exponentialRampToValueAtTime(.001,actx.currentTime+i*.09+.18);
    o.connect(g);g.connect(actx.destination);o.start(actx.currentTime+i*.09);o.stop(actx.currentTime+i*.09+.2);});
  }catch(e){}}
-window.playFx=k=>beep(k==='up'?[660,880]:k==='down'?[520,340]:k==='join'?[523,659,784]:[784,659]);
+window.playFx=k=>beep(k==='up'?[660,880]:k==='down'?[520,340]:k==='join'?[523,659,784]:k==='leave'?[659,523,392]:[784,659]); /* 4.98 (27) */
 let attachedSock=null;
 setInterval(()=>{if(window.socket&&socket!==attachedSock){attachedSock=socket;
  socket.on('seatSound',d=>playFx(d.kind));
@@ -3864,7 +3864,7 @@ setInterval(()=>{
 const NOTIF_LABELS_V45={roomJoin:'دخول عضو للغرفة',roomLeave:'خروج عضو من الغرفة',friendRoom:'دخول/خروج صديق من غرفة',
  dm:'الرسائل الخاصة',follow:'المتابعة',friend:'الصداقة',invite:'دعوات الغرف والمقاعد',gift:'الهدايا والدعم',
  vip:'ترقية VIP',grant:'منح إطار/دخولية/منتج من المالك',event:'الفعاليات',announce:'إعلانات الإدارة',
- security:'التنبيهات الأمنية (لا تُكتم)',payment:'عمليات الشراء والدفع',support:'الدعم',badge:'الشارات',level:'المستوى',info:'الإشارات والإعجاب والتعليقات'}; /* 4.69 (113) */
+ security:'التنبيهات الأمنية (لا تُكتم)',payment:'عمليات الشراء والدفع',support:'الدعم',badge:'الشارات',level:'المستوى',info:'الإشارات والإعجاب والتعليقات',agency:'الوكالات والمضيفين'}; /* 4.69 (113) */
 window.saveNotifPrefsV45=async function(){
  const prefs={};
  document.querySelectorAll('.notifPrefV45').forEach(c=>prefs[c.dataset.k]=c.checked);
@@ -4582,7 +4582,7 @@ showEntrance=function(m){
    if(bubbles[i].textContent===m.text){bubbles[i].remove();break;}}}
 };
 const _presenceSeen47={};
-function showPresence47(m){
+function showPresence47(m){try{if(window.playFx)playFx(m.kind==='leave'?'leave':'join');}catch(e){} /* 4.98 (27) مؤثر دخول/خروج */
  if(!curRoom||m.roomId!==curRoom)return;
  const key=m.roomId+':'+(m.userId||m.name)+':'+m.kind;
  const now=Date.now();
@@ -5614,7 +5614,7 @@ setInterval(()=>{
    +chk('accountPrivate','حساب خاص (المتابعة بموافقة)')
    +chk('showProfile','إظهار ملفي الشخصي')+chk('showAvatar','إظهار صورتي للآخرين')+chk('showDetails','إظهار تفاصيل (عمر/مدينة/جنس)')
    +chk('showLastSeen','إظهار آخر ظهور')+chk('showOnline','إظهار أنني متصل')
-   +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')
+   +chk('showFollowers','إظهار متابِعيني')+chk('showFollowing','إظهار من أتابعهم')+chk('showFriends','إظهار أصدقائي')
    +chk('hideMsgPreview','إخفاء معاينة الرسائل الخاصة')+sel('dmFrom','من يراسلني')+sel('roomInviteFrom','من يدعوني للغرف')
    +'<label style="display:block;padding:8px 0">من يتابعني <select id="pv_followFrom">'
    +[['all','الكل'],['friends','الأصدقاء فقط'],['none','لا أحد']].map(function(o){
@@ -5645,7 +5645,7 @@ setInterval(()=>{
  window.secUnblock418=async function(id){
   try{await api('/api/security/unblock',{id:id});toast('انفك الحظر ✅');secPrivacy417();}catch(e){toast(e.message);}};
  window.secPrivacySave417=async function(){
-  var p={};['accountPrivate','showProfile','showAvatar','showDetails','showLastSeen','showOnline','showFollowers','showFollowing','hideMsgPreview']
+  var p={};['accountPrivate','showProfile','showAvatar','showDetails','showLastSeen','showOnline','showFollowers','showFollowing','showFriends','hideMsgPreview']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).checked;});
   ['dmFrom','roomInviteFrom','mentionFrom','commentFrom','followFrom']
    .forEach(function(k){p[k]=document.getElementById('pv_'+k).value;});
@@ -5685,7 +5685,7 @@ setInterval(()=>{
   }catch(e){toast(e.message);}};
  window.secNotif469=async function(){
   try{var j=await api('/api/security/privacy');var prefs=j.notifPrefs||{};
-   var labels={dm:'الرسائل الخاصة',follow:'المتابعة',friend:'الصداقة',invite:'دعوات الغرف',gift:'الهدايا',announce:'إعلانات الإدارة',payment:'الدفع والشراء',support:'الدعم',event:'الفعاليات',vip:'VIP',grant:'المنح',badge:'الشارات',level:'المستوى',info:'معلومات عامة',roomJoin:'دخول الغرف',roomLeave:'خروج الغرف',friendRoom:'أصدقاء بالغرف'};
+   var labels={dm:'الرسائل الخاصة',follow:'المتابعة',friend:'الصداقة',invite:'دعوات الغرف',gift:'الهدايا',announce:'إعلانات الإدارة',payment:'الدفع والشراء',support:'الدعم',agency:'الوكالات والمضيفين',event:'الفعاليات',vip:'VIP',grant:'المنح',badge:'الشارات',level:'المستوى',info:'معلومات عامة',roomJoin:'دخول الغرف',roomLeave:'خروج الغرف',friendRoom:'أصدقاء بالغرف'};
    panel('<h3>🔔 الإشعارات ومعاينة الرسائل</h3>'
    +'<label style="display:block;padding:8px 0"><input type="checkbox" id="pv_hideMsgPreview" '+(j.privacy.hideMsgPreview!==false?'checked':'')+'> إخفاء معاينة الرسائل الخاصة (افتراضي)</label>'
    +Object.keys(labels).map(function(k){return '<label style="display:block;padding:6px 0"><input type="checkbox" class="np469" data-k="'+k+'" '+(prefs[k]===false?'':'checked')+'> '+labels[k]+'</label>';}).join('')
@@ -9936,6 +9936,7 @@ setInterval(()=>{
    try{if(typeof socket!=='undefined'&&socket)socket.emit('leave');}catch(e){}
    try{exitRoomUI();}catch(e){}
    if(window.showView)showView('home');
+   try{toast('خرجت من الغرفة — حسابك ما زال مسجلًا ✅');}catch(e){} /* 4.98 (26) */
   };
  }
  /* --- 2) الخلفية: Wake Lock + Media Session + صوت صامت + إعادة اتصال --- */

@@ -757,9 +757,9 @@ app.post('/api/profile',auth,(q,r)=>{
   if(_pn!==(q.user.phone||''))_contactChanged460=true;q.user.phone=_pn;}
  if(q.body.interests!==undefined)q.user.interests=(Array.isArray(q.body.interests)?q.body.interests:String(q.body.interests||'').split(',')).map(x=>clean(x,30)).filter(Boolean).slice(0,10);
  if(q.body.avatar!==undefined){const av=String(q.body.avatar||'');if(av===''||(validImg(av)&&av.length<400000))q.user.avatar=av;else return r.status(400).json({error:'صورة غير صالحة أو كبيرة'});}
- let _privBefore470=null;if(q.body.privacy&&typeof q.body.privacy==='object'){const _pv=q.body.privacy,_old=q.user.privacy||{};_privBefore470=JSON.stringify(_old);const _dmFrom=['all','follow','friends','none'].includes(_pv.dmFrom)?_pv.dmFrom:(_pv.allowDm!==undefined?(_pv.allowDm===false?'friends':'all'):(_old.dmFrom||'all'));q.user.privacy=Object.assign({},_old,{showProfile:_pv.showProfile!==undefined?_pv.showProfile!==false:_old.showProfile!==false,allowDm:_dmFrom==='all',dmFrom:_dmFrom,showLastSeen:_pv.showLastSeen!==undefined?_pv.showLastSeen!==false:_old.showLastSeen!==false,showRoomPresence:_pv.showRoomPresence!==undefined?_pv.showRoomPresence!==false:_old.showRoomPresence!==false,showOnline:_pv.showOnline!==undefined?_pv.showOnline!==false:_old.showOnline!==false,showDetails:_pv.showDetails!==undefined?_pv.showDetails!==false:_old.showDetails!==false});for(const _k of ['accountPrivate','showAvatar','showFollowers','showFollowing','hideMsgPreview'])if(_pv[_k]!==undefined)q.user.privacy[_k]=!!_pv[_k];for(const _k of ['roomInviteFrom','mentionFrom','commentFrom'])if(['all','follow','friends','none'].includes(_pv[_k]))q.user.privacy[_k]=_pv[_k];if(['all','friends','none'].includes(_pv.followFrom))q.user.privacy.followFrom=_pv.followFrom;if(_old.dmFrom!==q.user.privacy.dmFrom)q.user.privacy.dmFromAt479=Date.now();} /* 4.79 */
+ let _privBefore470=null;if(q.body.privacy&&typeof q.body.privacy==='object'){const _pv=q.body.privacy,_old=q.user.privacy||{};_privBefore470=JSON.stringify(_old);const _dmFrom=['all','follow','friends','none'].includes(_pv.dmFrom)?_pv.dmFrom:(_pv.allowDm!==undefined?(_pv.allowDm===false?'friends':'all'):(_old.dmFrom||'all'));q.user.privacy=Object.assign({},_old,{showProfile:_pv.showProfile!==undefined?_pv.showProfile!==false:_old.showProfile!==false,allowDm:_dmFrom==='all',dmFrom:_dmFrom,showLastSeen:_pv.showLastSeen!==undefined?_pv.showLastSeen!==false:_old.showLastSeen!==false,showRoomPresence:_pv.showRoomPresence!==undefined?_pv.showRoomPresence!==false:_old.showRoomPresence!==false,showOnline:_pv.showOnline!==undefined?_pv.showOnline!==false:_old.showOnline!==false,showDetails:_pv.showDetails!==undefined?_pv.showDetails!==false:_old.showDetails!==false});for(const _k of ['accountPrivate','showAvatar','showFollowers','showFollowing','showFriends','hideMsgPreview'])if(_pv[_k]!==undefined)q.user.privacy[_k]=!!_pv[_k];for(const _k of ['roomInviteFrom','mentionFrom','commentFrom'])if(['all','follow','friends','none'].includes(_pv[_k]))q.user.privacy[_k]=_pv[_k];if(['all','friends','none'].includes(_pv.followFrom))q.user.privacy.followFrom=_pv.followFrom;if(_old.dmFrom!==q.user.privacy.dmFrom)q.user.privacy.dmFromAt479=Date.now();} /* 4.79 */
  if(q.body.privacy&&typeof q.body.privacy==='object'&&JSON.stringify(q.user.privacy)!==_privBefore470&&typeof secLog417==='function')secLog417('privacy-change',q.user.id,q.user.id,'تحديث إعدادات الخصوصية (الملف)',q.ip,'info'); /* 4.70 (129) */
- if(q.body.notifPrefs&&typeof q.body.notifPrefs==='object'){q.user.notifPrefs=q.user.notifPrefs||{};for(const k of ['friend','invite','gift','dm','announce','payment','follow','roomJoin','roomLeave','friendRoom','vip','grant','event','security','support','badge','level','info'])if(q.body.notifPrefs[k]!==undefined)q.user.notifPrefs[k]=!!q.body.notifPrefs[k];}
+ if(q.body.notifPrefs&&typeof q.body.notifPrefs==='object'){q.user.notifPrefs=q.user.notifPrefs||{};for(const k of ['friend','invite','gift','dm','announce','payment','follow','roomJoin','roomLeave','friendRoom','vip','grant','event','security','support','badge','level','info','agency'])if(q.body.notifPrefs[k]!==undefined)q.user.notifPrefs[k]=!!q.body.notifPrefs[k];}
  if(q.body.cover!==undefined){const c=String(q.body.cover||'');if(c===''||(validImg(c)))q.user.cover=c;else return r.status(400).json({error:'صورة الخلفية كبيرة'});}
  if(_contactChanged460){if(typeof secLog417==='function')secLog417('contact-change',q.user.id,q.user.id,'تغيير البريد/الجوال',q.ip,'warn');notify(q.user.id,'تم تغيير بريد/جوال حسابك 🔐 إذا مو أنت تواصل مع الإدارة فورًا','security');}
  save();r.json({user:pub(q.user,true)});});
@@ -1449,7 +1449,7 @@ app.get('/api/profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return 
  r.json({user:Object.assign(pub(t),{online:onlineVisible465(t)&&_online.has(t.id),entrance:(typeof entranceOf==='function')?entranceOf(t):null,coverBg:(t.id===q.user.id||!(t.privacy&&(t.privacy.showProfile===false||t.privacy.accountPrivate)))?(t.coverBg||''):''}),
   rooms:roomsOwned,isFriend:(q.user.friends||[]).includes(t.id),
   followersList:(t.id===q.user.id||!t.privacy||t.privacy.showFollowers!==false)?_mapU(db.users.filter(x=>(x.following||[]).includes(t.id)).map(x=>x.id)):[],
-  followingList:(t.id===q.user.id||!t.privacy||t.privacy.showFollowing!==false)?_mapU(t.following):[],friendsList:(t.id===q.user.id||!t.privacy||t.privacy.showFollowers!==false)?_mapU(t.friends):[],
+  followingList:(t.id===q.user.id||!t.privacy||t.privacy.showFollowing!==false)?_mapU(t.following):[],friendsList:(t.id===q.user.id||!t.privacy||t.privacy.showFriends!==false) /* 4.98 (29) */?_mapU(t.friends):[],
   giftsReceivedTotal:t.id===q.user.id?db.gifts.filter(g=>g.toId===t.id&&g.type==='gift').length:undefined,
   myGrants:t.id===q.user.id?(db.grantLog||[]).filter(g=>g.toId===t.id).slice(0,50):undefined,
   friendReqSent:(q.user.friendReqOut||[]).includes(t.id),isFavorite:(q.user.favPeople||[]).includes(t.id),profileViews:t.id===q.user.id?(t.profileViews||0):undefined,dmState:{allowed:!dmDenyReason(q.user,t),reason:dmDenyReason(q.user,t)},supporters:t.id===q.user.id?supportersOf(g=>g.toId===t.id).slice(0,10):[],giftsReceived,giftsSent:t.id===q.user.id?db.gifts.filter(g=>g.fromId===t.id&&g.type==='gift'&&g.status!=='reversed').slice(0,30):[],visitorsList:(t.id===q.user.id)?Object.entries(t.profileViewLog||{}).map(([id,at])=>{const u=byId(+id);return u?{userId:u.id,name:u.name,avatar:avatarOf465(u),at}:null;}).filter(Boolean).sort((a,b)=>b.at-a.at).slice(0,50):undefined,medals});});
@@ -2137,7 +2137,7 @@ io.on('connection',s=>{
   s.join(r.id);sync(r);broadcastRooms();
   if(!alreadyIn&&!_sameUserIn){const v=s.data.vip||0;const _ent=meNow&&typeof entranceOf==='function'?entranceOf(meNow):null;io.to(r.id).emit('entrance',{name:s.data.name,userId:s.data.userId,vip:v,avatar:avatarOf465(meNow),avatarEmoji:meNow?(meNow.avatarEmoji||''):'' ,color:s.data.color||'#7c3aed',isAdmin:!!s.data.isAdmin,verified:meNow?!!meNow.verified:false,hostBadge:meNow?!!meNow.hostBadge:false,frame:meNow?(meNow.frame||'none'):'none',frameCss:meNow&&typeof frameCssOf==='function'?frameCssOf(meNow):'',title:meNow?(meNow.title||''):'',entrance:_ent,entranceOff:meNow?!!meNow.entranceOff:false,effect:meNow&&typeof roomEffectOf==='function'?roomEffectOf(meNow):null,roomId:r.id,text:(_ent?_ent.icon+' ':'')+(v>=1?('👑 '+s.data.name+' دخل • VIP'+v):('👋 '+s.data.name+' دخل'))+(_ent?' • '+_ent.name:'')});}
   ack&&ack({ok:true});});
- s.on('leave',()=>{const n=Date.now();s.data.leaveTimes=(s.data.leaveTimes||[]).filter(t=>n-t<60000);if(s.data.leaveTimes.length>=20)return;s.data.leaveTimes.push(n);leaveRoom(s);});
+ s.on('leave',(...args498)=>{const ack498=args498.find(x=>typeof x==='function');const n=Date.now();s.data.leaveTimes=(s.data.leaveTimes||[]).filter(t=>n-t<60000);if(s.data.leaveTimes.length>=20)return;s.data.leaveTimes.push(n);leaveRoom(s);if(typeof ack498==='function')ack498({ok:true,sessionAlive:true});}); /* 4.98 (26): خروج الغرفة لا ينهي الجلسة */
  s.on('seat',n=>{const r=findRoom(s);if(!r||!r.users[s.id])return;if(!s.data.userId){s.emit('roomError','المايك للمسجلين فقط، سجل دخولك 🎙️');return;}const u=r.users[s.id];
    if(n===null){if(u.seat!==null)r.seats[u.seat]=null;u.seat=null;u.cameraOn=false;u.hand=false;u.approved=false;u.speaking=false;u.selfMuted=true;if(typeof micLog418==='function')micLog418(r,s,'seat-down',u,'نزول من المقعد');}
   else if(Number.isInteger(n)&&n>=0&&n<(r.seatsCount||9)&&r.seats[n]===null){
@@ -2733,7 +2733,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.97.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.98.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2840,7 +2840,7 @@ app.get('/api/follow-lists',auth,(q,r)=>{
  const online=new Set();for(const s of io.sockets.sockets.values())if(s.data.userId)online.add(s.data.userId);
  const map=ids=>(ids||[]).map(id=>byId(id)).filter(Boolean).map(u=>Object.assign(pub(u),{online:onlineVisible465(u)&&online.has(u.id)}));
  r.json({following:(target.id===q.user.id||_tp418.showFollowing!==false)?map(target.following):[],followers:(target.id===q.user.id||_tp418.showFollowers!==false)?map(db.users.filter(x=>(x.following||[]).includes(target.id)).map(x=>x.id)):[],
-  friends:(target.id===q.user.id||_tp418.showFollowers!==false)?map(target.friends):[]});});
+  friends:(target.id===q.user.id||_tp418.showFriends!==false)?map(target.friends):[]});});
 app.get('/api/share-profile/:id',auth,(q,r)=>{const t=byId(+q.params.id);if(!t)return r.status(404).json({error:'غير موجود'});if(t.privacy&&(t.privacy.showProfile===false||t.privacy.accountPrivate)&&t.id!==q.user.id&&!(t.friends||[]).includes(q.user.id))return r.json({user:{id:t.id,name:t.name,username:t.username,private:true},shareText:'حساب خاص في ملتقى الأحبة — ID: '+t.id});
  r.json({user:pub(t),shareText:'حساب '+t.name+' في ملتقى الأحبة — ID: '+t.id});});
 // notifications management
@@ -4603,7 +4603,7 @@ app.get('/api/games/center',auth,(q,r)=>{
 
 // ===== Stage 3 (v4.5.0): pinned messages, mic queue, seat invites, room presence,
 // quick reactions + DM effects, unified notification types =====
-const NOTIF_TYPES_V45=['roomJoin','roomLeave','friendRoom','dm','follow','friend','invite','gift','vip','grant','event','announce','security','payment','support','badge','level','info'];
+const NOTIF_TYPES_V45=['agency','roomJoin','roomLeave','friendRoom','dm','follow','friend','invite','gift','vip','grant','event','announce','security','payment','support','badge','level','info'];
 const QUICK_REACTS_V45=['❤️','⭐','😂','👏','🔥','😍','🥳','👍','🌹','💎','🎉','😎'];
 function ensureV45(){
  if(!db.roomPinned||typeof db.roomPinned!=='object'||Array.isArray(db.roomPinned))db.roomPinned={};
@@ -6335,11 +6335,11 @@ app.get('/api/security/login-history',auth,(q,r)=>r.json({history:(db.securityLo
  .map(e=>({type:e.type,detail:e.detail,ip:(e.actorId===q.user.id&&!/^(login-fail|login-lockout|recover|reactivate-fail)/.test(e.type))?(e.ip||''):'' /* 4.71 (133): لا IP للفاعل عند المستهدَف */ ,at:e.at}))})); /* 4.69 (117) */
 /* --- privacy center --- */
 const PRIV_KEYS_417={accountPrivate:'bool',showProfile:'bool',showAvatar:'bool',showDetails:'bool',showLastSeen:'bool',showOnline:'bool',
- showFollowers:'bool',showFollowing:'bool',dmFrom:'mode',roomInviteFrom:'mode',mentionFrom:'mode',commentFrom:'mode',followFrom:'followMode'};
+ showFollowers:'bool',showFollowing:'bool',showFriends:'bool',dmFrom:'mode',roomInviteFrom:'mode',mentionFrom:'mode',commentFrom:'mode',followFrom:'followMode'};
 app.get('/api/security/privacy',auth,(q,r)=>{const p=q.user.privacy||{};
  r.json({privacy:{accountPrivate:!!p.accountPrivate,showProfile:p.showProfile!==false,showAvatar:p.showAvatar!==false,showDetails:!!p.showDetails,
   showLastSeen:p.showLastSeen!==false,showOnline:p.showOnline!==false,showFollowers:p.showFollowers!==false,
-  showFollowing:p.showFollowing!==false,dmFrom:p.dmFrom||'follow',roomInviteFrom:p.roomInviteFrom||'all',
+  showFollowing:p.showFollowing!==false,showFriends:p.showFriends!==false,dmFrom:p.dmFrom||'follow',roomInviteFrom:p.roomInviteFrom||'all',
   mentionFrom:p.mentionFrom||'all',commentFrom:p.commentFrom||'all',followFrom:p.followFrom||'all',hideMsgPreview:p.hideMsgPreview!==false},
   notifPrefs:q.user.notifPrefs||{},role:roleOf469(q.user),rolePerms:rolePerms469(q.user),
   blocked:(q.user.blocked||[]).map(id=>{const u=byId(id);return u?{id:u.id,name:u.name,username:u.username}:{id};}),
