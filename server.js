@@ -201,18 +201,21 @@ app.get('/assets/:name',(q,r)=>{const a=_assets484.get(String(q.params.name||'')
  if(/gzip/.test(ae)){r.set('Content-Encoding','gzip');return r.send(a.gzip);}
  return r.send(a.buf);});
 let _indexCache=null,_indexMtime=0,_indexGzip=null,_indexBrotli482=null; /* 4.82 (12) */
+let _shellCache500={}; /* 5.0 (39): آخر هيكل مضغوط لمؤشرات الأداء */
 function sendIndex(q,r){try{const f=path.join(__dirname,'index.html');const st=fs.statSync(f);
  if(!_indexCache||st.mtimeMs!==_indexMtime){_indexCache=Buffer.from(extractAssets484(fs.readFileSync(f,'utf8').split('0.00.0').join(APP_VERSION)),'utf8'); /* 4.83 حقن الإصدار */_indexMtime=st.mtimeMs;_indexGzip=zlib.gzipSync(_indexCache,{level:6});try{_indexBrotli482=zlib.brotliCompressSync(_indexCache,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:9}});}catch(e){_indexBrotli482=null;}} /* 4.82 (12): Brotli أصغر بنحو الربع من gzip، يُحسب مرة ويُخزَّن */
  /* 4.87 (5): nonce جديد لكل طلب صفحة + CSP بلا unsafe-inline في style-src.
     لا 304 ولا تخزين للهيكل حتى لا يختلف nonce المخزن عن الترويسة */
- const _nonce487=crypto.randomBytes(18).toString('base64');
+ const _nonce487=crypto.randomBytes(18).toString('base64'); /* nonce لكل طلب كما قبل — الأمان أولًا */
  r.set({'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Vary':'Accept-Encoding',
   'Content-Security-Policy':"default-src 'self'; script-src 'self' https://cdn.moyasar.com https://challenges.cloudflare.com; script-src-attr 'unsafe-inline'; style-src 'self' 'nonce-"+_nonce487+"' https://cdn.moyasar.com; style-src-attr 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; font-src 'self' data:; frame-src https://api.moyasar.com https://cdn.moyasar.com https://challenges.cloudflare.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self' https://api.moyasar.com"});
- const _shell487=Buffer.from(_indexCache.toString('utf8').split('__CSP_NONCE487__').join(_nonce487),'utf8');
  const _ae482=String(q.headers['accept-encoding']||'');
- if(/\bbr\b/.test(_ae482)&&!/\bbr\s*;\s*q=0/.test(_ae482)){r.set('Content-Encoding','br');return r.send(zlib.brotliCompressSync(_shell487,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}}));}
- if(/gzip/.test(_ae482)){r.set('Content-Encoding','gzip');return r.send(zlib.gzipSync(_shell487,{level:6}));}
- return r.send(_shell487);}catch(e){return r.sendFile(path.join(__dirname,'index.html'));}}
+ if(_shellCache500.nonce!==_nonce487){const _sh=Buffer.from(_indexCache.toString('utf8').split('__CSP_NONCE487__').join(_nonce487),'utf8');
+  _shellCache500={nonce:_nonce487,raw:_sh,gzip:zlib.gzipSync(_sh,{level:6}),brotli:null};
+  try{_shellCache500.brotli=zlib.brotliCompressSync(_sh,{params:{[zlib.constants.BROTLI_PARAM_QUALITY]:5}});}catch(e){}}
+ if(_shellCache500.brotli&&/\bbr\b/.test(_ae482)&&!/\bbr\s*;\s*q=0/.test(_ae482)){r.set('Content-Encoding','br');return r.send(_shellCache500.brotli);}
+ if(/gzip/.test(_ae482)){r.set('Content-Encoding','gzip');return r.send(_shellCache500.gzip);}
+ return r.send(_shellCache500.raw);}catch(e){return r.sendFile(path.join(__dirname,'index.html'));}}
 app.get('/',sendIndex);
 app.get('/payment-return',sendIndex);
 // ICE servers for WebRTC voice. STUN always; TURN only if configured in env
@@ -584,6 +587,23 @@ function auth(q,r,next){const _rt477=reqToken477(q);const t=_rt477.token;const i
  if(u.suspended&&u.suspendUntil&&u.suspendUntil<Date.now()){u.suspended=false;u.suspendUntil=null;u.suspendReason='';save();}
  if(u.suspended)return r.status(403).json({error:'حسابك موقوف من الإدارة'+(u.suspendReason?': '+u.suspendReason:'')+(u.suspendUntil?' حتى '+new Date(u.suspendUntil).toLocaleString('ar'):'')});
  if(db.sessionMeta&&db.sessionMeta[tokHash(t)]&&Date.now()-(db.sessionMeta[tokHash(t)].lastActivity||0)>60000){db.sessionMeta[tokHash(t)].lastActivity=Date.now();save();}if(u.selfSuspendedUntil&&u.selfSuspendedUntil>Date.now())return r.status(403).json({error:'حسابك موقوف مؤقتًا بطلبك حتى '+new Date(u.selfSuspendedUntil).toLocaleDateString('ar')});q.user=u;q.token=t;q.authVia477=_rt477.via;next();}
+
+/* 5.0 (36): حارس API دفاعي مبكر — صلاحية الخادم لا إخفاء الزر.
+   /api/owner/* للمالك فقط، ومسارات admin لأي دور إداري/طاقم مخوّل،
+   والمرفوض يُسجَّل أمنيًا. الفحوص الدقيقة داخل كل مسار تبقى كما هي. */
+app.use('/api',(q,r,next)=>{
+ const p=q.path||'';
+ const isOwnerPath=p.startsWith('/owner/');
+ const isAdminPath=p.startsWith('/admin/')||p.includes('/admin/');
+ if((!isOwnerPath&&!isAdminPath)||!['GET','POST'].includes(q.method))return next(); /* طرق غير مستخدمة تصل 404 كما قبل */
+ let u=null;try{const t=reqToken477(q).token;const id=t&&db.sessions?db.sessions[tokHash(t)]:null;u=id?byId(id):null;}catch(e){}
+ const isOwner=!!(u&&db.firstAdminId&&u.id===db.firstAdminId);
+ const isStaff=!!(u&&(u.isAdmin||isOwner||(db.staffRoles&&db.staffRoles[u.id])||((db.staffPerms439&&db.staffPerms439[u.id])||[]).length));
+ if(isOwnerPath&&!isOwner){try{if(typeof secLogThrottle470==='function')secLogThrottle470('guard500|'+(u?u.id:q.ip),'api-owner-denied',u?u.id:null,null,'محاولة وصول لمسار مالك: '+q.method+' /api'+p,q.ip,'warn');}catch(e){}
+  return r.status(u?403:401).json({error:'هذه صلاحية المالك فقط'});}
+ if(isAdminPath&&!isStaff){try{if(typeof secLogThrottle470==='function')secLogThrottle470('guard500a|'+(u?u.id:q.ip),'api-admin-denied',u?u.id:null,null,'محاولة وصول لمسار إدارة: '+q.method+' /api'+p,q.ip,'warn');}catch(e){}
+  return r.status(u?403:401).json({error:'غير مصرح'});}
+ next();});
 
 /* 4.85 (8) + 4.90 (16): تطبيع شامل ضد انتحال الإدارة — NFKC (صور حروف/عرض)،
    تشكيل/تطويل/محارف خفية، صور عربية (أإآ/ى/ة/ؤ/ئ/گ/پ/چ)، أرقام عربية/فارسية،
@@ -2735,7 +2755,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.99.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='5.0.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -3448,13 +3468,13 @@ app.post('/api/support/ticket',auth,(q,r)=>{
  const desc=clean(q.body.desc,1000);if(desc.length<5)return r.status(400).json({error:'اكتب وصف المشكلة'});
  const img=(typeof q.body.image==='string'&&validImg(q.body.image))?q.body.image:'';
  const t={id:'T-'+(++db.ticketSeq),userId:q.user.id,userName:q.user.name,type,desc,image:img,
-  status:'مفتوحة',at:Date.now(),replies:[]};
+  status:'مفتوحة',at:Date.now(),updatedAt:Date.now(),priority:['منخفضة','عادية','عالية'].includes(q.body.priority)?q.body.priority:'عادية',assigneeId:null,history:[{action:'فتح التذكرة',by:q.user.name,at:Date.now()}],replies:[]}; /* 5.0 (38) */
  db.tickets.unshift(t);db.tickets=db.tickets.slice(0,1000);save();
  r.json({ok:true,ticket:t});});
 app.get('/api/support/tickets',auth,(q,r)=>{
  const staff=q.user.isAdmin||db.staffRoles[q.user.id]==='support'||((db.staffPerms439&&db.staffPerms439[q.user.id])||[]).includes('support'); /* 4.48: صلاحية الدعم الدقيقة تعمل فعليًا */
- const list=staff?db.tickets:db.tickets.filter(t=>t.userId===q.user.id);
- r.json({tickets:list.slice(0,100),isStaff:!!staff});});
+ let list=staff?db.tickets:db.tickets.filter(t=>t.userId===q.user.id);const _st500=clean(q.query.status||'',30);if(_st500)list=list.filter(t=>t.status===_st500); /* 5.0 (38): تصفية بالحالة */
+ r.json({tickets:list.slice(0,100),isStaff:!!staff,counts:{open:list.filter(t=>t.status!=='مغلقة').length,closed:list.filter(t=>t.status==='مغلقة').length}});});
 app.post('/api/support/ticket-reply',auth,(q,r)=>{
  const t=db.tickets.find(x=>x.id===clean(q.body.id,30));
  if(db.staffRoles&&db.staffRoles[q.user.id]==='viewer'&&!q.user.isAdmin)return r.status(403).json({error:'دورك للعرض فقط'});
@@ -3462,7 +3482,7 @@ app.post('/api/support/ticket-reply',auth,(q,r)=>{
  const staff=(q.user.isAdmin||db.staffRoles[q.user.id]==='support'||((db.staffPerms439&&db.staffPerms439[q.user.id])||[]).includes('support'))&&t.userId!==q.user.id; /* 4.69: لا رد إداري على تذكرتك */
  if(t.userId!==q.user.id&&!staff)return r.status(403).json({error:'غير مصرح'});
  const text=clean(q.body.text,1000);if(!text)return r.status(400).json({error:'اكتب الرد'});
- t.replies.push({from:q.user.name,staff:!!staff,text,at:Date.now()});
+ t.replies.push({from:q.user.name,staff:!!staff,text,at:Date.now()});t.updatedAt=Date.now();t.history=(t.history||[]);t.history.push({action:staff?'رد الإدارة':'رد صاحب التذكرة',by:q.user.name,at:Date.now()}); /* 5.0 (38) */
  if(staff)t.status='تم الرد';else if(t.status!=='مغلقة')t.status='بانتظار الإدارة';
  if(staff)logAdmin(q.user,'ticket-reply',t.id);save();if(staff&&t.userId!==q.user.id)notify(t.userId,'ردت الإدارة على تذكرتك '+t.id+' 🎧','info');
  r.json({ok:true,ticket:t});});
@@ -3473,7 +3493,7 @@ app.post('/api/support/ticket-status',auth,(q,r)=>{
  if(t.userId!==q.user.id&&!staff)return r.status(403).json({error:'غير مصرح'});
  if(db.staffRoles&&db.staffRoles[q.user.id]==='viewer'&&!q.user.isAdmin)return r.status(403).json({error:'دورك للعرض فقط'});
  if(!staff&&q.body.status!=='مغلقة')return r.status(403).json({error:'صاحب التذكرة يقدر يغلقها فقط'});
- t.status=['مفتوحة','تم الرد','مغلقة'].includes(q.body.status)?q.body.status:t.status;
+ const _oldSt500=t.status;t.status=['مفتوحة','تم الرد','مغلقة','قيد المعالجة'].includes(q.body.status)?q.body.status:t.status;t.updatedAt=Date.now();if(t.status!==_oldSt500){t.history=(t.history||[]);t.history.push({action:'تغيّرت الحالة: '+_oldSt500+' ← '+t.status,by:q.user.name,at:Date.now()});} /* 5.0 (38) */
  if(staff)logAdmin(q.user,'ticket-status',t.id+' '+t.status);save();r.json({ok:true,ticket:t});});
 app.get('/api/support/faq',(q,r)=>r.json({faq:[
  {q:'كيف أشحن كوينز؟',a:'من تبويب المتجر اختر باقة واضغط اشترِ الآن. الدفع يظهر «غير مفعّل» حتى يربط صاحب التطبيق بوابة الدفع.'},
@@ -8632,6 +8652,56 @@ app.get('/api/me/security499',auth,(q,r)=>{
  r.json({myRoles:rolesOf499(q.user),totpEnabled:!!q.user.totpEnabled,
   mySessions:Object.values(db.sessions||{}).filter(id=>id===q.user.id).length,
   protections:['جلسة HttpOnly وSameSite','انتهاء تلقائي وإلغاء عند الخروج/تغيير كلمة السر','كشف إعادة استخدام جلسة ملغاة','قفل دخول تصاعدي وحشو بيانات','CSRF وفحص أصل','تحقق صلاحيات خادمي لا إخفاء أزرار','سجل أمني موقّع']});});
+
+/* ===== 5.0.0 دفعة8 (36-40) ===== */
+/* 37: سجل أمني موحّد مصنّف للمالك: دخول/خروج/صلاحيات/مالية/إدارية */
+function secCat500(type){type=String(type||'');
+ if(/login|logout|session|password|2fa|totp|recover|account-created/.test(type))return 'دخول';
+ if(/perm|role|admin|owner|staff/.test(type))return 'صلاحيات';
+ if(/fin|wallet|payment|topup|withdraw|gift|coin|transfer|ledger/.test(type))return 'مالية';
+ if(/api-.*-denied|csrf|sensitive|restore|backup/.test(type))return 'إدارية حساسة';
+ return 'أخرى';}
+app.get('/api/owner/security-log500',auth,ownerOnly,(q,r)=>{ensureExt();
+ const cat=clean(q.query.cat||'',30),sev=clean(q.query.severity||'',10);
+ let list=(db.securityLog||[]).map(e=>({...e,cat:secCat500(e.type)}));
+ if(cat)list=list.filter(e=>e.cat===cat);if(sev)list=list.filter(e=>e.severity===sev);
+ const counts={};for(const e of (db.securityLog||[])){const c=secCat500(e.type);counts[c]=(counts[c]||0)+1;}
+ r.set('Cache-Control','no-store');
+ r.json({entries:list.slice(0,200),counts,total:(db.securityLog||[]).length,
+  adminLog:(db.adminLog||[]).slice(0,50),chainOk:typeof secChainOk417==='function'?secChainOk417():null});});
+/* 36: جرد حماية المسارات للمالك (عدد مسارات admin/owner المحروسة بالحارس المبكر) */
+app.get('/api/owner/api-guard500',auth,ownerOnly,(q,r)=>{
+ r.json({guard:'owner+admin early guard',deniedRecent:(db.securityLog||[]).filter(e=>/api-(owner|admin)-denied/.test(e.type)).slice(0,20),
+  note:'كل /api/owner/* للمالك فقط وكل مسار admin لطاقم مخوّل، بفحص خادم قبل المعالج، إضافة لفحوص كل مسار'});});
+/* 38: إسناد تذكرة لموظف دعم/إدارة، وإعادة فتح صاحبها لها، وملخص حالتي */
+app.post('/api/support/ticket-assign500',auth,(q,r)=>{ensureExt();
+ const t=(db.tickets||[]).find(x=>x.id===clean(q.body.id,30));if(!t)return r.status(404).json({error:'التذكرة غير موجودة'});
+ const staff=(q.user.isAdmin||(db.staffRoles&&db.staffRoles[q.user.id]==='support')||((db.staffPerms439&&db.staffPerms439[q.user.id])||[]).includes('support'))&&t.userId!==q.user.id;
+ if(!staff)return r.status(403).json({error:'غير مصرح'});
+ t.assigneeId=q.user.id;t.assigneeName=q.user.name;if(t.status==='مفتوحة')t.status='قيد المعالجة';
+ t.updatedAt=Date.now();t.history=(t.history||[]);t.history.push({action:'أُسندت إلى '+q.user.name,by:q.user.name,at:Date.now()});
+ logAdmin(q.user,'ticket-assign500',t.id);save();notify(t.userId,'تذكرتك '+t.id+' صارت قيد المعالجة 🎧','info');
+ r.json({ok:true,ticket:t});});
+app.post('/api/support/ticket-reopen500',auth,(q,r)=>{ensureExt();
+ const t=(db.tickets||[]).find(x=>x.id===clean(q.body.id,30));if(!t)return r.status(404).json({error:'التذكرة غير موجودة'});
+ if(t.userId!==q.user.id)return r.status(403).json({error:'غير مصرح'});
+ if(t.status!=='مغلقة')return r.status(400).json({error:'التذكرة ليست مغلقة'});
+ t.status='مفتوحة';t.updatedAt=Date.now();t.history=(t.history||[]);t.history.push({action:'أعاد صاحبها فتحها',by:q.user.name,at:Date.now()});
+ save();r.json({ok:true,ticket:t});});
+app.get('/api/support/my-summary500',auth,(q,r)=>{ensureExt();
+ const mine=(db.tickets||[]).filter(t=>t.userId===q.user.id);
+ r.json({total:mine.length,open:mine.filter(t=>t.status!=='مغلقة').length,
+  byStatus:mine.reduce((a,t)=>{a[t.status]=(a[t.status]||0)+1;return a;},{}),
+  latest:mine.slice(0,5).map(t=>({id:t.id,status:t.status,priority:t.priority||'عادية',updatedAt:t.updatedAt||t.at}))});});
+/* 39: مؤشرات أداء للمالك بلا بيانات حساسة */
+app.get('/api/owner/perf500',auth,ownerOnly,(q,r)=>{
+ r.json({version:APP_VERSION,uptimeSec:Math.floor(process.uptime()),
+  memoryMB:Math.round(process.memoryUsage().rss/1048576),
+  heapMB:Math.round(process.memoryUsage().heapUsed/1048576),
+  shellBytes:_shellCache500.raw?_shellCache500.raw.length:(_indexCache?_indexCache.length:null),
+  shellGzipBytes:_shellCache500.gzip?_shellCache500.gzip.length:null,
+  shellBrotliBytes:_shellCache500.brotli?_shellCache500.brotli.length:null,
+  assets:(_assets484&&_assets484.size)||0,users:(db.users||[]).length,rooms:(db.rooms||[]).length});});
 
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */

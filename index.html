@@ -2005,6 +2005,7 @@ window.equipItem=async id=>{try{const j=await api('/api/shop/equip',{itemId:id})
 /* support tickets UI */
 window.newTicketUI=function(){
  panel('<h3>🎧 تذكرة دعم</h3><select id="tkType" class="field">'+['حساب','روم','هدايا','دفع','بلاغ','أخرى'].map(t=>'<option>'+t+'</option>').join('')+'</select>'+
+  '<select id="tkPriority" class="field">'+['عادية','عالية','منخفضة'].map(t=>'<option>'+t+'</option>').join('')+'</select>'+ /* 5.0 (38) أولوية */
  '<textarea id="tkDesc" class="field" rows="4" placeholder="اشرح المشكلة..."></textarea>'+
  '<input type="file" id="tkImg" accept="image/*" class="field">'+
  '<button class="btn" onclick="sendTicket()">إرسال التذكرة</button>');
@@ -2012,22 +2013,25 @@ window.newTicketUI=function(){
 window.sendTicket=async function(){
  const f=document.getElementById('tkImg').files[0];
  const go=async img=>{try{const j=await api('/api/support/ticket',
-   {type:document.getElementById('tkType').value,desc:document.getElementById('tkDesc').value,image:img||''});
+   {type:document.getElementById('tkType').value,priority:(document.getElementById('tkPriority')||{}).value||'عادية',desc:document.getElementById('tkDesc').value,image:img||''});
    closePanel();toast('انشأت تذكرتك '+j.ticket.id+' 🎧');}catch(e){toast(e.message);}};
  if(f&&typeof compressImg==='function')compressImg(f,900,go);else go('');
 };
 window.loadTickets=async function(){
  try{const j=await api('/api/support/tickets');
   panel('<h3>🎧 '+(j.isStaff?'كل التذاكر':'تذاكري')+'</h3>'+(j.tickets.length?j.tickets.map(t=>
-   '<div class="ticketCard"><b>'+esc(t.id)+'</b> • '+esc(t.type)+' • '+esc(t.status)+'<div class="mut">'+esc(t.userName)+' • '+new Date(t.at).toLocaleString('ar')+'</div><p>'+esc(t.desc)+'</p>'+
+   '<div class="ticketCard"><b>'+esc(t.id)+'</b> • '+esc(t.type)+' • '+esc(t.status)+' • أولوية '+esc(t.priority||'عادية')+(t.assigneeName?' • مع '+esc(t.assigneeName):'')+'<div class="mut">'+esc(t.userName)+' • '+new Date(t.at).toLocaleString('ar')+'</div><p>'+esc(t.desc)+'</p>'+
    (t.image?'<img src="'+t.image+'" style="max-width:200px;border-radius:10px">':'')+
+   ((t.history&&t.history.length)?'<div class="mut">'+t.history.map(h=>esc(h.action)+' — '+new Date(h.at).toLocaleString('ar')).join('<br>')+'</div>':'')+ /* 5.0 (38) خط حالة */
    t.replies.map(r=>'<div class="dmMsg'+(r.staff?' me':'')+'"><b>'+esc(r.from)+'</b><br>'+esc(r.text)+'</div>').join('')+
    '<div class="row"><input id="tkReply-'+t.id+'" class="field grow" placeholder="رد..."><button class="small" onclick="replyTicket(\''+t.id+'\')">رد</button></div>'+
-   '<button class="small2" onclick="ticketStatus(\''+t.id+'\',\'مغلقة\')">إغلاق</button></div>').join(''):'<p class="mut">لا تذاكر</p>'));
+   '<button class="small2" onclick="ticketStatus(\''+t.id+'\',\'مغلقة\')">إغلاق</button>'+(t.status==='مغلقة'?'<button class="small2" onclick="ticketReopen500(\''+t.id+'\')">إعادة فتح</button>':'')+(j.isStaff?'<button class="small2" onclick="ticketAssign500(\''+t.id+'\')">إسناد لي</button>':'')+'</div>').join(''):'<p class="mut">لا تذاكر</p>'));
  }catch(e){toast(e.message);}
 };
 window.replyTicket=async id=>{try{await api('/api/support/ticket-reply',{id,text:document.getElementById('tkReply-'+id).value});loadTickets();}catch(e){toast(e.message);}};
 window.ticketStatus=async(id,status)=>{try{await api('/api/support/ticket-status',{id,status});loadTickets();}catch(e){toast(e.message);}};
+window.ticketReopen500=async id=>{try{await api('/api/support/ticket-reopen500',{id});loadTickets();}catch(e){toast(e.message);}}; /* 5.0 (38) */
+window.ticketAssign500=async id=>{try{await api('/api/support/ticket-assign500',{id});loadTickets();}catch(e){toast(e.message);}};
 window.showFaq=async function(){
  try{const j=await (await fetch('/api/support/faq')).json();
   panel('<h3>❓ الأسئلة الشائعة</h3>'+j.faq.map(f=>'<div class="card"><b>'+esc(f.q)+'</b><p class="mut">'+esc(f.a)+'</p></div>').join('')+
@@ -10814,6 +10818,22 @@ setInterval(()=>{
    b.innerHTML='<span style="font-size:26px">🚫</span><span style="flex:1;text-align:right"><b>الحظر وبلاغاتي</b><br><small>المحظورون وحالة بلاغاتك وأدوارك</small></span>';
    b.onclick=openMod499;bar.after(b);}},800);setTimeout(function(){clearInterval(iv);},60000);
 })();
+</script>
+
+<script>/* دفعة8 (39/40): أداء جوال + تنقّل متناسق، دون تغيير ألوان الهوية */
+(function(){try{
+ var st=document.createElement('style');st.textContent=
+ ':focus-visible{outline:2px solid var(--accent,#f5c518);outline-offset:2px}'+
+ 'button{min-height:40px}img{max-width:100%}'+
+ '@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}'+
+ 'body{padding-bottom:env(safe-area-inset-bottom)}';
+ document.head.appendChild(st);
+ var lazy=function(root){(root||document).querySelectorAll('img:not([loading])').forEach(function(im){im.loading='lazy';im.decoding='async';});};
+ lazy();new MutationObserver(function(ms){ms.forEach(function(m){m.addedNodes.forEach(function(n){if(n.querySelectorAll)lazy(n);});});})
+  .observe(document.body,{childList:true,subtree:true});
+ document.querySelectorAll('nav button,.bottomNav button,[class*=nav] button').forEach(function(b){
+  if(!b.getAttribute('aria-label')&&b.textContent.trim())b.setAttribute('aria-label',b.textContent.trim().slice(0,40));});
+}catch(e){}})();
 </script>
 </body>
 </html>
