@@ -1112,7 +1112,7 @@ function transferCoins(from,to,amount,rec){
   finReconcile438(from);finReconcile438(to);
   finReconcile438(from);from.coins-=amount;const _split441=finDebit438(from,amount);
   const _earn=finEarn438(from,to,amount,rec,_split441.eligible);
-  rec.earnCoins=_earn.earn;rec.platformCoins=_earn.commission;rec.earnRatePct=_earn.rate;
+  rec.earnCoins=_earn.earn;rec.platformCoins=_earn.commission;rec.earnRatePct=_earn.rate;rec.agencyId494=_earn.agencyId;rec.agencyCommission494=_earn.agencyCommission||0;rec.agencyRate494=_earn.agencyRate||0; /* 4.94 (8/10) */
   rec.earnBase441=_earn.base;rec.earnId441=_earn.id;rec.freeCoins441=_split441.free-_split441.granted;
  }
  db.gifts.unshift(rec);db.gifts=db.gifts.slice(0,100000);
@@ -2713,7 +2713,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.93.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.94.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -2751,6 +2751,7 @@ function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters
   db.manualTopupSettings={methodName:'',accountNumber:'',beneficiary:'',notes:'',enabled:true};
  db.manualTopupRequests=Array.isArray(db.manualTopupRequests)?db.manualTopupRequests:[];
  db.agencies493=Array.isArray(db.agencies493)?db.agencies493:[];db.agencySeq493=db.agencySeq493||1000;db.backupLog493=Array.isArray(db.backupLog493)?db.backupLog493:[]; /* 4.93 (4/5) */
+ db.agencyHosts494=Array.isArray(db.agencyHosts494)?db.agencyHosts494:[];db.agencyLedger494=Array.isArray(db.agencyLedger494)?db.agencyLedger494:[];db.agencyWithdrawals494=Array.isArray(db.agencyWithdrawals494)?db.agencyWithdrawals494:[];db.agencyHostSeq494=db.agencyHostSeq494||1000; /* 4.94 (6-10) */
  _extReady=true;
 }
 function roomLog(r,action,by,detail){
@@ -5643,7 +5644,7 @@ function walletDelta(x){
  else if(x.kind==='shop'||x.kind==='vip-renew'){const pr=x.price||0;if(x.currency==='diamonds')d=-pr;else c=-pr;}
  else if(x.amount!==undefined){if(x.currency==='diamonds')d=x.amount;else c=x.amount;}
  return{coins:c,diamonds:d};}
-const WALLET_KIND_AR={purchase:'شحن 💳','manual-topup':'شحن يدوي 🏦',refund:'استرداد ↩️','gift-sent':'هدية مرسلة 🎁','gift-received':'هدية مستلمة 🎁','support-sent':'دعم مرسل 💎','support-received':'دعم مستلم 💎',admin:'تعديل إدارة','admin-edit':'تعديل إدارة','owner-grant':'منح المالك 👑','owner-revoke':'خصم المالك 👑','owner-adjust':'تعديل المالك 👑',shop:'شراء من المتجر 🛍️',convert:'تحويل عملات 🔄',daily:'مكافأة يومية 🎉','daily-event':'فعالية اليوم 🎉',task:'مهمة ✅',event:'فعالية 🎉','vip-renew':'تجديد VIP 👑','withdraw-request':'طلب سحب 💸','withdraw-approved':'موافقة سحب 💸','withdraw-transferring':'سحب قيد التحويل 💸','withdraw-completed':'سحب مكتمل 💸','withdraw-rejected':'سحب مرفوض 💸','transfer-out':'تحويل لمستخدم ↪️','transfer-in':'تحويل من مستخدم ↩️','level-reward':'مكافأة مستوى ⭐','earn-rejected':'أرباح مرفوضة','manual-topup-reverse':'عكس شحن يدوي ↩️','earn-approved':'اعتماد أرباح ✅','earn-clawback':'استرداد أرباح ↩️','gift-reversal':'عكس هدية ↩️','withdraw-cancel':'إلغاء سحب 💸','restore-adjust':'تسوية استعادة 🛡️'};
+const WALLET_KIND_AR={purchase:'شحن 💳','manual-topup':'شحن يدوي 🏦',refund:'استرداد ↩️','gift-sent':'هدية مرسلة 🎁','gift-received':'هدية مستلمة 🎁','support-sent':'دعم مرسل 💎','support-received':'دعم مستلم 💎',admin:'تعديل إدارة','admin-edit':'تعديل إدارة','owner-grant':'منح المالك 👑','owner-revoke':'خصم المالك 👑','owner-adjust':'تعديل المالك 👑',shop:'شراء من المتجر 🛍️',convert:'تحويل عملات 🔄',daily:'مكافأة يومية 🎉','daily-event':'فعالية اليوم 🎉',task:'مهمة ✅',event:'فعالية 🎉','vip-renew':'تجديد VIP 👑','withdraw-request':'طلب سحب 💸','withdraw-approved':'موافقة سحب 💸','withdraw-transferring':'سحب قيد التحويل 💸','withdraw-completed':'سحب مكتمل 💸','withdraw-rejected':'سحب مرفوض 💸','transfer-out':'تحويل لمستخدم ↪️','transfer-in':'تحويل من مستخدم ↩️','level-reward':'مكافأة مستوى ⭐','earn-rejected':'أرباح مرفوضة','manual-topup-reverse':'عكس شحن يدوي ↩️','earn-approved':'اعتماد أرباح ✅','earn-clawback':'استرداد أرباح ↩️','gift-reversal':'عكس هدية ↩️','withdraw-cancel':'إلغاء سحب 💸','restore-adjust':'تسوية استعادة 🛡️','agency-commission':'عمولة وكالة 🏢','agency-withdraw':'سحب عمولة وكالة 🏢'};
 app.get('/api/wallet/pro',auth,(q,r)=>{
  const uid=q.user.id;
  const logs=(db.balanceLog||[]).filter(x=>x.userId===uid);
@@ -6484,7 +6485,8 @@ app.post('/api/owner/gift-reverse',auth,ownerOnly,(q,r)=>{
   if(left>0)w.earnDebt440=(w.earnDebt440||0)+left;
   if(earnEntry){earnEntry.status='reversed';earnEntry.reversedAt=Date.now();earnEntry.reverseReason=reason;}
   db.platform438.commissionCoins=Math.max(0,db.platform438.commissionCoins-commAmt);
-  db.platform438.giftValueCoins=Math.max(0,db.platform438.giftValueCoins-cost);}
+  db.platform438.giftValueCoins=Math.max(0,db.platform438.giftValueCoins-cost);
+  if(typeof agencyReverse494==='function')agencyReverse494(g,earnEntry,reason,q.user); /* 4.94 (8/10): عكس عمولة الوكالة بلا سالب */}
  g.status='reversed';g.reversedAt=Date.now();g.reverseReason=reason;g.reversedBy=q.user.id;
  const opId='op_'+crypto.randomBytes(8).toString('hex');
  db.balanceLog=db.balanceLog||[];
@@ -7078,6 +7080,7 @@ function finSettings438(){db.fin438=(db.fin438&&typeof db.fin438==='object'&&!Ar
  f.diaToCoins=Number.isFinite(f.diaToCoins)?Math.max(1,Math.min(1000,Math.floor(f.diaToCoins))):10;
  f.coinsToDia=Number.isFinite(f.coinsToDia)?Math.max(1,Math.min(1000,Math.floor(f.coinsToDia))):12;
  if(f.diaToCoins>=f.coinsToDia){f.diaToCoins=10;f.coinsToDia=12;} /* 4.63: منع أسعار تحويل معكوسة تخلق عملات */
+ f.agencyRatePct=Number.isFinite(f.agencyRatePct)?Math.max(0,Math.min(100,Math.floor(f.agencyRatePct))):10; /* 4.94 (8): عمولة وكالة افتراضية 10% من الأساس المؤهل، من حصة المنصة، يضبطها المالك */
  if(f.withdrawEnabled===undefined)f.withdrawEnabled=true;
  if(f.requireKyc439===undefined)f.requireKyc439=true; /* 4.47: السحب بتوثيق افتراضيًا، المالك يقدر يطفيه من الإعدادات */
  db.earnLog438=Array.isArray(db.earnLog438)?db.earnLog438:[];
@@ -7130,18 +7133,27 @@ function finApproveEarn440(u,e,by){const w=finWallet438(u);e.status='approved';e
 function finMature438(u){const f=finSettings438();const now=Date.now();
  for(const e of db.earnLog438){if(e.userId===u.id&&e.status==='pending'&&now-(e.at||0)>=(f.holdDays||0)*86400000)finApproveEarn440(u,e,'system');}}
 function finEarn438(from,to,amount,rec,base){const f=finSettings438();
- const rate=Math.max(0,Math.min(100,f.earnRatePct));
+ /* 4.94 (8): مضيف وكالة نشط: نسبة مضيف خاصة بالوكالة إن ضبطها المالك وإلا العامة؛
+    عمولة الوكالة من حصة المنصة لا من أرباح المضيف، ومجموعهما لا يتجاوز الأساس. */
+ const _ag494=(typeof agencyOfHost494==='function')?agencyOfHost494(to.id):null;
+ const rate=Math.max(0,Math.min(100,(_ag494&&Number.isFinite(_ag494.hostRatePct))?_ag494.hostRatePct:f.earnRatePct));
  /* 4.41.0: earnings only from purchased / owner-granted coins. Free coins
     (daily/tasks/level/package bonus) never become withdrawable money. */
  const _base=Math.max(0,Math.min(amount,base===undefined?amount:base));
- const earn=Math.floor(_base*rate/100);const commission=_base-earn;
+ const earn=Math.floor(_base*rate/100);
+ let agencyCommission=0,agencyRate=0;
+ if(_ag494){agencyRate=Math.max(0,Math.min(100,Number.isFinite(_ag494.agencyRatePct)?_ag494.agencyRatePct:f.agencyRatePct));
+  agencyCommission=Math.min(_base-earn,Math.floor(_base*agencyRate/100));}
+ const commission=_base-earn-agencyCommission;
  const w=finWallet438(to);w.giftReceivedValue+=amount;w.earnPending+=earn;
  db.platform438.commissionCoins+=commission;db.platform438.giftValueCoins+=amount;
  const _eid='earn_'+crypto.randomBytes(8).toString('hex');
  db.earnLog438.unshift({id:_eid,userId:to.id,toName:to.name,fromId:from.id,fromName:from.name,
   giftId:rec.giftId||'',giftRecId441:rec.id||'',title:rec.title||'',type:rec.type||'gift',roomId:rec.roomId||'',roomName:rec.roomName||'',value:amount,earnBase441:_base,rate,earn,commission,
+  agencyId494:_ag494?_ag494.id:null,agencyName494:_ag494?_ag494.name:'',agencyRate494:agencyRate,agencyCommission494:agencyCommission,
   status:'pending',at:Date.now()});
- return{earn,commission,rate,base:_base,id:_eid};}
+ if(_ag494&&agencyCommission>0&&typeof agencyCredit494==='function')agencyCredit494(_ag494,to,from,amount,_base,agencyRate,agencyCommission,rec,_eid);
+ return{earn,commission,rate,base:_base,id:_eid,agencyId:_ag494?_ag494.id:null,agencyCommission,agencyRate};}
 function finWalletPub438(u){finMature438(u);const w=finReconcile438(u);const f=finSettings438();
  const lvl=levelOf(u);const _d=(db.levelCfg439&&db.levelCfg439.xpDivisor)||100;const cur=_d*(lvl-1)*(lvl-1),next=_d*lvl*lvl;
  const sent=db.gifts.filter(g=>g.fromId===u.id);const recv=db.gifts.filter(g=>g.toId===u.id);
@@ -7211,6 +7223,7 @@ app.post('/api/fin/admin/settings438',auth,ownerOnly,(q,r)=>{
  const _c2d=q.body.coinsToDia!==undefined?Math.max(1,Math.min(1000,Math.floor(+q.body.coinsToDia||12))):(f.coinsToDia||12);
  if(_d2c>=_c2d)return r.status(400).json({error:'سعر تحويل الماسة للكوينز لازم يكون أقل من سعر شرائها بالكوينز — ما انحفظ شي'});
  if(q.body.earnRatePct!==undefined)f.earnRatePct=Math.max(0,Math.min(100,Math.floor(+q.body.earnRatePct||0)));
+ if(q.body.agencyRatePct!==undefined)f.agencyRatePct=Math.max(0,Math.min(100,Math.floor(+q.body.agencyRatePct||0))); /* 4.94 (8) */
  if(q.body.minWithdrawCoins!==undefined)f.minWithdrawCoins=Math.max(1,Math.floor(+q.body.minWithdrawCoins||1));
  if(q.body.holdDays!==undefined)f.holdDays=Math.max(0,Math.min(90,Math.floor(+q.body.holdDays||0)));
  if(q.body.withdrawEnabled!==undefined)f.withdrawEnabled=!!q.body.withdrawEnabled;
@@ -8081,6 +8094,251 @@ app.post('/api/admin/agencies/:id/manager',auth,ownerOnly,(q,r)=>{ensureExt();co
  if(t.id!==q.user.id)notify(t.id,'🏢 صرت مدير وكالة «'+a.name+'»','agency');
  save();r.json({ok:true,agency:agencyPub493(a,true)});});
 app.get('/api/owner/backup-log493',auth,ownerOnly,(q,r)=>{ensureExt();r.json({log:(db.backupLog493||[]).slice(0,100),backups:(db.secBackups455||[]).map(b=>({at:b.at,bytes:b.bytes,restoreChecked:!!b.restoreChecked}))});});
+
+/* ===== 4.94.0 (6-10): لوحة وكالة مستقلة، مضيفون، عمولات، عزل، ربط مالي =====
+   عمولة الوكالة تُحتسب تلقائيًا عند كل هدية/دعم لمضيف نشط في وكالة نشطة،
+   من الأساس المؤهل فقط (مشترى/منحة مالك)، ومن حصة المنصة لا من أرباح المضيف.
+   رصيد الوكالة منفصل عن محفظة المدير: معلّق → معتمد بعد مدة الحجز → محجوز للسحب → مدفوع. */
+function agencyInit494(){ensureExt();finSettings438();
+ for(const a of db.agencies493){if(!a.wallet494||typeof a.wallet494!=='object')a.wallet494={pending:0,approved:0,held:0,paidOut:0,debt:0,giftValue:0};
+  for(const k of['pending','approved','held','paidOut','debt','giftValue'])if(!Number.isFinite(a.wallet494[k])||a.wallet494[k]<0)a.wallet494[k]=0;}
+ return db.agencyHosts494;}
+function agencyOfHost494(userId){agencyInit494();
+ const h=db.agencyHosts494.find(x=>x.userId===userId&&x.status==='active');if(!h)return null;
+ const a=db.agencies493.find(x=>x.id===h.agencyId);return (a&&a.status==='active')?a:null;}
+function agencyRates494(a){const f=finSettings438();return{
+ hostRatePct:Number.isFinite(a.hostRatePct)?a.hostRatePct:f.earnRatePct,
+ agencyRatePct:Number.isFinite(a.agencyRatePct)?a.agencyRatePct:f.agencyRatePct,
+ hostRateCustom:Number.isFinite(a.hostRatePct),agencyRateCustom:Number.isFinite(a.agencyRatePct)};}
+function agencyMature494(a){agencyInit494();const f=finSettings438();const now=Date.now();let changed=false;
+ for(const e of db.agencyLedger494){if(e.agencyId===a.id&&e.kind==='commission'&&e.status==='pending'&&now-(e.at||0)>=(f.holdDays||0)*86400000){
+  e.status='approved';e.approvedAt=now;const w=a.wallet494;w.pending=Math.max(0,w.pending-e.amount);
+  let amt=e.amount;if(w.debt>0){const off=Math.min(w.debt,amt);w.debt-=off;amt-=off;}w.approved+=amt;changed=true;}}
+ return changed;}
+function agencyCredit494(a,to,from,amount,base,rate,commission,rec,earnId){agencyInit494();
+ const w=a.wallet494;w.pending+=commission;w.giftValue+=amount;
+ const e={id:'agc_'+crypto.randomBytes(8).toString('hex'),kind:'commission',agencyId:a.id,agencyName:a.name,
+  hostId:to.id,hostName:to.name,fromId:from.id,fromName:from.name,giftId:rec.giftId||'',giftRecId:rec.id||'',earnId,
+  type:rec.type||'gift',roomId:rec.roomId||'',value:amount,base,rate,amount:commission,status:'pending',at:Date.now()};
+ db.agencyLedger494.unshift(e);db.agencyLedger494=db.agencyLedger494.slice(0,100000);
+ if(typeof balLog439==='function')balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:a.managerId,kind:'agency-commission',
+  title:'عمولة وكالة «'+a.name+'» عن مضيف '+to.name,coinsDelta:0,diamondsDelta:0,earnDelta:0,amount:commission,currency:'agency',
+  coins:(byId(a.managerId)||{}).coins||0,diamonds:(byId(a.managerId)||{}).diamonds||0,at:Date.now(),by:'system',ref:e.id,otherId:to.id,otherName:to.name});
+ return e;}
+function agencyReverse494(g,earnEntry,reason,actor){agencyInit494();
+ const e=db.agencyLedger494.find(x=>x.kind==='commission'&&x.status!=='reversed'&&((earnEntry&&x.earnId===earnEntry.id)||(g&&x.giftRecId===g.id)));
+ if(!e)return null;const a=db.agencies493.find(x=>x.id===e.agencyId);if(!a)return null;
+ const w=a.wallet494;let left=e.amount;
+ if(e.status==='pending'){const d=Math.min(w.pending,left);w.pending-=d;left-=d;}
+ if(left>0){const d=Math.min(w.approved,left);w.approved-=d;left-=d;}
+ if(left>0)w.debt+=left; /* مدفوعة/محجوزة: دين يُخصم من عمولات جاية، لا رصيد سالب */
+ w.giftValue=Math.max(0,w.giftValue-(e.value||0));
+ e.status='reversed';e.reversedAt=Date.now();e.reverseReason=clean(reason,200);
+ db.agencyLedger494.unshift({id:'agc_'+crypto.randomBytes(8).toString('hex'),kind:'commission-reversal',agencyId:a.id,agencyName:a.name,
+  hostId:e.hostId,hostName:e.hostName,amount:-e.amount,value:e.value,ref:e.id,status:'done',at:Date.now(),by:actor?actor.name:'system',reason:clean(reason,200)});
+ if(a.managerId)notify(a.managerId,'↩️ عُكست عمولة وكالتك «'+a.name+'» بقيمة '+e.amount+' كوينز — '+clean(reason,120),'payment');
+ return e;}
+function agencyCan494(q,a){return !!(a&&(a.managerId===q.user.id||isOwnerUser(q.user)));}
+function agencyHostPub494(h){const u=byId(h.userId),a=db.agencies493.find(x=>x.id===h.agencyId);
+ const earns=(db.earnLog438||[]).filter(e=>e.userId===h.userId&&e.agencyId494===h.agencyId&&e.status!=='reversed');
+ const comms=db.agencyLedger494.filter(e=>e.agencyId===h.agencyId&&e.hostId===h.userId&&e.kind==='commission'&&e.status!=='reversed');
+ return{id:h.id,agencyId:h.agencyId,agencyName:a?a.name:'',userId:h.userId,name:u?u.name:'حساب محذوف',username:u?u.username:'',
+  status:h.status,source:h.source||'apply',appliedAt:h.appliedAt,decidedAt:h.decidedAt||null,endedAt:h.endedAt||null,reason:h.reason||'',
+  giftValue:earns.reduce((x,e)=>x+(e.value||0),0),hostEarnings:earns.reduce((x,e)=>x+(e.earn||0),0),
+  agencyCommission:comms.reduce((x,e)=>x+(e.amount||0),0),gifts:earns.length};}
+function agencyDash494(q,a){agencyInit494();agencyMature494(a);
+ const hosts=db.agencyHosts494.filter(h=>h.agencyId===a.id);
+ const ledger=db.agencyLedger494.filter(e=>e.agencyId===a.id);
+ const earns=(db.earnLog438||[]).filter(e=>e.agencyId494===a.id&&e.status!=='reversed');
+ const mgr=byId(a.managerId);
+ return{agency:Object.assign(agencyPub493(a,true),{rates:agencyRates494(a)}),
+  members:[{userId:a.managerId,name:mgr?mgr.name:'حساب محذوف',username:mgr?mgr.username:'',role:'manager'}]
+   .concat(hosts.filter(h=>h.status==='active').map(h=>({userId:h.userId,name:(byId(h.userId)||{}).name||'حساب محذوف',username:(byId(h.userId)||{}).username||'',role:'host'}))),
+  hosts:hosts.slice().sort((x,y)=>y.appliedAt-x.appliedAt).map(agencyHostPub494),
+  pending:hosts.filter(h=>h.status==='pending'||h.status==='invited').map(agencyHostPub494),
+  wallet:Object.assign({},a.wallet494),rates:agencyRates494(a),
+  totals:{hostsActive:hosts.filter(h=>h.status==='active').length,hostsTotal:hosts.length,
+   giftValue:earns.reduce((x,e)=>x+(e.value||0),0),hostEarnings:earns.reduce((x,e)=>x+(e.earn||0),0),
+   agencyCommission:ledger.filter(e=>e.kind==='commission'&&e.status!=='reversed').reduce((x,e)=>x+(e.amount||0),0),
+   platformCommission:earns.reduce((x,e)=>x+(e.commission||0),0),gifts:earns.length},
+  ledger:ledger.slice(0,100),
+  withdrawals:db.agencyWithdrawals494.filter(w=>w.agencyId===a.id).slice(0,50),
+  isOwner:isOwnerUser(q.user),isManager:a.managerId===q.user.id};}
+app.get('/api/agencies/me494',auth,(q,r)=>{agencyInit494();
+ const mine=db.agencyHosts494.filter(h=>h.userId===q.user.id);
+ const active=mine.find(h=>h.status==='active');
+ r.json({hosts:mine.slice().sort((x,y)=>y.appliedAt-x.appliedAt).map(agencyHostPub494),
+  activeAgency:active?agencyPub493(db.agencies493.find(a=>a.id===active.agencyId)||{}):null,
+  managed:db.agencies493.filter(a=>a.managerId===q.user.id).map(a=>agencyPub493(a,true)),
+  rates:{hostRatePct:finSettings438().earnRatePct,agencyRatePct:finSettings438().agencyRatePct}});});
+app.get('/api/agencies/:id/dashboard494',auth,(q,r)=>{agencyInit494();
+ const a=db.agencies493.find(x=>x.id===+q.params.id);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ if(!agencyCan494(q,a))return r.status(403).json({error:'لوحة الوكالة لمديرها أو مالك التطبيق فقط'}); /* 4.94 (9): عزل خادم */
+ const out=agencyDash494(q,a);save();r.json(out);});
+app.post('/api/agencies/:id/host-apply494',auth,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ if(q.user.suspended)return r.status(403).json({error:'حسابك موقوف'});
+ const a=db.agencies493.find(x=>x.id===+q.params.id);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ if(a.status!=='active')return r.status(409).json({error:'التسجيل في الوكالات النشطة فقط'});
+ if(a.managerId===q.user.id)return r.status(409).json({error:'أنت مدير هذه الوكالة'});
+ if(db.agencyHosts494.some(h=>h.userId===q.user.id&&['pending','invited','active'].includes(h.status)))
+  return r.status(409).json({error:'عندك ارتباط أو طلب مضيف قائم — أنهِه أولًا'});
+ const h={id:++db.agencyHostSeq494,agencyId:a.id,userId:q.user.id,status:'pending',source:'apply',appliedAt:Date.now()};
+ db.agencyHosts494.push(h);agencyHist493(a,'host-apply',q.user,'طلب مضيف من @'+q.user.username);
+ notify(a.managerId,'🎙️ طلب انضمام مضيف لوكالتك «'+a.name+'» من '+q.user.name,'agency');
+ try{secLog417('agency-host-apply',q.user.id,a.id,'طلب مضيف @'+q.user.username+' → '+a.name,q.ip,'info');}catch(e){}
+ save();r.json({ok:true,host:agencyHostPub494(h)});});
+app.post('/api/agencies/:id/host-invite494',auth,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const a=db.agencies493.find(x=>x.id===+q.params.id);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ if(!agencyCan494(q,a))return r.status(403).json({error:'دعوة المضيفين لمدير الوكالة أو المالك فقط'});
+ if(a.status!=='active')return r.status(409).json({error:'الوكالة غير نشطة'});
+ const un=clean(q.body&&q.body.username,30).replace(/^@/,'');
+ const t=db.users.find(u=>u.username.toLowerCase()===un.toLowerCase());
+ if(!t)return r.status(404).json({error:'المستخدم غير موجود'});if(t.suspended)return r.status(400).json({error:'المستخدم موقوف'});
+ if(t.id===a.managerId)return r.status(409).json({error:'هذا مدير الوكالة'});
+ if(db.agencyHosts494.some(h=>h.userId===t.id&&['pending','invited','active'].includes(h.status)))
+  return r.status(409).json({error:'عنده ارتباط أو طلب مضيف قائم'});
+ const h={id:++db.agencyHostSeq494,agencyId:a.id,userId:t.id,status:'invited',source:'invite',appliedAt:Date.now(),invitedBy:q.user.id};
+ db.agencyHosts494.push(h);agencyHist493(a,'host-invite',q.user,'دعوة مضيف @'+t.username);
+ notify(t.id,'🎙️ دعوة انضمام كمضيف لوكالة «'+a.name+'» — اقبلها أو ارفضها من قسم الوكالات','agency');
+ save();r.json({ok:true,host:agencyHostPub494(h)});});
+app.post('/api/agencies/hosts/:hid/decide494',auth,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const h=db.agencyHosts494.find(x=>x.id===+q.params.hid);if(!h)return r.status(404).json({error:'طلب المضيف غير موجود'});
+ const a=db.agencies493.find(x=>x.id===h.agencyId);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ const act=clean(q.body&&q.body.action,20),reason=clean(q.body&&q.body.reason,200);
+ /* قبول/رفض طلب: مدير/مالك. قبول/رفض دعوة: المضيف نفسه. إنهاء: مدير/مالك/المضيف نفسه. */
+ if(act==='accept'||act==='reject'){
+  if(h.status==='pending'&&!agencyCan494(q,a))return r.status(403).json({error:'قرار طلب المضيف لمدير الوكالة أو المالك فقط'});
+  if(h.status==='invited'&&h.userId!==q.user.id)return r.status(403).json({error:'قرار الدعوة للمضيف المدعو فقط'});
+  if(!['pending','invited'].includes(h.status))return r.status(409).json({error:'الطلب محسوم أصلًا'});
+  if(act==='accept'&&a.status!=='active')return r.status(409).json({error:'الوكالة غير نشطة'});
+  if(act==='accept'&&db.agencyHosts494.some(x=>x.id!==h.id&&x.userId===h.userId&&x.status==='active'))
+   return r.status(409).json({error:'المضيف مرتبط بوكالة أخرى'});
+  h.status=act==='accept'?'active':'rejected';h.decidedBy=q.user.id;h.decidedAt=Date.now();h.reason=reason;
+ }else if(act==='end'){
+  if(h.status!=='active')return r.status(409).json({error:'الإنهاء للارتباط النشط فقط'});
+  if(!agencyCan494(q,a)&&h.userId!==q.user.id)return r.status(403).json({error:'إنهاء الارتباط لمدير الوكالة أو المالك أو المضيف نفسه'});
+  h.status='ended';h.endedAt=Date.now();h.decidedBy=q.user.id;h.reason=reason;
+ }else return r.status(400).json({error:'إجراء غير معروف'});
+ agencyHist493(a,'host-'+act,q.user,'مضيف @'+((byId(h.userId)||{}).username||h.userId)+' → '+h.status+(reason?' | '+reason:''));
+ try{secLog417('agency-host-'+act,q.user.id,a.id,'مضيف '+h.userId+' وكالة '+a.name+' → '+h.status,q.ip,'info');}catch(e){}
+ if(h.userId!==q.user.id)notify(h.userId,'🎙️ وكالة «'+a.name+'»: '+({active:'تم قبولك مضيفًا ✅',rejected:'تم رفض الطلب',ended:'انتهى ارتباطك'}[h.status]||h.status),'agency');
+ if(a.managerId!==q.user.id)notify(a.managerId,'🎙️ مضيف وكالتك «'+a.name+'» صار: '+h.status,'agency');
+ save();r.json({ok:true,host:agencyHostPub494(h)});});
+app.post('/api/agencies/hosts/:hid/transfer494',auth,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const h=db.agencyHosts494.find(x=>x.id===+q.params.hid);if(!h)return r.status(404).json({error:'ارتباط المضيف غير موجود'});
+ if(h.status!=='active')return r.status(409).json({error:'النقل للارتباط النشط فقط'});
+ const from=db.agencies493.find(x=>x.id===h.agencyId),to=db.agencies493.find(x=>x.id===+(q.body&&q.body.toAgencyId));
+ if(!to)return r.status(404).json({error:'الوكالة الهدف غير موجودة'});
+ if(to.id===h.agencyId)return r.status(409).json({error:'المضيف في هذه الوكالة أصلًا'});
+ if(to.status!=='active')return r.status(409).json({error:'النقل لوكالة نشطة فقط'});
+ /* نقل مباشر: مالك التطبيق، أو مدير الوكالتين معًا؛ غير ذلك إنهاء ثم طلب/دعوة بموافقة. */
+ if(!isOwnerUser(q.user)&&!(from&&from.managerId===q.user.id&&to.managerId===q.user.id))
+  return r.status(403).json({error:'النقل المباشر لمالك التطبيق — أو أنهِ الارتباط واطلب/ادعُ للوكالة الجديدة'});
+ if(h.userId===to.managerId)return r.status(409).json({error:'المضيف مدير الوكالة الهدف'});
+ const reason=clean(q.body&&q.body.reason,200);
+ h.status='transferred';h.endedAt=Date.now();h.decidedBy=q.user.id;h.reason=reason;
+ const nh={id:++db.agencyHostSeq494,agencyId:to.id,userId:h.userId,status:'active',source:'transfer',
+  appliedAt:Date.now(),decidedBy:q.user.id,decidedAt:Date.now(),fromAgencyId:h.agencyId,reason};
+ db.agencyHosts494.push(nh);
+ if(from)agencyHist493(from,'host-transfer-out',q.user,'نقل مضيف @'+((byId(h.userId)||{}).username||'')+' إلى '+to.name);
+ agencyHist493(to,'host-transfer-in',q.user,'استقبال مضيف @'+((byId(h.userId)||{}).username||'')+' من '+(from?from.name:''));
+ try{secLog417('agency-host-transfer',q.user.id,to.id,'مضيف '+h.userId+' '+(from?from.name:'')+' → '+to.name,q.ip,'warn');}catch(e){}
+ notify(h.userId,'🎙️ نُقل ارتباطك كمضيف إلى وكالة «'+to.name+'»','agency');
+ save();r.json({ok:true,host:agencyHostPub494(nh),previous:agencyHostPub494(h)});});
+app.post('/api/admin/agencies/settings494',auth,ownerOnly,(q,r)=>{if(idem(q,r))return;agencyInit494();const f=finSettings438();
+ if(q.body&&q.body.agencyRatePct!==undefined)f.agencyRatePct=Math.max(0,Math.min(100,Math.floor(+q.body.agencyRatePct||0)));
+ if(q.body&&q.body.hostRatePct!==undefined)f.earnRatePct=Math.max(0,Math.min(100,Math.floor(+q.body.hostRatePct||0)));
+ if(f.earnRatePct+f.agencyRatePct>100)return r.status(400).json({error:'مجموع نسبة المضيف والوكالة لا يتجاوز 100% — ما انحفظ شي'});
+ logAdmin(q.user,'agency-rates','مضيف '+f.earnRatePct+'% وكالة '+f.agencyRatePct+'%');
+ try{secLog417('agency-rates',q.user.id,null,'نسب عامة مضيف '+f.earnRatePct+' وكالة '+f.agencyRatePct,q.ip,'warn');}catch(e){}
+ save();r.json({ok:true,hostRatePct:f.earnRatePct,agencyRatePct:f.agencyRatePct});});
+app.post('/api/admin/agencies/:id/rates494',auth,ownerOnly,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const a=db.agencies493.find(x=>x.id===+q.params.id);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ const oldH=a.hostRatePct,oldA=a.agencyRatePct;
+ if(q.body&&q.body.hostRatePct!==undefined)a.hostRatePct=q.body.hostRatePct===null?undefined:Math.max(0,Math.min(100,Math.floor(+q.body.hostRatePct||0)));
+ if(q.body&&q.body.agencyRatePct!==undefined)a.agencyRatePct=q.body.agencyRatePct===null?undefined:Math.max(0,Math.min(100,Math.floor(+q.body.agencyRatePct||0)));
+ const rates=agencyRates494(a);
+ if(rates.hostRatePct+rates.agencyRatePct>100){a.hostRatePct=oldH;a.agencyRatePct=oldA;
+  return r.status(400).json({error:'مجموع نسبة المضيف والوكالة لا يتجاوز 100% — ما انحفظ شي'});}
+ agencyHist493(a,'rates',q.user,'نسب: مضيف '+rates.hostRatePct+'% وكالة '+rates.agencyRatePct+'%');
+ logAdmin(q.user,'agency-rates-'+a.id,a.name+' مضيف '+rates.hostRatePct+'% وكالة '+rates.agencyRatePct+'%');
+ save();r.json({ok:true,agency:Object.assign(agencyPub493(a,true),{rates}),rates});});
+app.post('/api/agencies/:id/withdraw494',auth,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const a=db.agencies493.find(x=>x.id===+q.params.id);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ if(a.managerId!==q.user.id)return r.status(403).json({error:'سحب عمولة الوكالة لمديرها فقط'});
+ agencyMature494(a);const f=finSettings438();
+ const amount=Math.floor(+(q.body&&q.body.amount)||0);
+ if(!Number.isInteger(amount)||amount<1)return r.status(400).json({error:'اكتب مبلغ سحب صحيح'});
+ if(amount<f.minWithdrawCoins)return r.status(400).json({error:'الحد الأدنى للسحب '+f.minWithdrawCoins+' كوينز'});
+ if(a.wallet494.debt>0)return r.status(403).json({error:'عند الوكالة عمولات معكوسة مستحقة '+a.wallet494.debt+' — تُخصم من عمولاتها الجاية'});
+ if(db.agencyWithdrawals494.some(w=>w.agencyId===a.id&&['review','approved','transferring'].includes(w.status)))
+  return r.status(409).json({error:'عند الوكالة طلب سحب قائم'});
+ if(amount>a.wallet494.approved)return r.status(402).json({error:'العمولة المعتمدة ما تكفي — المعلّقة تُعتمد بعد '+f.holdDays+' يوم'});
+ const method=clean(q.body&&q.body.method,40),accountRef=clean(q.body&&q.body.accountRef,80);
+ if(method.length<2||accountRef.length<3)return r.status(400).json({error:'اكتب وسيلة السحب ومرجع الحساب'});
+ a.wallet494.approved-=amount;a.wallet494.held+=amount;
+ const wd={id:'agw_'+crypto.randomBytes(8).toString('hex'),agencyId:a.id,agencyName:a.name,managerId:q.user.id,
+  amount,status:'review',method,accountRef,at:Date.now()};
+ db.agencyWithdrawals494.unshift(wd);
+ db.agencyLedger494.unshift({id:'agc_'+crypto.randomBytes(8).toString('hex'),kind:'withdraw-request',agencyId:a.id,agencyName:a.name,
+  amount:-amount,status:'review',ref:wd.id,at:Date.now()});
+ agencyHist493(a,'withdraw-request',q.user,'طلب سحب عمولة '+amount);
+ if(db.firstAdminId&&db.firstAdminId!==q.user.id)notify(db.firstAdminId,'🏢 طلب سحب عمولة وكالة «'+a.name+'» بقيمة '+amount,'agency');
+ save();r.json({ok:true,withdrawal:wd,wallet:Object.assign({},a.wallet494)});});
+app.post('/api/admin/agencies/withdrawals/:wid/decide494',auth,ownerOnly,(q,r)=>{if(idem(q,r))return;agencyInit494();
+ const wd=db.agencyWithdrawals494.find(x=>x.id===clean(q.params.wid,60));
+ if(!wd)return r.status(404).json({error:'طلب سحب الوكالة غير موجود'});
+ const a=db.agencies493.find(x=>x.id===wd.agencyId);if(!a)return r.status(404).json({error:'الوكالة غير موجودة'});
+ const act=clean(q.body&&q.body.action,20),reason=clean(q.body&&q.body.reason,200);
+ const flow={review:['approved','rejected'],approved:['transferring','rejected'],transferring:['completed','rejected'],completed:[],rejected:[]};
+ if(!(flow[wd.status]||[]).includes(act))return r.status(409).json({error:'انتقال حالة غير مسموح من '+wd.status+' إلى '+act});
+ if(act==='rejected'&&reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
+ if(act==='rejected'&&wd.status==='transferring'&&(!q.body||q.body.confirmNotTransferred!==true))
+  return r.status(400).json({error:'الطلب قيد التحويل — أكّد أن المبلغ لم يُحوّل فعليًا'});
+ if(act==='completed'&&clean(q.body&&q.body.transferRef,80).length<3)return r.status(400).json({error:'اكتب مرجع التحويل الفعلي قبل الإكمال'});
+ wd.status=act;wd.decidedBy=q.user.id;wd.decidedAt=Date.now();wd.decisionReason=reason;
+ if(act==='completed'){wd.transferRef=clean(q.body.transferRef,80);
+  a.wallet494.held=Math.max(0,a.wallet494.held-wd.amount);a.wallet494.paidOut+=wd.amount;}
+ if(act==='rejected'){a.wallet494.held=Math.max(0,a.wallet494.held-wd.amount);a.wallet494.approved+=wd.amount;}
+ db.agencyLedger494.unshift({id:'agc_'+crypto.randomBytes(8).toString('hex'),kind:'withdraw-'+act,agencyId:a.id,agencyName:a.name,
+  amount:act==='rejected'?wd.amount:0,status:act,ref:wd.id,reason,at:Date.now(),by:q.user.name});
+ if(typeof balLog439==='function')balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:wd.managerId,kind:'agency-withdraw',
+  title:'سحب عمولة وكالة «'+a.name+'»: '+act,coinsDelta:0,diamondsDelta:0,earnDelta:0,amount:wd.amount,currency:'agency',
+  coins:(byId(wd.managerId)||{}).coins||0,diamonds:(byId(wd.managerId)||{}).diamonds||0,at:Date.now(),by:q.user.name,ref:wd.id,reason});
+ agencyHist493(a,'withdraw-'+act,q.user,'سحب عمولة '+wd.amount+' → '+act);
+ logAdmin(q.user,'agency-withdraw-'+act,a.name+' '+wd.amount);
+ notify(wd.managerId,'🏢 سحب عمولة وكالتك «'+a.name+'»: '+act+(reason?' — '+reason:''),'agency');
+ save();r.json({ok:true,withdrawal:wd,wallet:Object.assign({},a.wallet494)});});
+app.get('/api/fin/overview494',auth,(q,r)=>{agencyInit494();finMature438(q.user);
+ const uid=q.user.id,w=finReconcile438(q.user);
+ const logs=(db.balanceLog||[]).filter(x=>x.userId===uid);
+ const sumKind=(re,field)=>logs.filter(x=>re.test(x.kind||'')).reduce((a,x)=>a+Math.abs(x[field]||0),0);
+ const myHost=db.agencyHosts494.find(h=>h.userId===uid&&h.status==='active');
+ const managed=db.agencies493.filter(a=>a.managerId===uid);
+ for(const a of managed)agencyMature494(a);
+ const out={wallet:{coins:q.user.coins||0,diamonds:q.user.diamonds||0,purchased:w.purchased,free:w.free,
+   earnPending:w.earnPending,earnApproved:w.earnApproved,earnHeld:w.earnHeld,earnPaidOut:w.earnPaidOut},
+  topup:{orders:(db.orders||[]).filter(o=>o.userId===uid&&o.status==='paid').length,
+   manualApproved:(db.manualTopupRequests||[]).filter(x=>x.userId===uid&&x.status==='approved').length,
+   coinsCredited:sumKind(/^(purchase|manual-topup)$/,'coinsDelta')},
+  gifts:{sent:(db.gifts||[]).filter(g=>g.fromId===uid&&g.type==='gift'&&g.status!=='reversed').reduce((a,g)=>a+(g.cost||0),0),
+   received:(db.gifts||[]).filter(g=>g.toId===uid&&g.type==='gift'&&g.status!=='reversed').reduce((a,g)=>a+(g.cost||0),0)},
+  support:{sent:(db.gifts||[]).filter(g=>g.fromId===uid&&g.type==='support'&&g.status!=='reversed').reduce((a,g)=>a+(g.cost||0),0),
+   received:(db.gifts||[]).filter(g=>g.toId===uid&&g.type==='support'&&g.status!=='reversed').reduce((a,g)=>a+(g.cost||0),0)},
+  earnings:{pending:w.earnPending,approved:w.earnApproved,held:w.earnHeld,paidOut:w.earnPaidOut,
+   entries:(db.earnLog438||[]).filter(e=>e.userId===uid).length},
+  transfers:{out:sumKind(/^transfer-out$/,'coinsDelta'),into:sumKind(/^transfer-in$/,'coinsDelta')},
+  withdrawals:{count:(db.withdrawals438||[]).filter(x=>x.userId===uid).length,
+   completed:(db.withdrawals438||[]).filter(x=>x.userId===uid&&x.status==='completed').reduce((a,x)=>a+(x.amountCoins||0),0)},
+  agency:myHost?{host:agencyHostPub494(myHost)}:null,
+  managedAgencies:managed.map(a=>({id:a.id,name:a.name,status:a.status,wallet:Object.assign({},a.wallet494),rates:agencyRates494(a)})),
+  rates:{hostRatePct:finSettings438().earnRatePct,agencyRatePct:finSettings438().agencyRatePct},
+  ledgerEntries:logs.length};
+ if(isOwnerUser(q.user))out.platform={commissionCoins:db.platform438.commissionCoins,giftValueCoins:db.platform438.giftValueCoins,
+  agencyCommissionPending:db.agencies493.reduce((a,x)=>a+(x.wallet494?x.wallet494.pending:0),0),
+  agencyCommissionApproved:db.agencies493.reduce((a,x)=>a+(x.wallet494?x.wallet494.approved:0),0),
+  agencyWithdrawalsPending:db.agencyWithdrawals494.filter(x=>x.status==='review').length};
+ save();r.json(out);});
 
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */

@@ -10581,7 +10581,7 @@ setInterval(()=>{
  var ST493={pending:'⏳ قيد المراجعة',active:'✅ نشطة',suspended:'⛔ موقوفة',rejected:'❌ مرفوضة'};
  window.openAgency493=async function(){
   try{
-   var j=await api('/api/agencies');
+   var j=await api('/api/agencies');var me494=await api('/api/agencies/me494');var fin494=await api('/api/fin/overview494');
    var mine=(j.mine||[])[0];
    var html='<h3>🏢 الوكالات</h3>';
    if(mine){
@@ -10597,8 +10597,17 @@ setInterval(()=>{
      +'<input id="agDesc493" class="field" placeholder="وصف قصير (اختياري)" maxlength="200">'
      +'<button class="btn" onclick="applyAgency493()">إرسال طلب الوكالة</button>';
    }
+   html+='<div class="agRow493"><b>💰 ملخصي المالي</b><p class="mut">كوينز '+fin494.wallet.coins+' • أرباح معتمدة '+fin494.earnings.approved+' • معلّقة '+fin494.earnings.pending
+    +' • هدايا مرسلة '+fin494.gifts.sent+' • دعم مستلم '+fin494.support.received+' • تحويلات صادرة '+fin494.transfers.out+' • سحب مكتمل '+fin494.withdrawals.completed+'</p>'
+    +'<p class="mut">نسبة المضيف '+fin494.rates.hostRatePct+'% • عمولة الوكالة '+fin494.rates.agencyRatePct+'% من الأساس المؤهل (من حصة المنصة)</p></div>';
+   if(mine&&mine.status==='active')html+='<button class="btn" onclick="agencyDash494('+mine.id+')">📊 لوحة وكالتي (مضيفون/أرباح/عمولات)</button><div id="agDash494"></div>';
+   var myHost=(me494.hosts||[]).filter(function(x){return ['active','pending','invited'].indexOf(x.status)>=0;})[0];
+   if(myHost)html+='<div class="agRow493"><b>🎙️ ارتباطي كمضيف:</b> '+esc493(myHost.agencyName)+' — '+esc493(myHost.status)
+    +'<p class="mut">قيمة هدايا '+myHost.giftValue+' • أرباحي '+myHost.hostEarnings+' • عمولة وكالتي عني '+myHost.agencyCommission+'</p>'
+    +(myHost.status==='invited'?'<button class="btn" onclick="hostDecide494('+myHost.id+',\'accept\')">قبول الدعوة ✅</button><button class="btn" onclick="hostDecide494('+myHost.id+',\'reject\')">رفض</button>':'')
+    +(myHost.status==='active'?'<button class="btn" onclick="hostDecide494('+myHost.id+',\'end\')">إنهاء ارتباطي</button>':'')+'</div>';
    html+='<h4>الوكالات النشطة</h4>'+((j.agencies||[]).length?j.agencies.map(function(a){
-     return '<div class="agRow493"><b>'+esc493(a.name)+'</b><p class="mut">المدير: '+esc493(a.managerName)+(a.desc?' • '+esc493(a.desc):'')+'</p></div>';}).join('')
+     return '<div class="agRow493"><b>'+esc493(a.name)+'</b><p class="mut">المدير: '+esc493(a.managerName)+(a.desc?' • '+esc493(a.desc):'')+'</p>'+((!mine||mine.id!==a.id)&&!myHost?'<button class="btn" onclick="hostApply494('+a.id+')">🎙️ سجّل كمضيف</button>':'')+'</div>';}).join('')
      :'<p class="mut">لا وكالات نشطة بعد</p>');
    if(j.isOwner){
     var adm=await api('/api/admin/agencies');
@@ -10609,7 +10618,7 @@ setInterval(()=>{
       if(a.status==='suspended')btns='<button class="btn" onclick="decideAgency493('+a.id+',\'activate\')">تفعيل</button>';
       return '<div class="agRow493"><b>'+esc493(a.name)+'</b> — '+(ST493[a.status]||a.status)
        +'<p class="mut">المدير: '+esc493(a.managerName)+' @'+esc493(a.managerUsername)+'</p>'+btns
-       +'<button class="btn" onclick="managerAgency493('+a.id+')">تغيير المدير</button></div>';}).join('')
+       +'<button class="btn" onclick="managerAgency493('+a.id+')">تغيير المدير</button>'+'<button class="btn" onclick="agencyDash494('+a.id+')">📊 اللوحة</button>'+'<button class="btn" onclick="agencyRates494('+a.id+')">٪ النسب</button><div id="agDash494"></div></div>';}).join('')
       :'<p class="mut">لا طلبات بعد</p>');
    }
    panel(html);
@@ -10621,6 +10630,50 @@ setInterval(()=>{
   try{await api('/api/admin/agencies/'+id+'/decide',{action:act,reason:reason});toast('تم ✅');openAgency493();}catch(e){toast(e.message);}};
  window.managerAgency493=async function(id){var un=prompt('اسم مستخدم المدير الجديد @');if(!un)return;
   try{await api('/api/admin/agencies/'+id+'/manager',{username:un});toast('تم تغيير المدير ✅');openAgency493();}catch(e){toast(e.message);}};
+
+ window.hostApply494=async function(id){try{await api('/api/agencies/'+id+'/host-apply494',{});toast('وصل طلبك كمضيف ✅ بانتظار مدير الوكالة');openAgency493();}catch(e){toast(e.message);}};
+ window.hostDecide494=async function(hid,act){var reason='';if(act==='reject'||act==='end')reason=prompt('السبب (اختياري)')||'';
+  try{await api('/api/agencies/hosts/'+hid+'/decide494',{action:act,reason:reason});toast('تم ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.hostInvite494=async function(id){var un=prompt('اسم مستخدم المضيف @');if(!un)return;
+  try{await api('/api/agencies/'+id+'/host-invite494',{username:un});toast('وصلته الدعوة ✅');agencyDash494(id);}catch(e){toast(e.message);}};
+ window.hostTransfer494=async function(hid){var to=prompt('رقم الوكالة الهدف');if(!to)return;
+  try{await api('/api/agencies/hosts/'+hid+'/transfer494',{toAgencyId:+to});toast('تم النقل ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.agencyRates494=async function(id){var hr=prompt('نسبة المضيف % (فارغ = العامة)');if(hr===null)return;
+  var ar=prompt('نسبة عمولة الوكالة % (فارغ = العامة)');if(ar===null)return;
+  try{await api('/api/admin/agencies/'+id+'/rates494',{hostRatePct:hr===''?null:+hr,agencyRatePct:ar===''?null:+ar});toast('انحفظت النسب ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.agencyWithdraw494=async function(id){var amt=prompt('مبلغ سحب العمولة المعتمدة');if(!amt)return;
+  var method=prompt('وسيلة السحب');if(!method)return;var ref=prompt('مرجع/رقم الحساب');if(!ref)return;
+  try{await api('/api/agencies/'+id+'/withdraw494',{amount:+amt,method:method,accountRef:ref});toast('وصل طلب سحب العمولة ✅');agencyDash494(id);}catch(e){toast(e.message);}};
+ window.agencyWdDecide494=async function(wid,act){var body={action:act};
+  if(act==='rejected'){body.reason=prompt('سبب الرفض')||'';body.confirmNotTransferred=true;}
+  if(act==='completed')body.transferRef=prompt('مرجع التحويل الفعلي')||'';
+  try{await api('/api/admin/agencies/withdrawals/'+wid+'/decide494',body);toast('تم ✅');openAgency493();}catch(e){toast(e.message);}};
+ window.agencyDash494=async function(id){try{var d=await api('/api/agencies/'+id+'/dashboard494');
+   var el=document.getElementById('agDash494');if(!el)return;
+   var html='<div class="agRow493"><b>📊 '+esc493(d.agency.name)+'</b>'
+    +'<p class="mut">أعضاء '+d.members.length+' • مضيفون نشطون '+d.totals.hostsActive+' • قيمة هدايا '+d.totals.giftValue
+    +' • أرباح مضيفين '+d.totals.hostEarnings+' • عمولة وكالة '+d.totals.agencyCommission+' • حصة منصة '+d.totals.platformCommission+'</p>'
+    +'<p class="mut">رصيد العمولة: معلّقة '+d.wallet.pending+' • معتمدة '+d.wallet.approved+' • محجوزة '+d.wallet.held+' • مدفوعة '+d.wallet.paidOut+'</p>'
+    +'<p class="mut">النسب: مضيف '+d.rates.hostRatePct+'% • وكالة '+d.rates.agencyRatePct+'%</p>'
+    +'<button class="btn" onclick="hostInvite494('+id+')">🎙️ دعوة مضيف</button>'
+    +(d.isManager?'<button class="btn" onclick="agencyWithdraw494('+id+')">💸 سحب عمولة</button>':'')+'</div>';
+   html+='<h4>المضيفون والطلبات</h4>'+((d.hosts||[]).length?d.hosts.map(function(x){
+     var b='';if(x.status==='pending')b='<button class="btn" onclick="hostDecide494('+x.id+',\'accept\')">قبول ✅</button><button class="btn" onclick="hostDecide494('+x.id+',\'reject\')">رفض</button>';
+     if(x.status==='active'){b='<button class="btn" onclick="hostDecide494('+x.id+',\'end\')">إنهاء</button>';
+      if(d.isOwner)b+='<button class="btn" onclick="hostTransfer494('+x.id+')">نقل لوكالة</button>';}
+     return '<div class="agRow493"><b>'+esc493(x.name)+'</b> @'+esc493(x.username)+' — '+esc493(x.status)
+      +'<p class="mut">هدايا '+x.giftValue+' • أرباحه '+x.hostEarnings+' • عمولة الوكالة عنه '+x.agencyCommission+'</p>'+b+'</div>';}).join('')
+     :'<p class="mut">لا مضيفين بعد</p>');
+   html+='<h4>سجل العمولات والسحب</h4>'+((d.ledger||[]).length?d.ledger.slice(0,20).map(function(e){
+     return '<div class="agRow493">'+esc493(e.kind)+' • '+e.amount+' كوينز • '+esc493(e.status||'')+(e.hostName?' • مضيف '+esc493(e.hostName):'')+'</div>';}).join('')
+     :'<p class="mut">لا عمولات بعد — تُحتسب تلقائيًا من هدايا المضيفين</p>');
+   if((d.withdrawals||[]).length)html+='<h4>طلبات سحب العمولة</h4>'+d.withdrawals.map(function(w){
+     var b='';if(d.isOwner){if(w.status==='review')b='<button class="btn" onclick="agencyWdDecide494(\''+w.id+'\',\'approved\')">موافقة</button><button class="btn" onclick="agencyWdDecide494(\''+w.id+'\',\'rejected\')">رفض</button>';
+      if(w.status==='approved')b='<button class="btn" onclick="agencyWdDecide494(\''+w.id+'\',\'transferring\')">قيد التحويل</button>';
+      if(w.status==='transferring')b='<button class="btn" onclick="agencyWdDecide494(\''+w.id+'\',\'completed\')">إكمال بمرجع</button>';}
+     return '<div class="agRow493">'+w.amount+' كوينز — '+esc493(w.status)+' • '+esc493(w.method)+b+'</div>';}).join('');
+   el.innerHTML=html;
+  }catch(e){toast(e.message);}};
  function build493(){
   if(typeof me==='undefined'||!me)return;
   var root=document.getElementById('acc443');if(!root||document.getElementById('agencyBar493'))return;
