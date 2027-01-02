@@ -10788,5 +10788,12 @@ setInterval(()=>{
  };
 })();
 </script>
+<script>/* 4.97 (24): إلغاء طلب المايك + موقع الانتظار */
+(function(){var queued=false;function hook(){if(typeof socket==='undefined'||!socket||socket._q497)return;socket._q497=1;
+ socket.on('micQueuePos497',function(d){queued=true;var b=document.getElementById('micReqBtn');if(b)b.textContent='✋ إلغاء الطلب ('+d.position+'/'+d.total+')';});
+ socket.on('micGranted',function(){queued=false;var b=document.getElementById('micReqBtn');if(b)b.textContent='✋ اطلب المايك';});
+ socket.on('micDenied',function(){queued=false;var b=document.getElementById('micReqBtn');if(b)b.textContent='✋ اطلب المايك';});
+ var b=document.getElementById('micReqBtn');if(b)b.addEventListener('click',function(e){if(queued){e.stopImmediatePropagation();e.preventDefault();socket.emit('micRequestCancel497');queued=false;b.textContent='✋ اطلب المايك';toast('ألغيت طلب المايك');}},true);}
+ setInterval(hook,1000);})();</script>
 </body>
 </html>

@@ -2193,7 +2193,7 @@ io.on('connection',s=>{
   if(typeof micRank418==='function'&&micRank418(r,u.userId)>=micRank418(r,s.data.userId)&&socketId!==s.id)
    return s.emit('roomError','ما تقدر تنزّل صاحب صلاحية أعلى أو مساوية');
   r.seats[u.seat]=null;u.seat=null;u.approved=false;u.speaking=false;u.selfMuted=true;if(u.cameraOn){u.cameraOn=false;io.to(socketId).emit('cameraForceOff',{byName:s.data.name,reason:'seat-remove'});}
-  if(typeof micLog418==='function')micLog418(r,s,'seat-remove',u,'إنزال إداري');
+  if(typeof micLog418==='function')micLog418(r,s,'seat-remove',u,'إنزال إداري');if(typeof roomLog==='function')roomLog(r,'seat-remove497',s.data.name,u.name); /* 4.97 (25) */
   io.to(socketId).emit('micDenied');sync(r);});
  s.on('lockSeat',({seat,locked}={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'seats'))return s.emit('roomError','قفل المقاعد لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المقاعد');
   if(!Number.isInteger(seat)||seat<0||seat>=(r.seatsCount||9))return;r.lockedSeats=r.lockedSeats||[];r.lockedSeatsBy470=r.lockedSeatsBy470||{};
@@ -2241,14 +2241,23 @@ io.on('connection',s=>{
    if(typeof roomLog==='function')roomLog(r,'room-edit',s.data.name,r.name);
    persistRoomMeta(r);sync(r);broadcastRooms();});
  s.on('micRequest',()=>{const r=findRoom(s);if(!s.data.userId)return s.emit('roomError','سجل دخولك عشان تصعد على مقعد 🎙️');if(!r||!r.users[s.id]||r.users[s.id].seat!==null)return;const n=Date.now();s.data.micReqTimes=(s.data.micReqTimes||[]).filter(t=>n-t<60000);if(s.data.micReqTimes.length>=10)return s.emit('roomError','طلبات مايك كثيرة، انتظر شوي');s.data.micReqTimes.push(n);
-  if(!r.requests.some(x=>x.socketId===s.id))r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0});sync(r);});
+  r.requests=(r.requests||[]).filter(x=>!x.at497||n-x.at497<300000); /* 4.97 (24): طلبات المايك تنتهي بعد 5 دقائق */
+  if(!r.requests.some(x=>x.socketId===s.id))r.requests.push({socketId:s.id,name:s.data.name,userId:s.data.userId,vip:s.data.vip||0,at497:n});
+  s.emit('micQueuePos497',{position:r.requests.findIndex(x=>x.socketId===s.id)+1,total:r.requests.length});sync(r);});
+ s.on('micRequestCancel497',()=>{const r=findRoom(s);if(!r)return;r.requests=(r.requests||[]).filter(x=>x.socketId!==s.id);if(r.users[s.id])r.users[s.id].hand=false;sync(r);}); /* 4.97 (24): إلغاء طلبك بنفسك */
  s.on('micDecision',({socketId,accept}={})=>{const r=findRoom(s);if(!r||!canPerm432(r,s.data.userId,'micReq')) /* 4.78: قبول/رفض طلبات المايك مستقلة */return s.emit('roomError','قرارات المايك لصاحب الروم أو مشرف منحه صاحب الروم صلاحية المايك');
-  r.requests=r.requests.filter(x=>x.socketId!==socketId);
-  if(accept&&r.users[socketId]&&r.users[socketId].userId){r.users[socketId].approved=true;r.users[socketId].hand=false;r.users[socketId].selfMuted=true;r.users[socketId].speaking=false;const free=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
-   if(free>=0){r.seats[free]=socketId;r.users[socketId].seat=free;
-    const _ts=io.sockets.sockets.get(socketId);if(_ts&&typeof applyMicState418==='function')applyMicState418(r,_ts);
-    io.to(socketId).emit('micGranted',free);}}
-  else io.to(socketId).emit('micDenied');sync(r);});
+  const _req497=(r.requests||[]).find(x=>x.socketId===socketId);
+  if(accept&&r.users[socketId]&&r.users[socketId].userId){const free=r.seats.findIndex((x,i)=>x===null&&!(r.lockedSeats||[]).includes(i));
+   if(free<0){s.emit('roomError','المقاعد ممتلئة — طلب المايك باقٍ في الانتظار 🎙️');sync(r);return;} /* 4.97 (24): لا يضيع الطلب عند الامتلاء */
+   r.requests=r.requests.filter(x=>x.socketId!==socketId);
+   r.users[socketId].approved=true;r.users[socketId].hand=false;r.users[socketId].selfMuted=true;r.users[socketId].speaking=false;
+   r.seats[free]=socketId;r.users[socketId].seat=free;
+   const _ts=io.sockets.sockets.get(socketId);if(_ts&&typeof applyMicState418==='function')applyMicState418(r,_ts);
+   io.to(socketId).emit('micGranted',free);
+   if(typeof roomLog==='function')roomLog(r,'mic-accept497',s.data.name,r.users[socketId].name);}
+  else{r.requests=r.requests.filter(x=>x.socketId!==socketId);io.to(socketId).emit('micDenied');
+   if(typeof roomLog==='function')roomLog(r,'mic-reject497',s.data.name,(_req497&&_req497.name)||'');}
+  sync(r);});
  s.on('adminMute',(payload,ack)=>{const done=o=>{if(typeof ack==='function')ack(o);};
   const socketId=(payload&&typeof payload==='object')?payload.socketId:payload;
   const explicitMuted=(payload&&typeof payload==='object'&&typeof payload.muted==='boolean')?payload.muted:null;
@@ -2724,7 +2733,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.96.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.97.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
