@@ -2713,7 +2713,7 @@ app.get('/api/health',(q,r)=>r.json({ok:true,version:typeof APP_VERSION!=='undef
 // owner transfer, enhanced chat data, group DMs + read receipts + mute + search,
 // appearance shop, VIP expiry/renewal, tasks, notifications management,
 // match results, admin events/reports/staff, support tickets. Nothing removed.
-const APP_VERSION='4.94.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
+const APP_VERSION='4.95.0'; /* 4.83: مصدر الإصدار الوحيد — الواجهة تحمل 0.00.0 ويستبدلها الخادم عند التقديم بنفس الطول */
 let _extReady=false;
 function ensureExt(force){if(_extReady&&!force&&db.users.every(u=>u.taskCounters&&u.ownedItems&&u.itemGrants))return;
  if(!db.appSettings||typeof db.appSettings!=='object')db.appSettings={appName:'ملتقى الأحبة',primary:'#341c63',accent:'#f5c518',logoEmoji:'🎙️',logoImage:'',bg:'',version:APP_VERSION};
@@ -6224,7 +6224,7 @@ function secGuard417(q,r){
    r.status(403).json({error:_u.totpEnabled?'عملية حساسة: اكتب رمز التحقق بخطوتين 🔐':'عملية حساسة: أكّد بكلمة سر حسابك 🔐',
     needStepUp:true,needTotp:!!_u.totpEnabled});return true;}}
  /* idempotency mandatory on financial paths (edit-user only when money fields present) */
- const _fin=q.method==='POST'&&(FIN_PATHS_417.includes(p)||(p==='/api/admin/edit-user'&&q.body&&(q.body.coins!==undefined||q.body.diamonds!==undefined)));
+ const _fin=q.method==='POST'&&(FIN_PATHS_417.includes(p)||/^\/api\/(agencies\/\d+\/withdraw494|admin\/agencies\/(withdrawals\/[^/]+\/decide494|settings494|\d+\/rates494))$/.test(p)||(p==='/api/admin/edit-user'&&q.body&&(q.body.coins!==undefined||q.body.diamonds!==undefined)));
  if(_fin&&_uid){const _ik=String((q.body&&q.body.clientRequestId)||'').trim();
   if(!/^[^\s]{1,80}$/.test(_ik)){r.status(400).json({error:'طلب مالي بلا مفتاح عدم تكرار صالح (clientRequestId) — مرفوض حمايةً من التكرار'});return true;}} /* 4.64 */
  return false;}
@@ -7200,7 +7200,7 @@ app.post('/api/fin/withdraw438',auth,(q,r)=>{
  w.earnApproved-=amount;w.earnHeld+=amount;
  const wd={id:'wd_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,userName:q.user.name,amountCoins:amount,
   amountUsd:+(amount/10000).toFixed(2),method,beneficiary,accountRef:finEnc440(accountRef),status:'review',at:Date.now(),
-  decidedAt:null,decisionReason:'',transferRef:''};
+  decidedAt:null,decisionReason:'',transferRef:'',history495:[{status:'review',at:Date.now(),byId:q.user.id,byName:q.user.name,reason:''}]};
  db.withdrawals438.unshift(wd);
  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,
   kind:'withdraw-request',title:'طلب سحب أرباح',coinsDelta:0,earnDelta:-amount,amount,currency:'earnings',
@@ -7214,7 +7214,7 @@ app.post('/api/fin/withdraw-cancel440',auth,(q,r)=>{
  if(!wd)return r.status(404).json({error:'طلب السحب غير موجود'});
  if(wd.status!=='review')return r.status(409).json({error:'الإلغاء قبل الموافقة فقط — الحالة '+wd.status});
  const w=finWallet438(q.user);w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnApproved+=wd.amountCoins;
- wd.status='rejected';wd.decisionReason='ألغاه المستخدم';wd.decidedAt=Date.now();
+ wd.status='rejected';wd.decisionReason='ألغاه المستخدم';wd.decidedAt=Date.now();wd.history495=Array.isArray(wd.history495)?wd.history495:[];wd.history495.push({status:'rejected',at:Date.now(),byId:q.user.id,byName:q.user.name,reason:'ألغاه المستخدم'});
  balLog439({id:'op_'+crypto.randomBytes(8).toString('hex'),userId:q.user.id,kind:'withdraw-cancel',title:'إلغاء طلب سحب',coinsDelta:0,earnDelta:wd.amountCoins,amount:wd.amountCoins,currency:'earnings',coins:q.user.coins||0,diamonds:q.user.diamonds||0,at:Date.now(),by:'self',ref:wd.id});
  save();r.json({ok:true,withdrawal:Object.assign({},wd,{accountRef:finDec440(wd.accountRef)}),wallet:finWalletPub438(q.user)});});
 app.post('/api/fin/admin/settings438',auth,ownerOnly,(q,r)=>{
@@ -7252,7 +7252,7 @@ app.post('/api/fin/admin/withdraw-decide438',auth,ownerOnly,(q,r)=>{
  if(action==='rejected'&&reason.length<2)return r.status(400).json({error:'اكتب سبب الرفض'});
  if(action==='rejected'&&wd.status==='transferring'&&q.body.confirmNotTransferred!==true)return r.status(400).json({error:'الطلب قيد التحويل — أكّد أن المبلغ لم يُحوّل فعليًا قبل الرفض'});
  if(action==='completed'&&clean(q.body.transferRef,80).length<3)return r.status(400).json({error:'اكتب رقم/مرجع التحويل الفعلي قبل الإكمال'});
- wd.status=action;wd.decidedAt=Date.now();wd.decisionReason=reason;
+ wd.status=action;wd.decidedAt=Date.now();wd.decisionReason=reason;wd.decidedBy=q.user.id;wd.history495=Array.isArray(wd.history495)?wd.history495:[];wd.history495.push({status:action,at:Date.now(),byId:q.user.id,byName:q.user.name,reason,transferRef:action==='completed'?clean(q.body.transferRef,80):''});
  if(action==='completed'){wd.transferRef=clean(q.body.transferRef,80);
   if(w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnPaidOut+=wd.amountCoins;}}
  if(action==='rejected'&&w){w.earnHeld=Math.max(0,w.earnHeld-wd.amountCoins);w.earnApproved+=wd.amountCoins;}
@@ -8095,7 +8095,7 @@ app.post('/api/admin/agencies/:id/manager',auth,ownerOnly,(q,r)=>{ensureExt();co
  save();r.json({ok:true,agency:agencyPub493(a,true)});});
 app.get('/api/owner/backup-log493',auth,ownerOnly,(q,r)=>{ensureExt();r.json({log:(db.backupLog493||[]).slice(0,100),backups:(db.secBackups455||[]).map(b=>({at:b.at,bytes:b.bytes,restoreChecked:!!b.restoreChecked}))});});
 
-/* ===== 4.94.0 (6-10): لوحة وكالة مستقلة، مضيفون، عمولات، عزل، ربط مالي =====
+/* ===== 4.95.0 (6-10): لوحة وكالة مستقلة، مضيفون، عمولات، عزل، ربط مالي =====
    عمولة الوكالة تُحتسب تلقائيًا عند كل هدية/دعم لمضيف نشط في وكالة نشطة،
    من الأساس المؤهل فقط (مشترى/منحة مالك)، ومن حصة المنصة لا من أرباح المضيف.
    رصيد الوكالة منفصل عن محفظة المدير: معلّق → معتمد بعد مدة الحجز → محجوز للسحب → مدفوع. */
@@ -8339,6 +8339,120 @@ app.get('/api/fin/overview494',auth,(q,r)=>{agencyInit494();finMature438(q.user)
   agencyCommissionApproved:db.agencies493.reduce((a,x)=>a+(x.wallet494?x.wallet494.approved:0),0),
   agencyWithdrawalsPending:db.agencyWithdrawals494.filter(x=>x.status==='review').length};
  save();r.json(out);});
+
+/* ===== 4.95.0: أمر 45، دفعة 3 (11-15) — دفتر مركزي، منع تكرار،
+   حالة بوابة الدفع، سجل مشتريات موحّد، وتوثيق سحب الأرباح.
+   الموجود أصلًا: balanceLog متسلسل hash + أرشفة، idempotency إلزامي
+   في المسارات المالية، Moyasar بتحقق خادمي (غير مفعّل بلا مفاتيح)،
+   طلبات شراء/شحن يدوي، وسحب بخمس حالات. أُكمل هنا الناقص فقط:
+   عرض مركزي للمالك بفلاتر وفحص سلسلة، إلزام مفتاح عدم التكرار في
+   مسارات الوكالات المالية الديناميكية، حالة دفع صريحة بلا أسرار،
+   سجل مشتريات واحد للمستخدم والمالك، وسجل انتقالات لكل سحب. */
+function ledgerPub495(x){const u=byId(x.userId);return{id:x.id||null,userId:x.userId||0,
+ userName:u?u.name:(x.by||''),username:u?u.username:'',kind:x.kind||'',title:x.title||x.kind||'',
+ coinsDelta:x.coinsDelta||0,diamondsDelta:x.diamondsDelta||0,earnDelta:x.earnDelta||0,
+ amount:x.amount!==undefined?x.amount:null,currency:x.currency||'coins',
+ balanceAfter:{coins:x.coins!==undefined?x.coins:null,diamonds:x.diamonds!==undefined?x.diamonds:null},
+ ref:x.ref||x.orderId||x.manualRequestId||null,otherName:x.otherName||'',by:x.by||'',
+ reason:x.reason||'',at:x.at||0,hash:x.hash439?String(x.hash439).slice(0,16):null};}
+function ledgerChain495(){const log=db.balanceLog||[];let chained=0,broken=0;
+ for(let i=0;i<log.length;i++){const e=log[i];if(!e.hash439)continue;chained++;
+  if(typeof ledgerEntryHash481==='function'&&ledgerEntryHash481(e,e.prevHash439||'genesis')!==e.hash439)broken++;
+  const older=log.slice(i+1).find(x=>x.hash439);
+  if(older&&e.prevHash439&&e.prevHash439!=='genesis'&&e.prevHash439!==older.hash439)broken++;}
+ const seen={};let dup=0;for(const x of log){if(x.id){if(seen[x.id])dup++;seen[x.id]=1;}}
+ return{entries:log.length,chained,broken,dupOpIds:dup,
+  archived:(db.ledgerArchive481&&db.ledgerArchive481.count)||0,
+  ok:broken===0&&dup===0};}
+app.get('/api/owner/ledger495',auth,ownerOnly,(q,r)=>{
+ const kind=clean(q.query.kind,40),uid=+q.query.userId||0,
+  from=+q.query.from||0,to=+q.query.to||0,
+  limit=Math.max(1,Math.min(200,+q.query.limit||50)),
+  offset=Math.max(0,+q.query.offset||0);
+ let rows=(db.balanceLog||[]).slice();
+ if(kind)rows=rows.filter(x=>x.kind===kind);
+ if(uid)rows=rows.filter(x=>x.userId===uid);
+ if(from)rows=rows.filter(x=>(x.at||0)>=from);
+ if(to)rows=rows.filter(x=>(x.at||0)<=to);
+ const byKind={};let coinsIn=0,coinsOut=0,diaIn=0,diaOut=0,earnIn=0,earnOut=0;
+ for(const x of rows){byKind[x.kind||'']=(byKind[x.kind||'']||0)+1;
+  const c=x.coinsDelta||0,d=x.diamondsDelta||0,e=x.earnDelta||0;
+  if(c>0)coinsIn+=c;else coinsOut+=-c;if(d>0)diaIn+=d;else diaOut+=-d;
+  if(e>0)earnIn+=e;else earnOut+=-e;}
+ const bad=db.users.filter(u=>(u.coins||0)<0||(u.diamonds||0)<0)
+  .map(u=>({id:u.id,username:u.username,coins:u.coins,diamonds:u.diamonds}));
+ r.json({total:rows.length,limit,offset,entries:rows.slice(offset,offset+limit).map(ledgerPub495),
+  byKind,totals:{coinsIn,coinsOut,diamondsIn:diaIn,diamondsOut:diaOut,earnIn,earnOut},
+  chain:ledgerChain495(),negativeBalances:bad,
+  note:'دفتر مركزي واحد: كل إيداع/خصم/إضافة/تحويل/سحب قيد متسلسل hash؛ قيود أقدم مؤرشفة خارج السجل النشط وعددها في chain.archived.'});});
+function purchasePub495(o,source){const u=byId(o.userId);return{
+ id:o.id,source,title:o.title||'',packageId:o.packageId||null,
+ amount:o.amount!==undefined?o.amount:null,currency:o.currency||'SAR',
+ priceUsdCents:o.amount!==undefined?usdCentsFromSarHalalas(o.amount):null,
+ coins:o.coins||0,diamonds:o.diamonds||0,vip:o.vip||0,status:o.status,
+ paymentId:o.paymentId||null,payMethod:o.payMethod||null,
+ userId:o.userId||0,userName:u?u.name:(o.userName||''),username:u?u.username:'',
+ created:o.created||o.at||0,paidAt:o.paidAt||null,refundedAt:o.refundedAt||null,
+ refundedAmount:o.refundedAmount||0,refundReason:o.refundReason||'',
+ decidedAt:o.decidedAt||null,decisionReason:o.decisionReason||o.rejectReason||''};}
+function purchases495(uid){const out=[];
+ for(const o of (db.orders||[]))if(!uid||o.userId===uid)out.push(purchasePub495(o,'moyasar'));
+ for(const x of (db.manualTopupRequests||[]))if(!uid||x.userId===uid)
+  out.push(purchasePub495(Object.assign({},x,{amount:x.amountHalalas!==undefined?x.amountHalalas:(x.amountUsd!==undefined?Math.round(x.amountUsd*375):x.amount),
+   created:x.at||x.created,paidAt:x.status==='approved'?(x.decidedAt||null):null}),'manual'));
+ for(const x of (db.balanceLog||[]))if(x.kind==='shop'&&(!uid||x.userId===uid))
+  out.push({id:x.id,source:'shop',title:x.title||x.itemName||'شراء من المتجر',packageId:null,
+   amount:Math.abs(x.price||x.coinsDelta||x.diamondsDelta||0),
+   currency:x.currency==='diamonds'?'diamonds':'coins',priceUsdCents:null,
+   coins:x.coinsDelta||0,diamonds:x.diamondsDelta||0,vip:0,status:'done',
+   paymentId:null,payMethod:null,userId:x.userId,
+   userName:(byId(x.userId)||{}).name||'',username:(byId(x.userId)||{}).username||'',
+   created:x.at||0,paidAt:x.at||0,refundedAt:null,refundedAmount:0,refundReason:'',
+   decidedAt:null,decisionReason:''});
+ return out.sort((a,b)=>b.created-a.created);}
+app.get('/api/purchases495',auth,(q,r)=>{
+ const rows=purchases495(q.user.id);
+ r.json({purchases:rows.slice(0,100),total:rows.length,
+  paymentEnabled:MOY_ON,paymentTestMode:MOY_TEST,
+  note:MOY_ON?'':'الدفع الإلكتروني غير مفعّل بعد — الشحن اليدوي متاح إن ضبطه المالك.'});});
+app.get('/api/owner/purchases495',auth,ownerOnly,(q,r)=>{
+ const uid=+q.query.userId||0,st=clean(q.query.status,30);
+ let rows=purchases495(uid);if(st)rows=rows.filter(x=>x.status===st);
+ const paid=rows.filter(x=>x.status==='paid'||x.status==='approved');
+ r.json({purchases:rows.slice(0,200),total:rows.length,
+  totals:{paidCount:paid.length,
+   paidAmountHalalas:paid.filter(x=>x.source!=='shop').reduce((a,x)=>a+(x.amount||0),0),
+   refunded:rows.filter(x=>x.status==='refunded').length,
+   pending:rows.filter(x=>x.status==='pending'||x.status==='review').length}});});
+app.get('/api/payment/status495',auth,(q,r)=>{
+ const wh=!!(process.env.MOYASAR_WEBHOOK_SECRET||'').trim();
+ r.json({provider:'moyasar',enabled:MOY_ON,testMode:MOY_TEST,
+  keysConfigured:!!(MOY_PK&&MOY_SK),keysValid:MOY_KEYS_OK490,
+  webhookSecretConfigured:wh,
+  state:MOY_ON?(MOY_TEST?'test':'live'):((MOY_PK||MOY_SK)?'misconfigured':'not-configured'),
+  note:MOY_ON?'الدفع مفعّل ويُتحقق من كل عملية من الخادم قبل إضافة العملات.'
+   :'الدفع الحقيقي غير مفعّل: يحتاج حساب تاجر Moyasar ومفاتيحه وسر الويبهوك في بيئة الخادم (Render) — لا تُضاف عملات بلا تحقق خادمي.'});});
+function withdrawPub495(w){const hist=Array.isArray(w.history495)&&w.history495.length
+  ?w.history495.slice()
+  :[{status:'review',at:w.at||0,byId:w.userId,byName:w.userName||'',reason:''}]
+   .concat(w.decidedAt&&w.status!=='review'
+    ?[{status:w.status,at:w.decidedAt,byId:w.decidedBy||0,byName:'',reason:w.decisionReason||'',transferRef:w.transferRef||''}]:[]);
+ return{id:w.id,userId:w.userId,userName:w.userName||(byId(w.userId)||{}).name||'',
+  amountCoins:w.amountCoins,amountUsd:w.amountUsd,method:w.method,
+  beneficiary:w.beneficiary,status:w.status,at:w.at,
+  decidedAt:w.decidedAt||null,decisionReason:w.decisionReason||'',
+  transferRef:w.transferRef||'',history:hist};}
+app.get('/api/fin/withdrawals495',auth,(q,r)=>{
+ finSettings438();
+ const mine=(db.withdrawals438||[]).filter(w=>w.userId===q.user.id)
+  .slice(0,50).map(w=>Object.assign(withdrawPub495(w),
+   {accountRef:finDec440(w.accountRef)}));
+ const out={withdrawals:mine,wallet:finWalletPub438(q.user),
+  note:'التحويل الفعلي يدوي من المالك، ويُوثَّق برقم مرجع قبل الإكمال؛ الرفض بسبب ويعيد المبلغ لأرباحك المعتمدة.'};
+ if(isOwnerUser(q.user))out.all=(db.withdrawals438||[]).slice(0,100)
+  .map(w=>Object.assign(withdrawPub495(w),{accountRef:finDec440(w.accountRef)}));
+ r.json(out);});
+
 
 app.use('/api',(q,r)=>r.status(404).json({error:'غير موجود'}));
 app.use((q,r)=>r.status(404).type('text/plain').send('غير موجود')); /* 4.67: لا بصمة Express */
